@@ -1,0 +1,34 @@
+﻿# Changelog
+
+## v1.0.0 — 2026-12-24
+
+首个完整版本（AwAUI 24 小时 AI 造物赛参赛作品）。
+
+### 工作台与停靠布局
+- 新增纯 C# 不可变停靠引擎 `DockEngine`：`DockState` 快照（布局模板、槽位、浮窗矩形、Z 序、分屏比例），支持 7 种模板（单窗 / 左右 / 上下 / 三列 / 左一右二 / 左二右一 / 四宫格）。
+- 浮窗拖动、右下角缩放（最小 26%×24%）、从分屏标题栏拖出为浮窗、四角 72px / 左右 24px / 顶部 20px 吸附判定与半透明落点预览。
+- 吸附重排时保留原有舞台窗口（放不下的回落为浮窗并保留原格矩形，不丢窗口）；最小化恢复优先回原格；关闭只关闭视图、会话保留。
+- 分屏线拖动调整列 / 行比例（22%–78%）；「整理」按可见窗口数自动套用最佳模板。
+- 布局、主题、后端、工作区与焦点会话自动持久化到 `Platform.Preferences`；`DockJson` 源生成序列化 + `Normalize` 修复损坏数据。
+- 真实鼠标拖拽吸附与点击在桌面端实机验证（`tools/ui-drag-test.ps1`）。
+
+### Agent 运行时与对话流
+- 接入三种真实本机 CLI 后端：OpenCode（`run --format json`，含 `--session` 续聊）、Claude Code（`-p --output-format stream-json`，含 `--resume`）、Codex（`exec --json`）；自动探测 `PATH`，缺失时回退离线演示并提示。
+- 统一事件模型 `AgentEvent` 与 `ToolPresenter` 工具归一化（读取 / 编辑 / 写入 / 命令 / 搜索 / 查找 / 子 Agent / 联网 / 计划 / 其它），自动从 `old_string/new_string`、`content`、`apply_patch`、Codex `file_change` 提取 Diff 与增删行数。
+- 对话流渲染：用户气泡、Markdown（`MarkdownLite`：标题 / 列表 / 表格 / 代码块 / 引用 / 粗斜体 / 行内代码 / 分隔线）、思考过程块、工具卡片（命令 + 输出 / 带行号 Unified Diff / 子 Agent 卡片）、错误与通知、运行中动效；自动滚动到底部且不打断已有上下文。
+- 真实会话 / 演示会话的 Token 与成本累加（OpenCode `step_finish.tokens/cost`、Claude `result.usage/total_cost_usd`、Codex `turn.completed.usage`）。
+- 新增真实 OpenCode 端到端自检模式：`AwaDock.exe --agent-check opencode`。
+
+### 工具面板
+- **Changes**：按文件聚合当前焦点会话的编辑 / 写入 Diff、增删行数与编辑次数，可折叠展开。
+- **Git**：解析 `git status --porcelain=v2 --branch`、`git diff`、`git log`，展示分支 / upstream / ahead-behind、文件状态、Diff 与最近提交；浏览器端显示演示快照。
+- **Agent Hub**：主 Agent + 子 Agent 状态卡片（工具次数、请求数、Token、耗时）与本机后端列表 / 设为默认。
+- **Token 用量**：当前会话总览、五类 Token 堆叠占比条、耗时与成本、会话 Token 排行。
+- **命令面板**：暗色终端面板，PowerShell 执行工作区命令并实时回流；`git` 命令后自动刷新 Git 面板。
+- 右侧工具面板均可弹出为浮窗并参与吸附 / 分屏；底部命令面板与右侧 Dock 可折叠。
+
+### 产品化与跨端
+- 「晨雾 Glass / 石墨 Nightshift」双主题、按会话 / 工具着色的窗口强调色、手写 24×24 线性图标集、内嵌 Noto Sans SC Medium。
+- 设置与关于弹窗（主题卡片、布局、恢复默认、工作区选择、后端管理、快捷键、AI 声明、链接）、Toast、空舞台入口、启动参数 / 浏览器 URL 直达视图（`--fresh`、`--scene`、`--tool`、`--dark`、`--size` 等）。
+- Desktop（NativeAOT 单文件 14.56 MB）+ Browser（WebAssembly 离线演示）共享同一 UI 核心；GitHub Pages 在线试玩与便携版 Release。
+- 测试：60 条 Core 单元测试 + 22 条 AwAUI.Headless 集成测试，全部通过。
