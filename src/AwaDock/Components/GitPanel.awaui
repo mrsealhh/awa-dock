@@ -83,7 +83,7 @@
             <div class="panel-section-head">
                 <text class="panel-section-title">工作区 Diff</text>
                 <span class="panel-grow"></span>
-                <span class="panel-subtle">未暂存 · 只读预览</span>
+                <span class="panel-subtle">未暂存，只读预览</span>
             </div>
             <div class="panel-diff-card">
                 <DiffView Diff="@Git().Diff" />
