@@ -19,7 +19,7 @@
         @if (Store.Terminal.Value.Count == 0)
         {
             <div class="terminal-empty">
-                <text class="terminal-empty-line">AwaDock 命令面板 · 工作区 @CwdText()</text>
+                <text class="terminal-empty-line">AwaDock 命令面板，工作区 @CwdText()</text>
                 <text class="terminal-empty-line dim">在桌面端输入命令（如 git status、dotnet test），输出会实时回流；浏览器端为只读演示。</text>
                 <div class="terminal-quick">
                     @foreach (var q in Quicks())
