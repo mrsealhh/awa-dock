@@ -1,0 +1,278 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
+using AwaDock.Core;
+using AwaDock.Services;
+using AwAUI.Platform;
+
+namespace AwaDock.Desktop.Services;
+
+/// <summary>
+/// 桌面端宿主：真正启动本机 Agent CLI（opencode / claude / codex）与 PowerShell 命令，
+/// 逐行解析 JSONL / stream-json 事件，通过回调实时回流到共享 UI 核心。
+/// </summary>
+public sealed class DesktopHostServices : IHostServices
+{
+    public string HostName => "Desktop";
+    public bool CanRunProcesses => true;
+    public string DefaultWorkspace => Environment.CurrentDirectory;
+
+    public IReadOnlyList<BackendInfo> DetectBackends()
+    {
+        return
+        [
+            new(AgentEventParser.BackendDemo, "Demo 离线脚本", "内置", "demo", "流式演示完整工作流，无需配置模型", true, "内置 v1", true),
+            new(AgentEventParser.BackendOpenCode, "OpenCode", "本地 CLI", "opencode", "opencode run --format json · 多轮续聊 --session", IsOnPath("opencode"), VersionNote("opencode")),
+            new(AgentEventParser.BackendClaude, "Claude Code", "本地 CLI", "claude", "claude -p --output-format stream-json · --resume 续聊", IsOnPath("claude"), VersionNote("claude")),
+            new(AgentEventParser.BackendCodex, "Codex", "本地 CLI", "codex", "codex exec --json · 子 Agent / 命令执行", IsOnPath("codex"), VersionNote("codex")),
+        ];
+    }
+
+    static string VersionNote(string cmd) => "本机 CLI · " + cmd;
+
+    static bool IsOnPath(string baseName)
+    {
+        string path = Environment.GetEnvironmentVariable("PATH") ?? string.Empty;
+        string[] exts = OperatingSystem.IsWindows() ? [".exe", ".cmd", ".bat", ".ps1"] : [""];
+        foreach (var raw in path.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
+        {
+            string dir = raw.Trim().Trim('"');
+            if (dir.Length == 0) continue;
+            foreach (var ext in exts)
+            {
+                try
+                {
+                    if (File.Exists(Path.Combine(dir, baseName + ext))) return true;
+                }
+                catch
+                {
+                }
+            }
+        }
+        return false;
+    }
+
+    static string PowerShellPath()
+    {
+        string candidate = Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe");
+        return File.Exists(candidate) ? candidate : "powershell.exe";
+    }
+
+    static string PsPrelude =>
+        "$ErrorActionPreference='Continue'; " +
+        "[Console]::OutputEncoding=[System.Text.UTF8Encoding]::new($false); " +
+        "$OutputEncoding=[System.Text.UTF8Encoding]::new($false); " +
+        "try { [Console]::ErrorEncoding=[System.Text.UTF8Encoding]::new($false) } catch {} ; ";
+
+    static string PsQuote(string s) => "'" + (s ?? string.Empty).Replace("'", "''") + "'";
+
+    static ProcessStartInfo PsStart(string script, string cwd)
+    {
+        var psi = new ProcessStartInfo
+        {
+            FileName = PowerShellPath(),
+            WorkingDirectory = Directory.Exists(cwd) ? cwd : Environment.CurrentDirectory,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            StandardOutputEncoding = new UTF8Encoding(false),
+            StandardErrorEncoding = new UTF8Encoding(false),
+        };
+        psi.ArgumentList.Add("-NoLogo");
+        psi.ArgumentList.Add("-NoProfile");
+        psi.ArgumentList.Add("-NonInteractive");
+        psi.ArgumentList.Add("-ExecutionPolicy");
+        psi.ArgumentList.Add("Bypass");
+        psi.ArgumentList.Add("-Command");
+        psi.ArgumentList.Add(script);
+        psi.Environment["NO_COLOR"] = "1";
+        return psi;
+    }
+
+    public async Task RunAgentAsync(AgentRunRequest request, Action<AgentEvent> onEvent, CancellationToken ct)
+    {
+        string cwd = Directory.Exists(request.Workspace) ? request.Workspace : Environment.CurrentDirectory;
+        string? ext = string.IsNullOrWhiteSpace(request.ExternalSessionId) ? null : request.ExternalSessionId;
+        ProcessStartInfo psi;
+
+        if (OperatingSystem.IsWindows())
+        {
+            string call = request.BackendId switch
+            {
+                AgentEventParser.BackendOpenCode =>
+                    "$a=@('run','--format','json','--auto'); if ($env:AWADOCK_SESSION) { $a+=@('--session',$env:AWADOCK_SESSION) }; $a += $env:AWADOCK_PROMPT; & opencode @a; exit $LASTEXITCODE",
+                AgentEventParser.BackendClaude =>
+                    "$a=@('-p','--output-format','stream-json','--verbose','--permission-mode','bypassPermissions'); if ($env:AWADOCK_SESSION) { $a+=@('--resume',$env:AWADOCK_SESSION) }; $a += $env:AWADOCK_PROMPT; & claude @a; exit $LASTEXITCODE",
+                AgentEventParser.BackendCodex =>
+                    "$a=@('exec','--json','--skip-git-repo-check'); $a += $env:AWADOCK_PROMPT; & codex @a; exit $LASTEXITCODE",
+                _ => throw new InvalidOperationException("未知后端：" + request.BackendId),
+            };
+            psi = PsStart(PsPrelude + call, cwd);
+            psi.Environment["AWADOCK_PROMPT"] = request.Prompt;
+            if (ext is not null) psi.Environment["AWADOCK_SESSION"] = ext;
+        }
+        else
+        {
+            psi = new ProcessStartInfo
+            {
+                FileName = request.BackendId,
+                WorkingDirectory = cwd,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                StandardOutputEncoding = new UTF8Encoding(false),
+                StandardErrorEncoding = new UTF8Encoding(false),
+            };
+            psi.Environment["NO_COLOR"] = "1";
+            switch (request.BackendId)
+            {
+                case AgentEventParser.BackendOpenCode:
+                    psi.ArgumentList.Add("run"); psi.ArgumentList.Add("--format"); psi.ArgumentList.Add("json"); psi.ArgumentList.Add("--auto");
+                    if (ext is not null) { psi.ArgumentList.Add("--session"); psi.ArgumentList.Add(ext); }
+                    psi.ArgumentList.Add(request.Prompt);
+                    break;
+                case AgentEventParser.BackendClaude:
+                    psi.ArgumentList.Add("-p"); psi.ArgumentList.Add("--output-format"); psi.ArgumentList.Add("stream-json"); psi.ArgumentList.Add("--verbose"); psi.ArgumentList.Add("--permission-mode"); psi.ArgumentList.Add("bypassPermissions");
+                    if (ext is not null) { psi.ArgumentList.Add("--resume"); psi.ArgumentList.Add(ext); }
+                    psi.ArgumentList.Add(request.Prompt);
+                    break;
+                case AgentEventParser.BackendCodex:
+                    psi.ArgumentList.Add("exec"); psi.ArgumentList.Add("--json"); psi.ArgumentList.Add("--skip-git-repo-check"); psi.ArgumentList.Add(request.Prompt);
+                    break;
+                default:
+                    throw new InvalidOperationException("未知后端：" + request.BackendId);
+            }
+        }
+
+        bool terminalError = false;
+        using var process = new Process { StartInfo = psi, EnableRaisingEvents = true };
+        if (!process.Start()) throw new InvalidOperationException("无法启动 " + request.BackendId);
+
+        using var reg = ct.Register(() =>
+        {
+            try { if (!process.HasExited) process.Kill(entireProcessTree: true); } catch { }
+        });
+
+        var stderrTask = process.StandardError.ReadToEndAsync();
+        try
+        {
+            while (true)
+            {
+                string? line = await process.StandardOutput.ReadLineAsync().ConfigureAwait(false);
+                if (line is null) break;
+                if (string.IsNullOrWhiteSpace(line)) continue;
+                foreach (var ev in AgentEventParser.ParseLine(request.BackendId, line))
+                {
+                    if (ev.Kind == AgentEventKind.Error || (ev.Kind == AgentEventKind.Done && ev.IsError)) terminalError = true;
+                    onEvent(ev);
+                }
+            }
+            await process.WaitForExitAsync(ct).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            try { if (!process.HasExited) process.Kill(entireProcessTree: true); } catch { }
+            throw;
+        }
+
+        string stderr = string.Empty;
+        try { stderr = (await stderrTask.ConfigureAwait(false)).Trim(); } catch { }
+        ct.ThrowIfCancellationRequested();
+        if (process.ExitCode != 0 && !terminalError)
+        {
+            string msg = stderr.Length > 0 ? stderr : $"{request.BackendId} 退出码 {process.ExitCode}";
+            throw new InvalidOperationException(msg);
+        }
+    }
+
+    public async Task<string> RunShellAsync(string command, string cwd, Action<string>? onLine, CancellationToken ct)
+    {
+        string workDir = Directory.Exists(cwd) ? cwd : Environment.CurrentDirectory;
+        ProcessStartInfo psi;
+        if (OperatingSystem.IsWindows())
+        {
+            string script = PsPrelude + "Invoke-Expression $env:AWADOCK_CMD; exit $LASTEXITCODE";
+            psi = PsStart(script, workDir);
+            psi.Environment["AWADOCK_CMD"] = command;
+        }
+        else
+        {
+            psi = new ProcessStartInfo
+            {
+                FileName = "/bin/bash",
+                WorkingDirectory = workDir,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                StandardOutputEncoding = new UTF8Encoding(false),
+                StandardErrorEncoding = new UTF8Encoding(false),
+            };
+            psi.ArgumentList.Add("-lc");
+            psi.ArgumentList.Add(command);
+        }
+
+        using var process = new Process { StartInfo = psi };
+        if (!process.Start()) throw new InvalidOperationException("无法启动命令解释器");
+        using var reg = ct.Register(() =>
+        {
+            try { if (!process.HasExited) process.Kill(entireProcessTree: true); } catch { }
+        });
+
+        var stderrTask = process.StandardError.ReadToEndAsync();
+        var lines = new List<string>();
+        object gate = new();
+        while (true)
+        {
+            string? line = await process.StandardOutput.ReadLineAsync().ConfigureAwait(false);
+            if (line is null) break;
+            lock (gate) lines.Add(line);
+            onLine?.Invoke(line);
+        }
+        await process.WaitForExitAsync(ct).ConfigureAwait(false);
+        string err = string.Empty;
+        try { err = await stderrTask.ConfigureAwait(false); } catch { }
+        if (!string.IsNullOrWhiteSpace(err))
+        {
+            foreach (var line in err.Replace("\r\n", "\n").Split('\n'))
+            {
+                if (line.Trim().Length == 0) continue;
+                lines.Add(line);
+                onLine?.Invoke(line);
+            }
+        }
+        return string.Join("\n", lines);
+    }
+
+    public Task OpenUrlAsync(string url)
+    {
+        try { Process.Start(new ProcessStartInfo { FileName = url, UseShellExecute = true }); }
+        catch { }
+        return Task.CompletedTask;
+    }
+
+    PlatformServices? _platform;
+
+    public void AttachPlatform(PlatformServices platform) => _platform = platform;
+
+    public async Task<string?> PickFolderAsync()
+    {
+        try
+        {
+            if (_platform is null) return null;
+            var result = await _platform.Files.PickFolderAsync(new FilePickerOptions { Title = "选择 AwaDock 工作区文件夹" });
+            if (result.IsOk && result.Value is { } folder && !string.IsNullOrWhiteSpace(folder.Path)) return folder.Path;
+            return null;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+}
