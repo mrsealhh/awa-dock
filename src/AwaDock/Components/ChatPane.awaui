@@ -49,7 +49,7 @@
                     <div @key="item.Id" class="msg msg-assistant">
                         <div class="msg-avatar agent"><AppIcon Name="sparkles" Class="ic-sm" /></div>
                         <div class="msg-body">
-                            <div class="msg-role"><text>@Session.BackendLabel.Value</text><span class="msg-role-dot">·</span><text>@Session.Model.Value</text></div>
+                            <div class="msg-role"><text>@Session.BackendLabel.Value</text><span class="msg-role-dot"></span><text>@Session.Model.Value</text></div>
                             <MarkdownView Text="@item.Text" />
                         </div>
                     </div>
@@ -171,7 +171,7 @@
             {
                 <div class="chat-running">
                     <span class="run-dots"><span class="run-dot"></span><span class="run-dot"></span><span class="run-dot"></span></span>
-                    <text>Agent 正在工作 · 思考、工具输出与用量会实时回流</text>
+                    <text>Agent 正在工作，思考、工具输出与用量会实时回流</text>
                 </div>
             }
         }
@@ -184,11 +184,11 @@
                 <div class="composer-backend" role="button" tabindex="0" title="切换本会话后端（仅空会话可切换）" @onclick="() => Store.SwitchSessionBackend(Session)">
                     <span class="@("composer-dot " + BackendTone(Session.BackendId))"></span>
                     <text class="composer-backend-name">@Session.BackendLabel.Value</text>
-                    <text class="composer-backend-model">· @Session.Model.Value</text>
+                    <text class="composer-backend-model">@Session.Model.Value</text>
                     <AppIcon Name="chevron-down" Class="ic-xs" />
                 </div>
                 <span class="composer-grow"></span>
-                <text class="composer-hint">Enter 发送 · Shift+Enter 换行</text>
+                <text class="composer-hint">Enter 发送，Shift+Enter 换行</text>
                 @if (Session.Status.Value == SessionStatus.Running)
                 {
                     <div class="composer-stop" role="button" tabindex="0" title="停止本轮生成" @onclick="() => Store.Stop(Session)">
