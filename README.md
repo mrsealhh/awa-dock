@@ -38,12 +38,12 @@
 
 | 日常痛点 | AwaDock 的回答 |
 | --- | --- |
-| 同时跑两三个 AI 任务，只能开一堆终端窗口来回切，看不清谁在干嘛 | **窗口化工作台**：每场会话一张带色调的窗口，左右并排 / 三列 / 四宫格随意摆；从侧栏或顶栏拖出来就是浮窗 |
+| 同时跑两三个 AI 任务，只能开一堆终端窗口来回切，看不清谁在干嘛 | **窗口化工作台**：每场会话一张带松绿标记的窗口，左右并排 / 三列 / 四宫格随意摆；从侧栏或顶栏拖出来就是浮窗 |
 | 想一边看 Agent 改代码，一边盯 Diff / Token / 子 Agent | **六种布局模板 + 边缘吸附 + 可拖分界线**；右侧 Changes / Git / Agent Hub / Token 用量面板随焦点会话联动，也能弹出成浮窗 |
 | 终端里的 Agent 输出一闪而过，工具结果和 Diff 难回看 | **对话流结构化渲染**：用户气泡、Markdown 回答（标题 / 列表 / 表格 / 行内代码 / 代码块）、可折叠思考过程、工具卡片（命令、输出、Unified Diff 带行号）、子 Agent 卡片，全部实时流式回流 |
 | 各家用不同 JSON 事件格式，没有统一视图 | 内置三套 **JSONL / stream-json 事件解析器**（OpenCode / Claude Code / Codex），一行归一化成 `Text / Thinking / ToolStart / ToolEnd / Usage / Done / Error` |
 | 在线工具要上传代码与密钥 | **本地优先**：桌面端只通过本机 CLI 执行，凭据沿用各 CLI 自身登录态，AwaDock 不保存任何密钥、不上传代码；浏览器端是完全离线的演示模式 |
-| 小工具界面粗糙、重启后布局没了 | 「晨雾 Glass / 石墨 Nightshift」双主题、按窗口着色的标题栏与标签、内嵌 Noto Sans SC；布局、主题、后端选择与工作区自动持久化（重启恢复窗口位置与分屏） |
+| 小工具界面粗糙、重启后布局没了 | 「浅色纸面 / 深色夜墨」双主题：暖灰纸面、发丝线分隔、单一松绿信号色，无渐变无光晕；内嵌 Noto Sans SC；布局、主题、后端选择与工作区自动持久化（重启恢复窗口位置与分屏） |
 
 ### 真实能力，不是静态效果图
 
@@ -69,7 +69,9 @@
 | --- | --- |
 | ![设置](docs/assets/screenshot-dark-settings.png) | ![浏览器浅色](docs/assets/screenshot-browser-light.png) |
 
-> 截图全部来自 v1.0.0 实机运行；会话内容、Token 与成本为 `DemoCatalog` 中内置的虚构演示数据（见 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)）。
+> 截图全部来自 v1.0.1 实机运行；会话内容、Token 与成本为 `DemoCatalog` 中内置的虚构演示数据（见 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)）。
+>
+> **设计取向**：界面按 [nutlope/hallmark](https://github.com/nutlope/hallmark) 的反「AI 味」清单收束为安静的「绘图台」（Drafting table）：纸面底色、纯色表面、发丝分隔线，十一组会话强调色收束为单一松绿信号；卡片 8px / 控件 6px 双刻度圆角，去掉渐变、发光与装饰性点阵，辅助文字抬到 11px 以上，并补齐 `:focus-visible` 与 `prefers-reduced-motion` 降级。
 
 ### 交互速览
 
