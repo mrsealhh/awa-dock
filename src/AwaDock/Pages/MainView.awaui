@@ -13,10 +13,9 @@
                 <div class="brand-copy">
                     <div class="brand-line">
                         <text class="brand-name">AwaDock</text>
-                        <span class="brand-dot">.</span>
                         <span class="brand-ver">v@(AppStore.AppVersion)</span>
                     </div>
-                    <text class="brand-sub">AI CODING WORKBENCH · PURE C# · AwAUI</text>
+                    <text class="brand-sub">AI coding workbench for C#, built on AwAUI</text>
                 </div>
             </div>
 
@@ -113,9 +112,9 @@
                                         <div class="sess-meta">
                                             <span class="@("sess-status-dot " + SessionStatusTone(s))"></span>
                                             <text class="sess-status-text">@SessionStatusText(s)</text>
-                                            <span class="sess-meta-sep">·</span>
+                                            <span class="sess-meta-sep"></span>
                                             <text>@s.BackendLabel.Value</text>
-                                            <span class="sess-meta-sep">·</span>
+                                            <span class="sess-meta-sep"></span>
                                             <text>@AppStore.FmtTokens(s.Usage.Value.TotalTokens)</text>
                                         </div>
                                     </div>
@@ -129,7 +128,7 @@
                             <div class="side-foot-brand">
                                 <span class="side-foot-ico"><AppIcon Name="star-fill" Class="ic-sm" /></span>
                                 <div class="side-foot-copy">
-                                    <text class="side-foot-title">AwaDock · v@(AppStore.AppVersion)</text>
+                                    <text class="side-foot-title">AwaDock v@(AppStore.AppVersion)</text>
                                     <text class="side-foot-sub">AwAUI 24h 造物赛参赛作品</text>
                                 </div>
                             </div>
@@ -201,8 +200,8 @@
                                     <span class="stage-empty-ring"></span>
                                     <AppIcon Name="dock" Class="ic-xl" />
                                 </div>
-                                <text class="stage-empty-title">工作区空着 · 把下一场任务摆上来</text>
-                                <text class="stage-empty-sub">拖动浮窗到左 / 右 / 顶部或四角即可吸附分屏；也可以直接点顶栏的 1 / 2 / 3 / 4 宫格模板。</text>
+                                <text class="stage-empty-title">工作区空着</text>
+                                <text class="stage-empty-sub">拖动浮窗到左 / 右 / 顶部或四角即可吸附分屏，也可以直接点顶栏的 1 / 2 / 3 / 4 宫格模板。</text>
                                 <div class="stage-empty-actions">
                                     <div class="stage-empty-btn stage-empty-btn-primary" role="button" tabindex="0" @onclick="OnNewSession">
                                         <AppIcon Name="plus" Class="ic-sm" /><text>新建会话窗口</text>
@@ -316,7 +315,7 @@
                                 <div class="snap-preview-inner">
                                     <AppIcon Name="layout-quad" Class="ic-lg" />
                                     <text class="snap-preview-label">@pv.Label</text>
-                                    <text class="snap-preview-sub">松手即吸附 · 保持原窗口状态与草稿</text>
+                                    <text class="snap-preview-sub">松手即吸附，保留原窗口状态与草稿</text>
                                 </div>
                             </div>
                         }
@@ -421,7 +420,7 @@
                     <span class="modal-ico"><AppIcon Name="settings" Class="ic-sm" /></span>
                     <div class="modal-title-wrap">
                         <text class="modal-title">设置与关于</text>
-                        <text class="modal-sub">AwaDock v@(AppStore.AppVersion) · 纯 C# + AwAUI · 本地优先的 AI Coding Agent 工作台</text>
+                        <text class="modal-sub">AwaDock v@(AppStore.AppVersion)，纯 C# + AwAUI 打造的本地优先 AI Coding Agent 工作台</text>
                     </div>
                     <div class="win-btn" role="button" tabindex="0" title="关闭" @onclick="Store.CloseDialog"><AppIcon Name="x" Class="ic-sm" /></div>
                 </div>
@@ -431,13 +430,13 @@
                         <div class="theme-grid">
                             <div class="@ThemeCardClass(false)" role="button" tabindex="0" @onclick="() => SetTheme(false)">
                                 <span class="theme-preview theme-preview-light"><span class="tp-side"></span><span class="tp-main"><span class="tp-a"></span><span class="tp-b"></span></span></span>
-                                <text class="theme-name">浅色 · 晨雾 Glass</text>
-                                <text class="theme-sub">清爽通透，适合白天与投屏</text>
+                                <text class="theme-name">浅色纸面</text>
+                                <text class="theme-sub">低饱和纸面与细线，适合白天与投屏</text>
                             </div>
                             <div class="@ThemeCardClass(true)" role="button" tabindex="0" @onclick="() => SetTheme(true)">
                                 <span class="theme-preview theme-preview-dark"><span class="tp-side"></span><span class="tp-main"><span class="tp-a"></span><span class="tp-b"></span></span></span>
-                                <text class="theme-name">深色 · 石墨 Nightshift</text>
-                                <text class="theme-sub">低眩光 IDE 感，长时间盯 Agent 更舒服</text>
+                                <text class="theme-name">深色夜墨</text>
+                                <text class="theme-sub">低眩光深灰，长时间盯 Agent 更舒服</text>
                             </div>
                         </div>
                     </div>
@@ -505,7 +504,7 @@
                             <div class="shortcut-row"><span class="kbd">Enter</span><text>发送消息</text></div>
                             <div class="shortcut-row"><span class="kbd">Shift + Enter</span><text>输入框内换行</text></div>
                             <div class="shortcut-row"><span class="kbd">拖动标题栏</span><text>移动窗口 / 从分屏拖出为浮窗</text></div>
-                            <div class="shortcut-row"><span class="kbd">拖到边缘</span><text>左 / 右半屏吸附 · 顶部最大化 · 四角四宫格</text></div>
+                            <div class="shortcut-row"><span class="kbd">拖到边缘</span><text>左 / 右半屏吸附，顶部最大化，四角四宫格</text></div>
                             <div class="shortcut-row"><span class="kbd">拖动分界线</span><text>调整左右 / 上下分屏比例</text></div>
                             <div class="shortcut-row"><span class="kbd">点标签 ×</span><text>关闭窗口视图，会话保留在侧栏</text></div>
                         </div>
@@ -515,9 +514,9 @@
                         <div class="modal-about-brand">
                             <span class="modal-about-mark"><AppIcon Name="dock" Class="ic-lg" /></span>
                             <div class="modal-about-copy">
-                                <text class="modal-about-title">AwaDock · 把 AI Coding Agent 装进一张随你摆放的工作台</text>
-                                <text class="modal-about-text">复刻致敬 OMP Studio 的窗口化工作台体验：多会话并排、application 内浮窗、边缘吸附、六种布局模板；同时把真实的本机 Agent CLI（OpenCode / Claude Code / Codex）接进同一个界面，全程本地运行、零数据上传、零第三方运行时依赖。</text>
-                                <text class="modal-about-text">技术：.NET 10 / C# 14 · AwAUI 0.3.8（纯 C# 原生 UI、Shadcn + Tailwind v4 设计令牌、DevTools）· NativeAOT 单文件桌面端 + WebAssembly 浏览器端 · 无 WebView 套壳。</text>
+                                <text class="modal-about-title">把 AI Coding Agent 装进一张随你摆放的工作台</text>
+                                <text class="modal-about-text">致敬 OMP Studio 的窗口化工作台体验：多会话并排、应用内浮窗、边缘吸附、六种布局模板；同时把真实的本机 Agent CLI（OpenCode / Claude Code / Codex）接进同一个界面，全程本地运行、零数据上传、零第三方运行时依赖。</text>
+                                <text class="modal-about-text">技术：.NET 10 / C# 14，AwAUI 0.3.8（纯 C# 原生 UI、Shadcn + Tailwind v4 设计令牌、DevTools），NativeAOT 单文件桌面端 + WebAssembly 浏览器端，无 WebView 套壳。</text>
                                 <text class="modal-about-text modal-about-ai">AI 工具声明：本项目由 AI 编程助手（opencode + DeepSeek V4.1）在 AwAUI 24 小时 AI 造物赛中辅助完成；界面截图使用内置演示数据，不含任何真实账号或密钥。</text>
                             </div>
                         </div>
@@ -529,7 +528,7 @@
                     </div>
                 </div>
                 <div class="modal-foot">
-                    <text class="modal-foot-text">本地优先 · 凭据沿用各 CLI 自身登录态 · AwaDock 不保存任何密钥</text>
+                    <text class="modal-foot-text">本地优先，凭据沿用各 CLI 自身登录态，AwaDock 不保存任何密钥</text>
                     <div class="modal-foot-btn" role="button" tabindex="0" @onclick="Store.CloseDialog"><text>完成</text></div>
                 </div>
             </div>
