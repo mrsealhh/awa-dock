@@ -1,0 +1,38 @@
+@namespace AwaDock.Components
+@using AwaDock.Core
+
+@if (Window.Kind == WindowKind.Chat && Store.Session(Window.RefId) is { } session)
+{
+    <ChatPane Store="Store" Session="session" />
+}
+else if (Window.Kind == WindowKind.Git)
+{
+    <GitPanel Store="Store" />
+}
+else if (Window.Kind == WindowKind.Changes)
+{
+    <ChangesPanel Store="Store" />
+}
+else if (Window.Kind == WindowKind.Agents)
+{
+    <AgentsPanel Store="Store" />
+}
+else if (Window.Kind == WindowKind.Usage)
+{
+    <UsagePanel Store="Store" />
+}
+else if (Window.Kind == WindowKind.Terminal)
+{
+    <TerminalPanel Store="Store" />
+}
+else
+{
+    <div class="panel-empty">
+        <text class="panel-empty-title">@Window.Title</text>
+    </div>
+}
+
+@code {
+    public AppStore Store { get; set; } = null!;
+    public DockWindow Window { get; set; } = null!;
+}
