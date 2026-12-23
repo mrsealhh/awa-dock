@@ -1,0 +1,78 @@
+using System;
+using System.IO;
+using System.Threading;
+using System.Threading.Tasks;
+using AwaDock.Core;
+using AwaDock.Desktop.Services;
+using AwaDock.Services;
+using AwAUI.Desktop;
+using AwAUI.Text;
+
+namespace AwaDock.Desktop;
+
+public static class Program
+{
+    public static int Main(string[] args)
+    {
+        // 集成自检：不打开窗口，直接调用真实本机 CLI（用于验证 OpenCode / Claude Code / Codex 事件解析链路）
+        if (args.Length > 0 && args[0] == "--agent-check")
+            return RunAgentCheckAsync(args).GetAwaiter().GetResult();
+
+        // 内嵌 Noto Sans SC Medium（GB2312 常用字子集）：Windows / macOS / Linux 中文小字号清晰一致。
+        byte[] fontBytes = LoadEmbeddedFont("AwaDock.Desktop.Assets.NotoSansSC-Medium.ttf");
+
+        return AwAppBuilder.Create()
+            .ConfigureFonts(fonts => fonts.Register(FontSource.FromMemory(fontBytes, 0)))
+#if DEBUG
+            // DevTools 只在 Debug 构建启用：F12 拾取、Ctrl+Shift+I 面板、--devtools 启动即开
+            .UseDevToolsPanel()
+#endif
+            .RunApplication(new App("Desktop", new DesktopHostServices()) { StartArgs = args }, args);
+    }
+
+    static async Task<int> RunAgentCheckAsync(string[] args)
+    {
+        string backend = args.Length > 1 && !args[1].StartsWith("--", StringComparison.Ordinal) ? args[1] : "opencode";
+        string prompt = args.Length > 2 && !args[2].StartsWith("--", StringComparison.Ordinal) ? args[2] : "Reply with exactly: OK";
+        var lines = new System.Collections.Generic.List<string>();
+        var host = new DesktopHostServices();
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(90));
+        try
+        {
+            await host.RunAgentAsync(new AgentRunRequest(backend, prompt, Environment.CurrentDirectory, null), ev =>
+            {
+                lines.Add($"[{ev.Kind}] text={ev.Text.Replace('\n', ' ')} tool={ev.ToolRaw} out={(ev.Output.Length > 120 ? ev.Output[..120] : ev.Output).Replace('\n', ' ')} tokens={ev.InputTokens}/{ev.OutputTokens}/{ev.CacheRead} cost={ev.CostUsd}");
+            }, cts.Token);
+            lines.Add("RESULT: OK");
+            TryWriteLog(lines);
+            return lines.Count > 1 ? 0 : 3;
+        }
+        catch (Exception ex)
+        {
+            lines.Add("RESULT: ERROR " + ex.GetType().Name + ": " + ex.Message);
+            TryWriteLog(lines);
+            return 2;
+        }
+    }
+
+    static void TryWriteLog(System.Collections.Generic.List<string> lines)
+    {
+        try
+        {
+            string path = Path.Combine(Path.GetTempPath(), "awadock-agent-check.log");
+            File.WriteAllLines(path, lines, new System.Text.UTF8Encoding(false));
+        }
+        catch
+        {
+        }
+    }
+
+    static byte[] LoadEmbeddedFont(string resourceName)
+    {
+        using Stream? stream = typeof(Program).Assembly.GetManifestResourceStream(resourceName);
+        if (stream is null) return [];
+        using var memory = new MemoryStream();
+        stream.CopyTo(memory);
+        return memory.ToArray();
+    }
+}
