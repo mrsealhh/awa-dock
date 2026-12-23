@@ -43,9 +43,9 @@ public sealed class DemoHostServices : IHostServices
     public IReadOnlyList<BackendInfo> DetectBackends() =>
     [
         new(AgentEventParser.BackendDemo, "Demo 离线脚本", "内置", "demo", "流式演示完整工作流，无需配置模型", true, "内置 v1", true),
-        new(AgentEventParser.BackendOpenCode, "OpenCode", "本地 CLI", "opencode", "桌面端可用 · opencode run --format json", false, "需桌面端"),
-        new(AgentEventParser.BackendClaude, "Claude Code", "本地 CLI", "claude", "桌面端可用 · claude -p stream-json", false, "需桌面端"),
-        new(AgentEventParser.BackendCodex, "Codex", "本地 CLI", "codex", "桌面端可用 · codex exec --json", false, "需桌面端"),
+        new(AgentEventParser.BackendOpenCode, "OpenCode", "本地 CLI", "opencode", "桌面端可用，opencode run --format json", false, "需桌面端"),
+        new(AgentEventParser.BackendClaude, "Claude Code", "本地 CLI", "claude", "桌面端可用，claude -p stream-json", false, "需桌面端"),
+        new(AgentEventParser.BackendCodex, "Codex", "本地 CLI", "codex", "桌面端可用，codex exec --json", false, "需桌面端"),
     ];
 
     public Task RunAgentAsync(AgentRunRequest request, Action<AgentEvent> onEvent, CancellationToken ct) =>
