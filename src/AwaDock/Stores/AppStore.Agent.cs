@@ -1,0 +1,297 @@
+using System;
+using System.Collections.Concurrent;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Globalization;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using AwaDock.Core;
+using AwaDock.Services;
+
+namespace AwaDock.Stores;
+
+public sealed partial class AppStore
+{
+    readonly ConcurrentDictionary<string, long> _toolStarts = new();
+
+    /// <summary>无头测试可跳过演示脚本的等待时间。</summary>
+    public bool SkipDemoDelay { get; set; }
+
+    string NewItemId() => "i" + Interlocked.Increment(ref _itemSeq).ToString(CultureInfo.InvariantCulture);
+
+    static IReadOnlyList<ChatItem> AppendItem(IReadOnlyList<ChatItem> list, ChatItem item)
+    {
+        var next = new List<ChatItem>(list.Count + 1);
+        next.AddRange(list);
+        next.Add(item);
+        return next;
+    }
+
+    IReadOnlyList<ChatItem> MergeText(IReadOnlyList<ChatItem> list, ItemKind kind, string text)
+    {
+        if (string.IsNullOrEmpty(text)) return list;
+        if (list.Count > 0 && list[^1].Kind == kind)
+        {
+            var last = list[^1];
+            var next = new List<ChatItem>(list);
+            next[^1] = last with { Text = last.Text.Length == 0 ? text : last.Text + "\n\n" + text };
+            return next;
+        }
+        var item = kind == ItemKind.Thinking ? ChatItem.Thinking(NewItemId(), text) : ChatItem.Assistant(NewItemId(), text);
+        return AppendItem(list, item);
+    }
+
+    public void AppendUser(ChatSession s, string text) =>
+        s.Items.Update(list => AppendItem(list, ChatItem.User(NewItemId(), text)));
+
+    public ChatSession NewSession()
+    {
+        string backendId = ActiveBackendId.Value;
+        if (!IsBackendInstalled(backendId) && backendId != AgentEventParser.BackendDemo)
+            backendId = AgentEventParser.BackendDemo;
+        var info = Backend(backendId);
+        int idx = Sessions.Value.Count;
+        var s = new ChatSession
+        {
+            Id = "s" + Interlocked.Increment(ref _sessionSeq).ToString(CultureInfo.InvariantCulture),
+            Accent = ChatAccents[idx % ChatAccents.Length],
+            BackendId = backendId,
+        };
+        s.Title.Value = "新会话";
+        s.BackendLabel.Value = info?.Name ?? "Demo";
+        s.Model.Value = "离线脚本";
+        if (info is not null && !info.IsDemo) ApplyBackendToSession(s, info);
+        s.Workspace.Value = Workspace.Value;
+        s.Branch.Value = ProjectNameOf(Workspace.Value);
+        s.CreatedLabel.Value = "刚刚";
+        Sessions.Value = [.. Sessions.Value, s];
+        OpenChat(s.Id);
+        ShowToast("已新建会话 · " + s.BackendLabel.Value, "ok");
+        return s;
+    }
+
+    public void Send(ChatSession s, string raw)
+    {
+        string text = (raw ?? string.Empty).Trim();
+        if (text.Length == 0 || s.Status.Value == SessionStatus.Running) return;
+        if (s.Title.Value is "新会话" or "")
+        {
+            string title = MakeTitle(text);
+            s.Title.Value = title;
+            if (Dock.Value.Find(s.WindowId) is not null)
+            {
+                Dock.Value = DockEngine.SetTitle(Dock.Value, s.WindowId, title);
+                SavePrefs();
+            }
+        }
+        AppendUser(s, text);
+        s.Cts?.Dispose();
+        var cts = new CancellationTokenSource();
+        s.Cts = cts;
+        s.Status.Value = SessionStatus.Running;
+        _ = RunTurnAsync(s, text, cts);
+    }
+
+    public void Stop(ChatSession s)
+    {
+        try { s.Cts?.Cancel(); } catch { }
+    }
+
+    async Task RunTurnAsync(ChatSession s, string text, CancellationTokenSource cts)
+    {
+        var ct = cts.Token;
+        var sw = Stopwatch.StartNew();
+        bool sawError = false;
+        bool useDemo = s.IsSeed || s.IsDemoBackend || !CanRunProcesses || !IsBackendInstalled(s.BackendId);
+        try
+        {
+            if (!useDemo)
+            {
+                string ws = string.IsNullOrWhiteSpace(s.Workspace.Value) ? Workspace.Value : s.Workspace.Value;
+                var request = new AgentRunRequest(s.BackendId, text, ws,
+                    string.IsNullOrEmpty(s.ExternalSessionId) ? null : s.ExternalSessionId);
+                // 本地 CLI 输出里可能带有上一轮完成的旧 id；每次从状态回读最新值。
+                await _host!.RunAgentAsync(request, ev =>
+                {
+                    if (ev.Kind == AgentEventKind.Error || (ev.Kind == AgentEventKind.Done && ev.IsError)) sawError = true;
+                    ApplyEvent(s, ev);
+                }, ct);
+            }
+            else
+            {
+                if (!s.IsSeed && !s.IsDemoBackend && !IsBackendInstalled(s.BackendId))
+                {
+                    s.Items.Update(list => AppendItem(list, ChatItem.Notice(NewItemId(),
+                        $"未检测到本机 {s.BackendLabel.Value} CLI，本轮由离线演示脚本代跑；桌面端安装并登录后即可真实执行。")));
+                }
+                foreach (var step in DemoCatalog.ScriptTurn(text, s.Turn))
+                {
+                    ct.ThrowIfCancellationRequested();
+                    if (!SkipDemoDelay && step.DelayMs > 0) await Task.Delay(step.DelayMs, ct);
+                    if (step.Event.Kind == AgentEventKind.Error) sawError = true;
+                    ApplyEvent(s, step.Event);
+                }
+                s.Turn++;
+            }
+            s.Status.Value = sawError ? SessionStatus.Error : SessionStatus.Done;
+        }
+        catch (OperationCanceledException)
+        {
+            s.Items.Update(list => AppendItem(list, ChatItem.Notice(NewItemId(), "已停止本轮生成 · 输入框可以继续补充要求")));
+            s.Status.Value = SessionStatus.Idle;
+        }
+        catch (Exception ex)
+        {
+            string msg = FriendlyError(s, ex.Message);
+            s.Items.Update(list => AppendItem(list, ChatItem.Error(NewItemId(), msg)));
+            s.Status.Value = SessionStatus.Error;
+        }
+        finally
+        {
+            sw.Stop();
+            double elapsed = sw.Elapsed.TotalMilliseconds;
+            s.Usage.Update(u => u with { DurationMs = u.DurationMs + elapsed });
+            if (ReferenceEquals(s.Cts, cts))
+            {
+                try { cts.Dispose(); } catch { }
+                s.Cts = null;
+            }
+        }
+    }
+
+    string FriendlyError(ChatSession s, string message)
+    {
+        string m = (message ?? string.Empty).Trim();
+        if (m.Length == 0) m = "后端执行失败";
+        if (m.Length > 800) m = m[..800] + "…";
+        if (m.Contains("not recognized", StringComparison.OrdinalIgnoreCase) || m.Contains("不是内部或外部命令", StringComparison.Ordinal)
+            || m.Contains("无法将", StringComparison.Ordinal) || m.Contains("CommandNotFound", StringComparison.OrdinalIgnoreCase))
+        {
+            return $"找不到本机 {s.BackendLabel.Value} 命令。请先在终端确认 `{s.BackendId}` 可用并已登录，或把输入框左上角的后端切回 Demo。\n原始信息：{m}";
+        }
+        if (m.Contains("429", StringComparison.Ordinal) || m.Contains("rate_limit", StringComparison.OrdinalIgnoreCase) || m.Contains("余额", StringComparison.Ordinal)
+            || m.Contains("insufficient", StringComparison.OrdinalIgnoreCase) || m.Contains("403", StringComparison.Ordinal))
+        {
+            return $"{s.BackendLabel.Value} 返回了鉴权 / 配额错误（429 / 403 / 余额不足）。请检查 CLI 的登录状态或账户余额。\n原始信息：{m}";
+        }
+        return $"{s.BackendLabel.Value} 执行失败：{m}";
+    }
+
+    /// <summary>把归一化 Agent 事件应用到会话（可从后台线程调用：State.Update 会切回 UI 调度器）。</summary>
+    public void ApplyEvent(ChatSession s, AgentEvent ev)
+    {
+        switch (ev.Kind)
+        {
+            case AgentEventKind.SessionInit:
+                if (!string.IsNullOrEmpty(ev.ExternalSessionId)) s.ExternalSessionId = ev.ExternalSessionId;
+                break;
+
+            case AgentEventKind.Text:
+                s.Items.Update(list => MergeText(list, ItemKind.Assistant, ev.Text));
+                break;
+
+            case AgentEventKind.Thinking:
+                s.Items.Update(list => MergeText(list, ItemKind.Thinking, ev.Text));
+                break;
+
+            case AgentEventKind.ToolStart:
+            {
+                string key = s.Id + "|" + ev.CallId;
+                if (!string.IsNullOrEmpty(ev.CallId)) _toolStarts[key] = Environment.TickCount64;
+                var view = ToolPresenter.Present(ev.ToolRaw, ev.Input, "", false);
+                var kind = view.Tool == "subagent" ? ItemKind.Subagent : ItemKind.Tool;
+                s.Items.Update(list =>
+                {
+                    // 同一 callId 已有卡片（部分后端会重复发 start）时只刷新标题。
+                    int idx = !string.IsNullOrEmpty(ev.CallId) ? FindCallIndex(list, ev.CallId) : -1;
+                    if (idx >= 0)
+                    {
+                        var next = new List<ChatItem>(list);
+                        next[idx] = next[idx] with { Tool = view.Tool, ToolTitle = view.Title, Input = view.Input, Status = ToolState.Running };
+                        return next;
+                    }
+                    var item = new ChatItem(NewItemId(), kind,
+                        Tool: view.Tool, ToolTitle: view.Title, Input: view.Input, Output: string.Empty,
+                        Status: ToolState.Running, CallId: ev.CallId, Language: view.Language);
+                    return AppendItem(list, item);
+                });
+                break;
+            }
+
+            case AgentEventKind.ToolEnd:
+            {
+                long started = 0;
+                string key = s.Id + "|" + ev.CallId;
+                if (!string.IsNullOrEmpty(ev.CallId)) _toolStarts.TryRemove(key, out started);
+                long elapsed = started > 0 ? Math.Max(0, Environment.TickCount64 - started) : 0;
+                s.Items.Update(list =>
+                {
+                    int idx = !string.IsNullOrEmpty(ev.CallId) ? FindCallIndex(list, ev.CallId) : -1;
+                    string rawTool = ev.ToolRaw;
+                    string input = ev.Input;
+                    if (idx >= 0)
+                    {
+                        var prev = list[idx];
+                        if (rawTool.Length == 0) rawTool = prev.Tool;
+                        if (input.Length == 0) input = prev.Input;
+                        var view = ToolPresenter.Present(rawTool, input, ev.Output, ev.IsError, ev.Diff);
+                        var kind = view.Tool == "subagent" ? ItemKind.Subagent : ItemKind.Tool;
+                        var next = new List<ChatItem>(list);
+                        next[idx] = prev with
+                        {
+                            Kind = kind,
+                            Tool = view.Tool,
+                            ToolTitle = view.Title,
+                            Input = view.Input,
+                            Output = view.Output,
+                            Diff = view.Diff.Length > 0 ? view.Diff : prev.Diff,
+                            Added = view.Added > 0 ? view.Added : prev.Added,
+                            Removed = view.Removed > 0 ? view.Removed : prev.Removed,
+                            Status = ev.IsError ? ToolState.Failed : ToolState.Done,
+                            Language = view.Language.Length > 0 ? view.Language : prev.Language,
+                            DurationMs = elapsed > 0 ? elapsed : prev.DurationMs,
+                        };
+                        return next;
+                    }
+                    var fresh = ToolPresenter.Present(rawTool, input, ev.Output, ev.IsError, ev.Diff);
+                    var fk = fresh.Tool == "subagent" ? ItemKind.Subagent : ItemKind.Tool;
+                    var item = new ChatItem(NewItemId(), fk,
+                        Tool: fresh.Tool, ToolTitle: fresh.Title, Input: fresh.Input, Output: fresh.Output,
+                        Diff: fresh.Diff, Status: ev.IsError ? ToolState.Failed : ToolState.Done,
+                        Added: fresh.Added, Removed: fresh.Removed, DurationMs: elapsed,
+                        CallId: ev.CallId, Language: fresh.Language);
+                    return AppendItem(list, item);
+                });
+                break;
+            }
+
+            case AgentEventKind.Usage:
+            {
+                var add = ev.ToUsage();
+                if (add != default)
+                    s.Usage.Update(u => u.Add(add));
+                break;
+            }
+
+            case AgentEventKind.Error:
+                if (!string.IsNullOrWhiteSpace(ev.Text))
+                    s.Items.Update(list => AppendItem(list, ChatItem.Error(NewItemId(), ev.Text)));
+                break;
+
+            case AgentEventKind.Done:
+                if (ev.IsError && !string.IsNullOrWhiteSpace(ev.Text))
+                    s.Items.Update(list => AppendItem(list, ChatItem.Error(NewItemId(), ev.Text)));
+                break;
+        }
+    }
+
+    static int FindCallIndex(IReadOnlyList<ChatItem> list, string callId)
+    {
+        for (int i = list.Count - 1; i >= 0; i--)
+        {
+            if (list[i].CallId == callId && list[i].Kind is ItemKind.Tool or ItemKind.Subagent) return i;
+        }
+        return -1;
+    }
+}
