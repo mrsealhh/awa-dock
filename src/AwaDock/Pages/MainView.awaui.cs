@@ -124,7 +124,7 @@ public partial class MainView
         if (w.Kind != WindowKind.Chat) return string.Empty;
         var s = Store.Session(w.RefId);
         if (s is null) return string.Empty;
-        return s.BackendLabel.Value + " · " + s.Model.Value;
+        return s.BackendLabel.Value + "，" + s.Model.Value;
     }
 
     string WinTone(DockWindow w)
@@ -521,7 +521,7 @@ public partial class MainView
     // ---------------------------------------------------------------- status / dialogs
 
     string HostStatusText() =>
-        Store.CanRunProcesses ? "本地 CLI 就绪 · 进程与命令只在本机执行" : "浏览器演示 · 数据不离开当前页面";
+        Store.CanRunProcesses ? "本地 CLI 就绪，进程与命令只在本机执行" : "浏览器演示，数据不离开当前页面";
 
     string TotalTokensText() => AppStore.FmtTokens(Store.Sessions.Value.Sum(s => s.Usage.Value.TotalTokens));
 
@@ -546,7 +546,7 @@ public partial class MainView
 
     string BackendFootNote() => Store.CanRunProcesses
         ? "凭据沿用各 CLI 自身登录态，AwaDock 不保存任何密钥"
-        : "离线演示模式 · 桌面端可接入真实 Agent CLI";
+        : "离线演示模式，桌面端可接入真实 Agent CLI";
 
     void CloseDialogBackdrop()
     {
