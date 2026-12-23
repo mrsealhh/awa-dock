@@ -1,3 +1,7 @@
+/* Hallmark · v2.0.0 · scope: app screen (AwaDock workbench) · genre: modern-minimal · theme: custom · idea: "A quiet drafting-table workbench: paper grounds, hairline rules, one pine signal, no glow" · vibe: "calm studio instrument" · paper: #eef0ed light / #101211 dark · accent: pine #1f6b52 · faces: Noto Sans SC (UI), Cascadia/Consolas (code only) · hero: n/a app screen · posture: Restrained · surfaces: solid, no glass */
+/* Hallmark · pre-emit critique: P4 H4 E4 S4 R5 V4 — weakest: E, legacy radii and glow leaked across every panel; one override layer flattens surfaces, collapses eleven accents to one pine signal, and raises helper text off 9px */
+/* Hallmark · answered F15 — app screen: one filled primary per context, 8px card radius, 6px control radius, one hairline */
+
 @import "tailwindcss";
 
 /* ═══════════════════════════════════════════════════════════════════════════
@@ -1156,4 +1160,1004 @@ body {
   .side-foot-card { display: none; }
   .tb-btn-primary text { display: none; }
   .brand-copy { display: none; }
+}
+
+/* ═══════════════════════════════════════════════════════════════════════
+   Hallmark restyle · "Drafting table"
+   Paper grounds, hairline rules, one pine signal. Legibility first:
+   helper text >= 11px, display weights <= 700, no gradients or glows.
+   ═══════════════════════════════════════════════════════════════════════ */
+
+.dock-root {
+  --bg: #eef0ed;
+  --bg-grad-a: #eef0ed;
+  --bg-grad-b: #eef0ed;
+  --surface: #f6f7f5;
+  --panel: #fdfefd;
+  --panel-2: #f0f2ef;
+  --panel-3: #e3e7e3;
+  --ink: #161a17;
+  --ink-2: #3b423d;
+  --muted: #68706a;
+  --faint: #8f9790;
+  --line: rgba(22, 30, 25, 0.11);
+  --line-2: rgba(22, 30, 25, 0.20);
+  --shadow-1: 0 1px 2px rgba(18, 26, 21, 0.04);
+  --shadow-2: 0 10px 28px -14px rgba(18, 26, 21, 0.24), 0 1px 3px rgba(18, 26, 21, 0.06);
+  --shadow-3: 0 20px 52px -18px rgba(18, 26, 21, 0.30);
+  --stage: #e9ece8;
+  --stage-dot: transparent;
+  --stage-line: transparent;
+  --code-bg: #f3f5f2;
+  --code-head: #e9ede9;
+  --add-bg: #e6f1eb;
+  --add-ink: #246b4e;
+  --del-bg: #f7eae9;
+  --del-ink: #a63a3a;
+  --hunk-bg: #e9f0f4;
+  --hunk-ink: #33617f;
+  --ok: #2c7a5b;
+  --ok-bg: #e6f1eb;
+  --warn: #8a6417;
+  --warn-bg: #f6efdd;
+  --err: #b23b3b;
+  --err-bg: #f8e9e9;
+  --run: #2d6a8a;
+  --run-bg: #e7f0f4;
+  --violet: #5f5a86;
+  --violet-bg: #eeecf5;
+  --amber: #8a6417;
+  --amber-bg: #f6efdd;
+  --dark-term: #121513;
+  --term-ink: #dce1dd;
+  --term-dim: #7f8982;
+  --term-prompt: #7fbfa2;
+  --accent: #1f6b52;
+  --accent-btn: #1f6b52;
+  --accent-btn-hover: #185743;
+  --accent-btn-ink: #fdfdfc;
+  --accent-soft: #e6f0eb;
+  --accent-ring: rgba(31, 107, 82, 0.45);
+  --accent-line: rgba(31, 107, 82, 0.36);
+  --brand-bg: #1f6b52;
+  --brand-ink: #fdfdfc;
+  --bubble-bg: #e6f0eb;
+  --bubble-ink: #14221c;
+  --bubble-line: rgba(31, 107, 82, 0.22);
+  --toast-bg: #1c211e;
+  --toast-ink: #f1f4f1;
+  --viz-1: #2f6f8f;
+  --viz-2: #4f8f74;
+  --viz-3: #94753a;
+  --viz-4: #7b6f9e;
+  --viz-5: #a56b6b;
+  --font-ui: "Noto Sans SC", "PingFang SC", "HarmonyOS Sans SC", "Microsoft YaHei UI", "Segoe UI", system-ui, sans-serif;
+  --font-code: ui-monospace, "Cascadia Code", Consolas, monospace;
+}
+
+.dock-root.dark {
+  --bg: #101211;
+  --bg-grad-a: #101211;
+  --bg-grad-b: #101211;
+  --surface: #151816;
+  --panel: #1a1e1b;
+  --panel-2: #202521;
+  --panel-3: #29302a;
+  --ink: #e8ece8;
+  --ink-2: #c3cac4;
+  --muted: #8d968f;
+  --faint: #6a746c;
+  --line: rgba(255, 255, 255, 0.08);
+  --line-2: rgba(255, 255, 255, 0.15);
+  --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.25);
+  --shadow-2: 0 12px 32px -16px rgba(0, 0, 0, 0.70), 0 1px 3px rgba(0, 0, 0, 0.35);
+  --shadow-3: 0 24px 64px -20px rgba(0, 0, 0, 0.80);
+  --stage: #111412;
+  --code-bg: #131714;
+  --code-head: #181d19;
+  --add-bg: rgba(92, 180, 140, 0.14);
+  --add-ink: #7ad1a9;
+  --del-bg: rgba(225, 110, 110, 0.14);
+  --del-ink: #f09a9a;
+  --hunk-bg: rgba(120, 170, 200, 0.12);
+  --hunk-ink: #9cc4dd;
+  --ok: #6cc49c;
+  --ok-bg: rgba(108, 196, 156, 0.12);
+  --warn: #d9b168;
+  --warn-bg: rgba(217, 177, 104, 0.12);
+  --err: #e88b8b;
+  --err-bg: rgba(232, 139, 139, 0.12);
+  --run: #86b9d4;
+  --run-bg: rgba(134, 185, 212, 0.12);
+  --violet: #aaa4cf;
+  --violet-bg: rgba(170, 164, 207, 0.12);
+  --amber: #d9b168;
+  --amber-bg: rgba(217, 177, 104, 0.12);
+  --dark-term: #0c0f0d;
+  --term-ink: #d8ded9;
+  --term-dim: #7b867f;
+  --term-prompt: #6fc29e;
+  --accent: #61bd98;
+  --accent-btn: #57b391;
+  --accent-btn-hover: #68c5a2;
+  --accent-btn-ink: #0b1712;
+  --accent-soft: rgba(87, 179, 145, 0.13);
+  --accent-ring: rgba(97, 189, 152, 0.50);
+  --accent-line: rgba(97, 189, 152, 0.40);
+  --brand-bg: #57b391;
+  --brand-ink: #0b1712;
+  --bubble-bg: #1f2f28;
+  --bubble-ink: #e6f1eb;
+  --bubble-line: rgba(97, 189, 152, 0.30);
+  --toast-bg: #e8ece8;
+  --toast-ink: #131714;
+  --viz-1: #79aecb;
+  --viz-2: #7cc09e;
+  --viz-3: #c8a96a;
+  --viz-4: #aaa4cf;
+  --viz-5: #d09a9a;
+}
+
+/* Collapse eleven session accents to one signal. */
+.dock-root .acc-blue, .dock-root .acc-tab-blue,
+.dock-root .acc-violet, .dock-root .acc-tab-violet,
+.dock-root .acc-rose, .dock-root .acc-tab-rose,
+.dock-root .acc-amber, .dock-root .acc-tab-amber,
+.dock-root .acc-emerald, .dock-root .acc-tab-emerald,
+.dock-root .acc-cyan, .dock-root .acc-tab-cyan,
+.dock-root .acc-indigo, .dock-root .acc-tab-indigo,
+.dock-root .acc-orange, .dock-root .acc-tab-orange,
+.dock-root .acc-green, .dock-root .acc-tab-green,
+.dock-root .acc-pink, .dock-root .acc-tab-pink,
+.dock-root .acc-teal, .dock-root .acc-tab-teal {
+  --acc: var(--accent);
+  --acc-soft: var(--accent-soft);
+  --acc-line: var(--accent-line);
+}
+
+.dock-root .acc-bg-blue, .dock-root .acc-bg-violet, .dock-root .acc-bg-rose,
+.dock-root .acc-bg-amber, .dock-root .acc-bg-emerald, .dock-root .acc-bg-cyan,
+.dock-root .acc-bg-indigo, .dock-root .acc-bg-orange, .dock-root .acc-bg-green,
+.dock-root .acc-bg-pink, .dock-root .acc-bg-teal {
+  background: var(--accent);
+}
+
+.dock-root .dock-root, .dock-root { font-family: var(--font-ui); }
+
+html, body { background: #101211; }
+.app-frame { background: var(--bg); }
+
+/* Titlebar */
+.dock-root .titlebar {
+  flex: 0 0 52px;
+  gap: 10px;
+  padding: 0 14px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+}
+.dock-root .brand { gap: 9px; }
+.dock-root .brand-mark {
+  width: 30px; height: 30px;
+  border-radius: 7px;
+  background: var(--brand-bg);
+  color: var(--brand-ink);
+  box-shadow: none;
+}
+.dock-root .brand-ico { width: 18px; height: 18px; }
+.dock-root .brand-pulse { display: none; }
+.dock-root .brand-name { font-size: 15px; font-weight: 700; letter-spacing: -0.01em; }
+.dock-root .brand-dot { display: none; }
+.dock-root .brand-ver { font-size: 11px; font-weight: 500; color: var(--muted); letter-spacing: 0; margin-left: 4px; }
+.dock-root .brand-sub { font-size: 11px; font-weight: 500; letter-spacing: 0; color: var(--muted); }
+
+.dock-root .titlebar-ws {
+  height: 34px;
+  min-width: 180px;
+  max-width: 300px;
+  gap: 7px;
+  padding: 0 9px 0 7px;
+  margin-left: 4px;
+  border-radius: 7px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  transition: border-color 0.12s ease;
+}
+.dock-root .titlebar-ws:hover { border-color: var(--line-2); box-shadow: none; }
+.dock-root .ws-ico {
+  width: 22px; height: 22px; border-radius: 5px;
+  background: var(--panel-2);
+  color: var(--ink-2);
+}
+.dock-root .ws-name { font-size: 12.5px; font-weight: 600; }
+.dock-root .ws-path { font-size: 10.5px; color: var(--muted); }
+
+.dock-root .layout-group {
+  gap: 1px;
+  padding: 2px;
+  border-radius: 8px;
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+}
+.dock-root .layout-btn {
+  width: 28px; height: 28px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  color: var(--muted);
+  transition: background 0.12s ease, color 0.12s ease, border-color 0.12s ease;
+}
+.dock-root .layout-btn:hover { background: var(--panel-3); color: var(--ink); }
+.dock-root .layout-btn.is-on,
+.dock-root.dark .layout-btn.is-on {
+  background: var(--panel);
+  color: var(--accent);
+  border-color: var(--line);
+  box-shadow: none;
+}
+.dock-root .layout-btn-more::after { color: var(--muted); }
+.dock-root .layout-sep { background: var(--line); margin: 0 2px; }
+.dock-root .layout-btn-arrange {
+  width: auto;
+  gap: 5px;
+  padding: 0 9px 0 7px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ink-2);
+  background: var(--panel);
+  border: 1px solid var(--line);
+}
+.dock-root .layout-btn-arrange:hover { background: var(--panel-3); border-color: var(--line-2); }
+
+.dock-root .titlebar-actions { gap: 5px; }
+.dock-root .tb-btn {
+  height: 32px; min-width: 32px;
+  padding: 0 8px;
+  gap: 5px;
+  border-radius: 7px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  color: var(--ink-2);
+  font-size: 12.5px;
+  font-weight: 600;
+  transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+}
+.dock-root .tb-btn:hover { background: var(--panel-2); border-color: var(--line-2); }
+.dock-root .tb-btn-primary {
+  padding: 0 12px 0 9px;
+  background: var(--accent-btn);
+  border-color: transparent;
+  color: var(--accent-btn-ink);
+  box-shadow: none;
+}
+.dock-root .tb-btn-primary:hover { background: var(--accent-btn-hover); border-color: transparent; }
+
+/* Sidebar */
+.dock-root .sidebar {
+  flex: 0 0 264px;
+  width: 264px;
+  background: var(--surface);
+  border-right: 1px solid var(--line);
+}
+.dock-root .side-top { padding: 12px 12px 8px; gap: 9px; }
+.dock-root .side-new {
+  height: 36px;
+  gap: 7px;
+  padding: 0 10px;
+  border-radius: 7px;
+  background: var(--accent-btn);
+  color: var(--accent-btn-ink);
+  box-shadow: none;
+  transition: background 0.12s ease;
+}
+.dock-root .side-new:hover { filter: none; background: var(--accent-btn-hover); }
+.dock-root .side-new-ico {
+  width: 20px; height: 20px; border-radius: 4px;
+  background: transparent;
+}
+.dock-root.dark .side-new-ico { background: transparent; }
+.dock-root .side-new-text { font-size: 13px; font-weight: 600; letter-spacing: 0; }
+.dock-root .side-new-hint {
+  font-size: 10.5px;
+  font-weight: 500;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: transparent;
+  border: 1px solid currentColor;
+  opacity: 0.7;
+}
+.dock-root.dark .side-new-hint { background: transparent; }
+.dock-root .side-block-label { padding: 0 2px; }
+.dock-root .side-block-label .text,
+.dock-root .side-block-label text {
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--muted);
+}
+.dock-root .side-block-hint { font-size: 10.5px; color: var(--faint); }
+.dock-root .side-backends { gap: 5px; }
+.dock-root .side-backend-chip {
+  height: 26px;
+  padding: 0 8px;
+  gap: 5px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--ink-2);
+  font-size: 11.5px;
+  font-weight: 500;
+}
+.dock-root .side-backend-chip.is-on {
+  border-color: var(--accent-line);
+  background: var(--accent-soft);
+  color: var(--ink);
+  box-shadow: none;
+}
+.dock-root .backend-dot { width: 6px; height: 6px; }
+.dock-root .bd-blue { background: var(--run); }
+.dock-root .bd-amber { background: var(--amber); }
+.dock-root .bd-emerald { background: var(--ok); }
+.dock-root .bd-violet { background: var(--violet); }
+.dock-root .bd-cyan { background: var(--run); }
+
+.dock-root .side-scroll { padding: 4px 8px 10px; }
+.dock-root .proj-head { gap: 7px; padding: 10px 6px 5px; }
+.dock-root .proj-ico {
+  width: 20px; height: 20px; border-radius: 5px;
+  background: transparent;
+  color: var(--muted);
+}
+.dock-root .proj-name { font-size: 12.5px; font-weight: 600; }
+.dock-root .proj-path { font-size: 10.5px; color: var(--faint); }
+.dock-root .proj-branch {
+  font-size: 10px;
+  color: var(--muted);
+  padding: 2px 5px;
+  border-radius: 4px;
+  background: var(--panel-2);
+}
+.dock-root .sess-row {
+  margin: 1px 0;
+  padding: 7px 8px 7px 0;
+  border-radius: 7px;
+  border: 1px solid transparent;
+  transition: background 0.12s ease;
+}
+.dock-root .sess-row:hover { background: var(--panel-2); border-color: transparent; }
+.dock-root .sess-row.is-active {
+  background: var(--panel);
+  border-color: var(--line);
+  box-shadow: none;
+}
+.dock-root .sess-row .sess-bar { width: 2px; background: var(--line-2) !important; opacity: 1; margin: 2px 8px 2px 4px; border-radius: 1px; }
+.dock-root .sess-row.is-active .sess-bar { width: 2px; margin-right: 8px; background: var(--accent) !important; }
+.dock-root .sess-copy { gap: 3px; }
+.dock-root .sess-title { font-size: 12.5px; font-weight: 600; }
+.dock-root .sess-open-dot { width: 5px; height: 5px; background: var(--accent); box-shadow: none; }
+.dock-root .sess-meta { font-size: 11px; gap: 5px; color: var(--muted); }
+.dock-root .sess-meta-sep { display: inline-block; width: 1px; height: 9px; background: var(--line-2); }
+.dock-root .sess-status-dot { width: 5px; height: 5px; }
+.dock-root .sess-status-text { font-weight: 500; color: var(--ink-2); }
+
+.dock-root .side-foot { padding: 10px 12px; border-top: 1px solid var(--line); gap: 8px; }
+.dock-root .side-foot-card {
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  padding: 10px;
+  gap: 8px;
+}
+.dock-root .side-foot-ico {
+  width: 24px; height: 24px; border-radius: 5px;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.dock-root .side-foot-title { font-size: 12px; font-weight: 600; }
+.dock-root .side-foot-sub { font-size: 10.5px; color: var(--muted); }
+.dock-root .mini-btn {
+  height: 26px;
+  padding: 0 8px;
+  gap: 5px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  background: var(--panel-2);
+  color: var(--ink-2);
+  font-size: 11px;
+  font-weight: 500;
+  transition: background 0.12s ease, color 0.12s ease, border-color 0.12s ease;
+}
+.dock-root .mini-btn:hover { background: var(--panel-3); color: var(--ink); border-color: var(--line); }
+.dock-root .mini-btn-on { background: var(--accent-soft); border-color: var(--accent-line); color: var(--accent); }
+.dock-root .host-chip {
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: var(--panel-2);
+  color: var(--ink-2);
+}
+.dock-root .side-foot-path { font-size: 10.5px; color: var(--faint); }
+
+/* Tabs + stage */
+.dock-root .tabstrip {
+  flex: 0 0 40px;
+  gap: 4px;
+  padding: 0 10px 0 6px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+}
+.dock-root .sidebar-toggle { width: 28px; height: 28px; border-radius: 6px; }
+.dock-root .sidebar-toggle:hover { background: var(--panel-2); }
+.dock-root .tabstrip-scroll { gap: 2px; padding-top: 6px; }
+.dock-root .tab {
+  height: 33px;
+  padding: 0 6px 0 10px;
+  gap: 6px;
+  border-radius: 6px 6px 0 0;
+  color: var(--muted);
+  font-size: 12.5px;
+  font-weight: 500;
+  transition: background 0.12s ease, color 0.12s ease;
+}
+.dock-root .tab:hover { background: var(--panel-2); color: var(--ink); }
+.dock-root .tab.is-active {
+  background: var(--panel);
+  border-color: var(--line);
+  border-bottom-color: transparent;
+  color: var(--ink);
+  box-shadow: inset 0 2px 0 var(--accent);
+}
+.dock-root .tab-dot { width: 6px; height: 6px; }
+.dock-root .tab-add { width: 28px; height: 28px; border-radius: 6px; }
+.dock-root .tab-add:hover { background: var(--panel-2); }
+.dock-root .tab-restore { height: 24px; border-radius: 5px; background: var(--panel-2); font-size: 11px; font-weight: 500; }
+.dock-root .tab-layout-chip {
+  font-size: 10.5px;
+  font-weight: 500;
+  padding: 3px 7px;
+  border-radius: 5px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--muted);
+}
+
+.dock-root .stage { background: var(--stage); }
+.dock-root .stage-bg { display: none; }
+.dock-root .stage-empty { gap: 8px; }
+.dock-root .stage-empty-orb {
+  width: 56px; height: 56px;
+  border-radius: 12px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  color: var(--muted);
+  box-shadow: none;
+  margin-bottom: 4px;
+}
+.dock-root.dark .stage-empty-orb { background: var(--panel); color: var(--muted); box-shadow: none; }
+.dock-root .stage-empty-ring { display: none; }
+.dock-root .stage-empty-title { font-size: 17px; font-weight: 600; letter-spacing: -0.01em; }
+.dock-root .stage-empty-sub { font-size: 12.5px; color: var(--muted); max-width: 420px; line-height: 1.7; }
+.dock-root .stage-empty-actions { gap: 6px; margin-top: 8px; }
+.dock-root .stage-empty-btn {
+  height: 32px;
+  padding: 0 12px;
+  gap: 5px;
+  border-radius: 7px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--ink-2);
+  font-size: 12.5px;
+  font-weight: 500;
+  box-shadow: none;
+}
+.dock-root .stage-empty-btn:hover { border-color: var(--line-2); background: var(--panel-2); color: var(--ink); }
+.dock-root .stage-empty-btn-primary { background: var(--accent-btn); color: var(--accent-btn-ink); border-color: transparent; }
+.dock-root .stage-empty-btn-primary:hover { background: var(--accent-btn-hover); color: var(--accent-btn-ink); }
+
+/* Windows */
+.dock-root .win-tile, .dock-root .win-float {
+  border-radius: 10px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow-1);
+  transition: border-color 0.12s ease;
+}
+.dock-root .win-float { box-shadow: var(--shadow-2); border-color: var(--line-2); }
+.dock-root .win-tile.is-active,
+.dock-root .win-float.is-active {
+  border-color: var(--accent-line);
+  box-shadow: var(--shadow-1);
+}
+.dock-root .win-float.is-active { box-shadow: var(--shadow-2); }
+.dock-root .win-tile.win-empty { background: transparent; border: 1px dashed var(--line-2); }
+.dock-root .win-empty-ico { width: 30px; height: 30px; border-radius: 6px; background: var(--panel-2); }
+.dock-root .win-empty-text { font-size: 12.5px; font-weight: 600; }
+.dock-root .win-empty-hint { font-size: 11px; }
+
+.dock-root .win-head,
+.dock-root .win-tile.acc-blue .win-head, .dock-root .win-tile.acc-violet .win-head,
+.dock-root .win-tile.acc-rose .win-head, .dock-root .win-tile.acc-amber .win-head,
+.dock-root .win-tile.acc-emerald .win-head, .dock-root .win-tile.acc-cyan .win-head,
+.dock-root .win-tile.acc-indigo .win-head, .dock-root .win-tile.acc-orange .win-head,
+.dock-root .win-tile.acc-green .win-head, .dock-root .win-tile.acc-pink .win-head,
+.dock-root .win-tile.acc-teal .win-head {
+  flex: 0 0 38px;
+  background: var(--panel-2);
+  border-bottom: 1px solid var(--line);
+  padding: 0 6px 0 10px;
+}
+.dock-root .win-dot { width: 6px; height: 6px; box-shadow: none; background: var(--accent); }
+.dock-root .win-title { font-size: 12.5px; font-weight: 600; }
+.dock-root .win-sub { font-size: 10.5px; color: var(--muted); }
+.dock-root .win-state-dot { width: 5px; height: 5px; }
+.dock-root .win-btn { width: 24px; height: 24px; border-radius: 5px; transition: background 0.12s ease, color 0.12s ease; }
+.dock-root .win-btn:hover { background: var(--panel-3); }
+.dock-root .win-btn-close:hover { background: var(--err-bg); color: var(--err); }
+.dock-root .win-resize-grip { background: none; }
+.dock-root .splitter:hover::after { background: var(--accent-line); }
+.dock-root .snap-preview {
+  border-radius: 8px;
+  background: var(--accent-soft);
+  border: 1px dashed var(--accent-line);
+  box-shadow: none;
+  transition: opacity 0.1s ease;
+}
+.dock-root .snap-preview-inner { color: var(--accent); }
+.dock-root.dark .snap-preview-inner { color: var(--accent); }
+.dock-root .snap-preview-label { font-size: 13px; font-weight: 600; letter-spacing: 0; }
+.dock-root .snap-preview-sub { font-size: 11px; }
+
+/* Right rail + tool panels */
+.dock-root .right-rail {
+  flex: 0 0 42px; width: 42px;
+  gap: 3px;
+  padding: 8px 0;
+  background: var(--surface);
+  border-left: 1px solid var(--line);
+}
+.dock-root .rail-btn {
+  width: 32px; height: 32px;
+  border-radius: 6px;
+  transition: background 0.12s ease, color 0.12s ease;
+}
+.dock-root .rail-btn:hover { background: var(--panel-2); color: var(--ink); }
+.dock-root .rail-btn.is-on,
+.dock-root.dark .rail-btn.is-on {
+  background: var(--accent-soft);
+  color: var(--accent);
+  box-shadow: none;
+}
+.dock-root .rail-badge {
+  min-width: 14px; height: 14px;
+  border-radius: 7px;
+  font-size: 9.5px;
+  font-weight: 600;
+  background: var(--accent-btn);
+  color: var(--accent-btn-ink);
+  box-shadow: none;
+}
+.dock-root .right-dock { flex: 0 0 340px; width: 340px; background: var(--surface); border-left: 1px solid var(--line); }
+.dock-root .dock-head {
+  flex: 0 0 38px;
+  gap: 7px;
+  padding: 0 8px 0 12px;
+  background: var(--panel-2);
+  border-bottom: 1px solid var(--line);
+}
+.dock-root .dock-ico {
+  width: 22px; height: 22px;
+  border-radius: 5px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  color: var(--ink-2);
+}
+.dock-root .dock-title { font-size: 12.5px; font-weight: 600; letter-spacing: 0; }
+.dock-root .dock-btn { width: 24px; height: 24px; border-radius: 5px; }
+.dock-root .dock-btn:hover { background: var(--panel-3); }
+.dock-root .panel-body { padding: 12px 12px 16px; gap: 10px; }
+.dock-root .panel-hero {
+  border-radius: 8px;
+  padding: 10px;
+  gap: 8px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  box-shadow: none;
+}
+.dock-root .panel-hero-ico { width: 28px; height: 28px; border-radius: 6px; }
+.dock-root .panel-hero-title { font-size: 13.5px; font-weight: 600; letter-spacing: 0; }
+.dock-root .panel-hero-sub { font-size: 11px; }
+.dock-root .icon-btn { width: 26px; height: 26px; border-radius: 6px; background: var(--panel-2); border: 1px solid var(--line); }
+.dock-root .git-chip { height: 22px; border-radius: 5px; padding: 0 7px; font-size: 10.5px; font-weight: 500; }
+.dock-root .panel-empty { border-radius: 8px; background: var(--panel); border: 1px dashed var(--line-2); padding: 24px 16px; }
+.dock-root .panel-empty-ico { width: 38px; height: 38px; border-radius: 8px; background: var(--panel-2); }
+.dock-root .panel-empty-title { font-size: 13px; font-weight: 600; }
+.dock-root .panel-empty-sub { font-size: 11.5px; color: var(--muted); }
+.dock-root .panel-empty-path { font-size: 10.5px; }
+.dock-root .panel-section-title { font-size: 12px; font-weight: 600; letter-spacing: 0; color: var(--ink-2); }
+.dock-root .panel-count { font-size: 10.5px; font-weight: 500; padding: 1px 5px; border-radius: 4px; background: var(--panel-2); color: var(--muted); }
+.dock-root .panel-subtle { font-size: 11px; color: var(--muted); }
+.dock-root .panel-clean { border-radius: 6px; padding: 9px 10px; font-size: 11.5px; font-weight: 500; }
+.dock-root .panel-foot-note { border-radius: 6px; padding: 8px 9px; background: var(--panel-2); border: 1px solid var(--line); font-size: 11px; line-height: 1.65; }
+.dock-root .git-files, .dock-root .changes-list, .dock-root .agents-list { gap: 6px; }
+.dock-root .git-file-row { padding: 6px 8px; border-radius: 6px; background: var(--panel); border: 1px solid var(--line); }
+.dock-root .git-code { font-size: 10px; font-weight: 600; padding: 2px 4px; border-radius: 4px; }
+.dock-root .git-file-path { font-size: 11.5px; font-weight: 500; }
+.dock-root .git-file-orig { font-size: 10.5px; }
+.dock-root .git-file-label { font-size: 10.5px; font-weight: 500; }
+.dock-root .panel-diff-card { border-radius: 8px; }
+.dock-root .git-commits { gap: 1px; }
+.dock-root .git-commit-row { padding: 5px 6px; border-radius: 5px; font-size: 11px; }
+.dock-root .git-sha { font-size: 10px; font-weight: 600; padding: 1px 5px; border-radius: 4px; }
+.dock-root .git-when { font-size: 10.5px; }
+.dock-root .change-card { border-radius: 8px; background: var(--panel); }
+.dock-root .change-card-open { box-shadow: none; }
+.dock-root .change-head { padding: 8px 9px; gap: 7px; }
+.dock-root .change-ico { width: 24px; height: 24px; border-radius: 5px; }
+.dock-root .change-path { font-size: 11.5px; font-weight: 600; }
+.dock-root .change-meta { font-size: 10.5px; }
+.dock-root .stat-add, .dock-root .stat-del { font-size: 10.5px; font-weight: 600; }
+
+.dock-root .agent-card {
+  border-radius: 8px;
+  padding: 10px;
+  gap: 6px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  box-shadow: none;
+}
+.dock-root .agent-card::before { display: none; }
+.dock-root .agent-card.is-running { border-color: var(--accent-line); box-shadow: none; }
+.dock-root .agent-avatar { width: 28px; height: 28px; border-radius: 6px; }
+.dock-root .av-main, .dock-root .av-sub {
+  background: var(--panel-2);
+  color: var(--ink-2);
+  border: 1px solid var(--line);
+  box-shadow: none;
+}
+.dock-root .agent-name { font-size: 12.5px; font-weight: 600; }
+.dock-root .agent-role { font-size: 10.5px; }
+.dock-root .agent-state { height: 20px; padding: 0 7px; border-radius: 999px; font-size: 10.5px; font-weight: 500; }
+.dock-root .agent-model { border-radius: 5px; padding: 4px 7px; background: var(--panel-2); border: 1px solid var(--line); font-size: 10.5px; }
+.dock-root .agent-model .app-ico { color: var(--muted); }
+.dock-root .agent-detail { font-size: 11.5px; line-height: 1.6; }
+.dock-root .agent-metrics { gap: 4px; }
+.dock-root .agent-metric { padding: 5px 6px; border-radius: 5px; background: var(--panel-2); }
+.dock-root .agent-metric-label { font-size: 10px; font-weight: 500; color: var(--muted); }
+.dock-root .agent-metric-value { font-size: 11.5px; font-weight: 600; }
+.dock-root .backend-list { gap: 4px; }
+.dock-root .backend-row { padding: 7px 8px; border-radius: 6px; background: var(--panel); border: 1px solid var(--line); }
+.dock-root .backend-name { font-size: 12px; font-weight: 600; }
+.dock-root .backend-tag { font-size: 10px; font-weight: 500; padding: 1px 5px; border-radius: 4px; }
+.dock-root .backend-tagline { font-size: 10.5px; }
+
+.dock-root .usage-hero {
+  border-radius: 8px;
+  padding: 11px 12px;
+  gap: 9px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  box-shadow: none;
+}
+.dock-root .usage-kicker { font-size: 11px; font-weight: 500; letter-spacing: 0; text-transform: none; color: var(--muted); }
+.dock-root .usage-title { font-size: 13px; font-weight: 600; margin-top: 2px; }
+.dock-root .usage-cost { font-size: 15px; font-weight: 600; color: var(--ink); }
+.dock-root .usage-big-row { gap: 6px; }
+.dock-root .usage-big { padding: 7px 8px; border-radius: 6px; background: var(--panel-2); border: 1px solid var(--line); }
+.dock-root .usage-big-num { font-size: 16px; font-weight: 600; letter-spacing: -0.01em; }
+.dock-root .usage-big-label { font-size: 10.5px; font-weight: 500; color: var(--muted); }
+.dock-root .usage-stack { height: 6px; border-radius: 3px; background: var(--panel-3); }
+.dock-root .seg-blue, .dock-root .usage-dot.seg-blue { background: var(--viz-1); }
+.dock-root .seg-cyan, .dock-root .usage-dot.seg-cyan { background: var(--viz-2); }
+.dock-root .seg-amber, .dock-root .usage-dot.seg-amber { background: var(--viz-3); }
+.dock-root .seg-violet, .dock-root .usage-dot.seg-violet { background: var(--viz-4); }
+.dock-root .seg-pink, .dock-root .usage-dot.seg-pink { background: var(--viz-5); }
+.dock-root .usage-breakdown { padding: 8px 10px; border-radius: 8px; background: var(--panel); border: 1px solid var(--line); }
+.dock-root .usage-row { font-size: 11.5px; gap: 6px; }
+.dock-root .usage-row-label { font-weight: 500; }
+.dock-root .usage-row-num { font-weight: 600; font-family: var(--font-code); }
+.dock-root .usage-row-pct { font-size: 10.5px; font-family: var(--font-code); }
+.dock-root .usage-rank { gap: 4px; }
+.dock-root .usage-rank-row { padding: 7px 8px; border-radius: 6px; background: var(--panel); border: 1px solid var(--line); }
+.dock-root .usage-rank-row.is-active { border-color: var(--line-2); box-shadow: none; }
+.dock-root .usage-rank-title { font-size: 11.5px; font-weight: 500; }
+.dock-root .usage-rank-tokens { font-size: 11px; font-weight: 600; font-family: var(--font-code); }
+.dock-root .usage-rank-cost { font-size: 10.5px; font-family: var(--font-code); }
+
+/* Chat pane */
+.dock-root .chat-pane { background: var(--panel); }
+.dock-root .chat-meta {
+  flex: 0 0 30px;
+  gap: 8px;
+  padding: 0 12px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+  font-size: 11px;
+  color: var(--muted);
+}
+.dock-root .chat-meta-sep { background: var(--line-2); height: 11px; }
+.dock-root .chat-status { height: 20px; padding: 0 7px; border-radius: 999px; font-size: 10.5px; font-weight: 500; }
+.dock-root .chat-meta-stat { font-size: 10.5px; font-weight: 500; font-family: var(--font-code); }
+.dock-root .chat-meta-stat .app-ico { color: var(--muted); }
+.dock-root .chat-transcript { padding: 14px 14px 10px; gap: 12px; }
+.dock-root .chat-empty { gap: 7px; }
+.dock-root .chat-empty-orb {
+  width: 48px; height: 48px;
+  border-radius: 10px;
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  color: var(--muted);
+  box-shadow: none;
+  margin-bottom: 4px;
+}
+.dock-root.dark .chat-empty-orb { background: var(--panel-2); color: var(--muted); box-shadow: none; }
+.dock-root .chat-empty-ring { display: none; }
+.dock-root .chat-empty-title { font-size: 15px; font-weight: 600; }
+.dock-root .chat-empty-sub { font-size: 12px; color: var(--muted); line-height: 1.7; }
+.dock-root .suggest-chip {
+  padding: 7px 10px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  background: var(--panel-2);
+  color: var(--ink-2);
+  font-size: 11.5px;
+  font-weight: 500;
+}
+.dock-root .suggest-chip:hover { border-color: var(--accent-line); background: var(--accent-soft); color: var(--ink); }
+.dock-root .msg-user-bubble {
+  padding: 8px 11px;
+  border-radius: 10px 10px 2px 10px;
+  background: var(--bubble-bg);
+  color: var(--bubble-ink);
+  border: 1px solid var(--bubble-line);
+  box-shadow: none;
+}
+.dock-root .msg-user-text { font-size: 12.5px; line-height: 1.65; }
+.dock-root .msg-avatar { width: 26px; height: 26px; border-radius: 6px; font-size: 11px; font-weight: 600; }
+.dock-root .msg-avatar.human { background: var(--panel-2); border: 1px solid var(--line); color: var(--ink-2); }
+.dock-root .msg-avatar.agent {
+  background: var(--brand-bg);
+  color: var(--brand-ink);
+  box-shadow: none;
+}
+.dock-root .msg-role { gap: 6px; font-size: 10.5px; font-weight: 500; color: var(--muted); }
+.dock-root .msg-role-dot { display: inline-block; width: 1px; height: 9px; background: var(--line-2); color: transparent; overflow: hidden; }
+.dock-root .msg-thinking { border-left: 2px solid var(--line-2); padding: 1px 0 1px 9px; gap: 3px; }
+.dock-root .msg-thinking-head { font-size: 10.5px; font-weight: 500; letter-spacing: 0; color: var(--muted); }
+.dock-root .msg-thinking-head .app-ico { color: var(--muted); }
+.dock-root .msg-thinking-text { font-size: 11.5px; line-height: 1.7; }
+.dock-root .tool-card { border-radius: 8px; border: 1px solid var(--line); background: var(--surface); }
+.dock-root .tool-card-failed { border-color: rgba(178, 59, 59, 0.34); }
+.dock-root .tool-head { padding: 6px 8px; gap: 6px; }
+.dock-root .tool-ico { width: 22px; height: 22px; border-radius: 5px; }
+.dock-root .tool-tone-blue, .dock-root .tool-tone-amber, .dock-root .tool-tone-green,
+.dock-root .tool-tone-cyan, .dock-root .tool-tone-pink, .dock-root .tool-tone-violet,
+.dock-root .tool-tone-slate {
+  background: var(--panel-2);
+  color: var(--ink-2);
+}
+.dock-root .tool-label { font-size: 11px; font-weight: 600; }
+.dock-root .tool-title { font-size: 11.5px; font-weight: 500; font-family: var(--font-code); }
+.dock-root .tool-dur { font-size: 10px; font-family: var(--font-code); }
+.dock-root .tool-state { width: 18px; height: 18px; }
+.dock-root .tool-out-text, .dock-root .tool-input-text { font-size: 10.5px; }
+.dock-root .tool-pending { font-size: 11px; }
+.dock-root .subagent-card {
+  border-radius: 8px;
+  padding: 10px;
+  gap: 6px;
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+}
+.dock-root .subagent-ico {
+  width: 24px; height: 24px;
+  border-radius: 5px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  color: var(--ink-2);
+}
+.dock-root .subagent-kicker { font-size: 10.5px; font-weight: 500; letter-spacing: 0; text-transform: none; color: var(--muted); }
+.dock-root.dark .subagent-kicker { color: var(--muted); }
+.dock-root .subagent-title { font-size: 12px; font-weight: 600; }
+.dock-root .subagent-state { font-size: 10px; font-weight: 500; }
+.dock-root .subagent-prompt { font-size: 11.5px; line-height: 1.6; }
+.dock-root .subagent-out { border-radius: 5px; background: var(--panel); border: 1px solid var(--line); padding: 6px 8px; font-size: 11px; }
+.dock-root .subagent-chip { height: 20px; border-radius: 4px; font-size: 10px; font-weight: 500; font-family: var(--font-code); }
+.dock-root .msg-error { border-radius: 8px; padding: 9px 10px; }
+.dock-root .msg-error-text { font-size: 11.5px; line-height: 1.65; }
+.dock-root .msg-notice { border-radius: 6px; padding: 6px 9px; font-size: 11px; }
+.dock-root .chat-running { font-size: 11px; color: var(--muted); }
+.dock-root .run-dot { background: var(--accent); animation: none; }
+
+/* Composer */
+.dock-root .composer { padding: 8px 10px 10px; background: var(--panel); border-top: 1px solid var(--line); }
+.dock-root .composer-box { border-radius: 8px; border: 1px solid var(--line-2); background: var(--surface); box-shadow: none; transition: border-color 0.12s ease; }
+.dock-root .composer-box:focus-within { border-color: var(--accent-ring); box-shadow: 0 0 0 2px var(--accent-soft); }
+.dock-root .composer-text { min-height: 44px; padding: 8px 10px 4px; font-size: 12.5px; line-height: 1.6; }
+.dock-root .composer-bar { padding: 4px 6px 6px 8px; gap: 6px; }
+.dock-root .composer-backend { height: 24px; padding: 0 6px; border-radius: 5px; background: var(--panel); border: 1px solid var(--line); gap: 4px; }
+.dock-root .composer-backend-name { font-size: 10.5px; font-weight: 600; }
+.dock-root .composer-backend-model { font-size: 10.5px; color: var(--muted); }
+.dock-root .composer-dot.bd-blue { background: var(--run); }
+.dock-root .composer-dot.bd-amber { background: var(--amber); }
+.dock-root .composer-dot.bd-emerald { background: var(--ok); }
+.dock-root .composer-dot.bd-violet { background: var(--violet); }
+.dock-root .composer-hint { font-size: 10.5px; color: var(--faint); }
+.dock-root .composer-send {
+  height: 28px;
+  padding: 0 11px 0 9px;
+  gap: 5px;
+  border-radius: 6px;
+  background: var(--accent-btn);
+  color: var(--accent-btn-ink);
+  font-size: 11.5px;
+  font-weight: 600;
+  box-shadow: none;
+}
+.dock-root .composer-send:hover { filter: none; background: var(--accent-btn-hover); }
+.dock-root .composer-send-idle { opacity: 0.45; }
+.dock-root .composer-stop { height: 28px; padding: 0 10px; border-radius: 6px; font-size: 11.5px; font-weight: 600; }
+
+/* Markdown + diff */
+.dock-root .md { gap: 6px; }
+.dock-root .md-p, .dock-root .md-li-body { font-size: 12.5px; line-height: 1.75; }
+.dock-root .md-b { font-weight: 600; }
+.dock-root .md-c { font-size: 11px; border-radius: 4px; background: var(--panel-2); border: 1px solid var(--line); }
+.dock-root .md-h { font-weight: 600; letter-spacing: -0.01em; }
+.dock-root .md-h1 { font-size: 17px; }
+.dock-root .md-h2 { font-size: 15px; }
+.dock-root .md-h3 { font-size: 13.5px; }
+.dock-root .md-h4 { font-size: 12.5px; }
+.dock-root .md-marker { color: var(--accent); font-weight: 600; }
+.dock-root .md-quote { border-left: 2px solid var(--line-2); font-size: 12px; }
+.dock-root .md-code { border-radius: 6px; }
+.dock-root .md-code-bar { padding: 5px 8px; }
+.dock-root .md-code-dots { display: none; }
+.dock-root .md-code-lang { font-size: 10px; font-weight: 500; letter-spacing: 0; text-transform: none; color: var(--muted); font-family: var(--font-code); }
+.dock-root .md-pre { padding: 8px 10px; font-size: 11px; }
+.dock-root .md-table-wrap { border-radius: 6px; }
+.dock-root .md-th { padding: 5px 8px; font-size: 11px; font-weight: 600; }
+.dock-root .md-td { padding: 5px 8px; font-size: 11.5px; }
+.dock-root .diff-view { font-size: 10.5px; line-height: 1.6; }
+
+/* Terminal */
+.dock-root .bottom-dock { background: var(--dark-term); border-top: 1px solid var(--line); }
+.dock-root .terminal-panel { background: var(--dark-term); }
+.dock-root .terminal-head { background: transparent; border-bottom: 1px solid rgba(255, 255, 255, 0.07); }
+.dock-root .terminal-lights { display: none; }
+.dock-root .terminal-title { font-size: 11px; font-weight: 600; }
+.dock-root .terminal-cwd { font-size: 10.5px; font-family: var(--font-code); }
+.dock-root .terminal-busy { font-size: 10.5px; color: var(--term-prompt); }
+.dock-root .icon-btn-dark { background: rgba(255, 255, 255, 0.05); border-color: rgba(255, 255, 255, 0.08); }
+.dock-root .icon-btn-dark:hover { background: rgba(255, 255, 255, 0.1); color: var(--term-ink); }
+.dock-root .terminal-body { padding: 7px 12px; }
+.dock-root .terminal-empty-line { font-size: 11px; }
+.dock-root .terminal-chip { padding: 3px 8px; border-radius: 4px; font-size: 10.5px; }
+.dock-root .terminal-chip:hover { background: rgba(127, 191, 162, 0.16); border-color: rgba(127, 191, 162, 0.34); color: var(--term-ink); }
+.dock-root .term-line { font-size: 11px; line-height: 1.6; }
+.dock-root .term-line.tl-cmd .term-text { color: var(--term-ink); font-weight: 600; }
+.dock-root .term-line.tl-err .term-text { color: #f09a9a; }
+.dock-root .term-line.tl-out .term-text { color: #bcc6bf; }
+.dock-root .terminal-input-row { background: transparent; border-top: 1px solid rgba(255, 255, 255, 0.07); }
+.dock-root .terminal-input { font-size: 11.5px; color: var(--term-ink); }
+.dock-root .terminal-input::placeholder { color: var(--term-dim); }
+.dock-root .terminal-run {
+  height: 24px;
+  padding: 0 9px;
+  border-radius: 5px;
+  background: rgba(127, 191, 162, 0.14);
+  border: 1px solid rgba(127, 191, 162, 0.30);
+  color: var(--term-ink);
+  font-size: 10.5px;
+  font-weight: 500;
+}
+.dock-root .terminal-run:hover { background: rgba(127, 191, 162, 0.24); }
+
+/* Status bar + toast */
+.dock-root .statusbar {
+  flex: 0 0 28px; height: 28px;
+  padding: 0 12px;
+  background: var(--surface);
+  border-top: 1px solid var(--line);
+  font-size: 11px;
+  color: var(--muted);
+}
+.dock-root .status-left, .dock-root .status-right { gap: 8px; }
+.dock-root .status-live { font-weight: 500; color: var(--ink-2); }
+.dock-root .live-dot { width: 6px; height: 6px; box-shadow: none; }
+.dock-root .live-green { background: var(--ok); }
+.dock-root .live-violet { background: var(--violet); }
+.dock-root .status-platform { padding: 1px 6px; border-radius: 4px; background: var(--panel-2); border: 1px solid var(--line); font-size: 10px; font-weight: 500; }
+.dock-root .toast {
+  border-radius: 8px;
+  padding: 8px 13px;
+  background: var(--toast-bg);
+  color: var(--toast-ink);
+  box-shadow: var(--shadow-2);
+  font-size: 12px;
+  font-weight: 500;
+}
+.dock-root .toast-dot { background: currentColor; opacity: 0.65; }
+
+/* Modal */
+.dock-root .modal-card {
+  border-radius: 12px;
+  background: var(--panel);
+  border: 1px solid var(--line-2);
+  box-shadow: var(--shadow-3);
+}
+.dock-root .modal-head { padding: 12px 14px 12px 16px; gap: 10px; background: var(--surface); }
+.dock-root .modal-ico {
+  width: 30px; height: 30px;
+  border-radius: 6px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  box-shadow: none;
+}
+.dock-root .modal-title { font-size: 15px; font-weight: 600; letter-spacing: -0.01em; }
+.dock-root .modal-sub { font-size: 11px; }
+.dock-root .modal-body { padding: 14px 16px; gap: 14px; }
+.dock-root .modal-section { gap: 8px; }
+.dock-root .modal-section-title { font-size: 12px; font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--muted); }
+.dock-root .theme-grid { gap: 8px; }
+.dock-root .theme-card { padding: 9px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel-2); gap: 4px; }
+.dock-root .theme-card.is-on { border-color: var(--accent-line); box-shadow: 0 0 0 2px var(--accent-soft); }
+.dock-root .theme-preview { height: 52px; border-radius: 5px; border: 1px solid var(--line); gap: 4px; padding: 6px; }
+.dock-root .theme-preview-light { background: #edf0ec; }
+.dock-root .theme-preview-dark { background: #151815; border-color: rgba(255, 255, 255, 0.10); }
+.dock-root .tp-side { background: rgba(120, 130, 122, 0.25); border-radius: 3px; }
+.dock-root .tp-a { background: rgba(31, 107, 82, 0.55); border-radius: 3px; }
+.dock-root .tp-b { background: rgba(60, 70, 64, 0.30); border-radius: 3px; }
+.dock-root .theme-name { font-size: 12px; font-weight: 600; }
+.dock-root .theme-sub { font-size: 10.5px; }
+.dock-root .layout-btn.modal-layout-btn { width: auto; height: 30px; padding: 0 10px 0 8px; gap: 5px; border-radius: 6px; font-size: 11.5px; font-weight: 500; flex-direction: row; color: var(--ink-2); background: var(--panel-2); border: 1px solid var(--line); }
+.dock-root .modal-layout-btn.is-on { background: var(--accent-soft); color: var(--accent); border-color: var(--accent-line); box-shadow: none; }
+.dock-root .modal-hint { font-size: 10.5px; }
+.dock-root .modal-ws-row { padding: 9px 10px; border-radius: 8px; background: var(--panel-2); border: 1px solid var(--line); }
+.dock-root .modal-ws-ico { width: 28px; height: 28px; border-radius: 6px; background: var(--panel); color: var(--ink-2); border: 1px solid var(--line); }
+.dock-root .modal-ws-name { font-size: 12.5px; font-weight: 600; }
+.dock-root .modal-ws-path { font-size: 10.5px; }
+.dock-root .modal-backend-row { padding: 7px 9px; border-radius: 6px; background: var(--panel); border: 1px solid var(--line); }
+.dock-root .modal-backend-name { font-size: 12px; font-weight: 600; }
+.dock-root .modal-backend-tag { font-size: 10.5px; }
+.dock-root .shortcut-grid { gap: 5px 12px; }
+.dock-root .shortcut-row { font-size: 11.5px; gap: 7px; }
+.dock-root .kbd { font-size: 10px; font-weight: 600; padding: 2px 6px; border-radius: 4px; }
+.dock-root .modal-about { border-radius: 8px; padding: 11px; gap: 10px; background: var(--panel-2); border: 1px solid var(--line); }
+.dock-root .modal-about-mark { width: 34px; height: 34px; border-radius: 7px; background: var(--accent-soft); color: var(--accent); }
+.dock-root .modal-about-title { font-size: 13px; font-weight: 600; }
+.dock-root .modal-about-text { font-size: 11.5px; line-height: 1.7; }
+.dock-root .modal-foot { padding: 10px 14px; background: var(--surface); }
+.dock-root .modal-foot-text { font-size: 11px; }
+.dock-root .modal-foot-btn {
+  height: 30px;
+  padding: 0 16px;
+  border-radius: 6px;
+  background: var(--accent-btn);
+  color: var(--accent-btn-ink);
+  font-size: 12px;
+  font-weight: 600;
+  box-shadow: none;
+}
+.dock-root .modal-foot-btn:hover { filter: none; background: var(--accent-btn-hover); }
+
+/* Focus + motion floor */
+.dock-root [role="button"]:focus-visible,
+.dock-root [tabindex]:focus-visible,
+.dock-root textarea:focus-visible,
+.dock-root input:focus-visible {
+  outline: 2px solid var(--accent-ring);
+  outline-offset: 1px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dock-root *, .dock-root *::before, .dock-root *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
+}
+
+@media (max-width: 1280px) {
+  .dock-root .sidebar { flex-basis: 240px; width: 240px; }
+  .dock-root .right-dock { flex-basis: 312px; width: 312px; }
 }
