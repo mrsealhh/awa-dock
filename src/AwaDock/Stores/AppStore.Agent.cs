@@ -67,7 +67,7 @@ public sealed partial class AppStore
         s.CreatedLabel.Value = "刚刚";
         Sessions.Value = [.. Sessions.Value, s];
         OpenChat(s.Id);
-        ShowToast("已新建会话 · " + s.BackendLabel.Value, "ok");
+        ShowToast("已新建会话：" + s.BackendLabel.Value, "ok");
         return s;
     }
 
@@ -138,7 +138,7 @@ public sealed partial class AppStore
         }
         catch (OperationCanceledException)
         {
-            s.Items.Update(list => AppendItem(list, ChatItem.Notice(NewItemId(), "已停止本轮生成 · 输入框可以继续补充要求")));
+            s.Items.Update(list => AppendItem(list, ChatItem.Notice(NewItemId(), "已停止本轮生成，输入框可以继续补充要求")));
             s.Status.Value = SessionStatus.Idle;
         }
         catch (Exception ex)
