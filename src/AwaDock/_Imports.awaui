@@ -1,0 +1,17 @@
+@using System
+@using System.Collections.Generic
+@using System.Globalization
+@using System.Linq
+@using System.Text
+@using System.Threading
+@using System.Threading.Tasks
+@using AwAUI
+@using AwAUI.Controls.Primitives
+@using AwAUI.Graphics
+@using AwAUI.Platform
+@using AwAUI.UI
+@using AwaDock
+@using AwaDock.Core
+@using AwaDock.Components
+@using AwaDock.Stores
+@using AwaDock.Services
