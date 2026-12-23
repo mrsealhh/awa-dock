@@ -26,13 +26,13 @@ public sealed class DesktopHostServices : IHostServices
         return
         [
             new(AgentEventParser.BackendDemo, "Demo 离线脚本", "内置", "demo", "流式演示完整工作流，无需配置模型", true, "内置 v1", true),
-            new(AgentEventParser.BackendOpenCode, "OpenCode", "本地 CLI", "opencode", "opencode run --format json · 多轮续聊 --session", IsOnPath("opencode"), VersionNote("opencode")),
-            new(AgentEventParser.BackendClaude, "Claude Code", "本地 CLI", "claude", "claude -p --output-format stream-json · --resume 续聊", IsOnPath("claude"), VersionNote("claude")),
-            new(AgentEventParser.BackendCodex, "Codex", "本地 CLI", "codex", "codex exec --json · 子 Agent / 命令执行", IsOnPath("codex"), VersionNote("codex")),
+            new(AgentEventParser.BackendOpenCode, "OpenCode", "本地 CLI", "opencode", "opencode run --format json，多轮续聊 --session", IsOnPath("opencode"), VersionNote("opencode")),
+            new(AgentEventParser.BackendClaude, "Claude Code", "本地 CLI", "claude", "claude -p --output-format stream-json，--resume 续聊", IsOnPath("claude"), VersionNote("claude")),
+            new(AgentEventParser.BackendCodex, "Codex", "本地 CLI", "codex", "codex exec --json，子 Agent 与命令执行", IsOnPath("codex"), VersionNote("codex")),
         ];
     }
 
-    static string VersionNote(string cmd) => "本机 CLI · " + cmd;
+    static string VersionNote(string cmd) => "本机 CLI，" + cmd;
 
     static bool IsOnPath(string baseName)
     {
