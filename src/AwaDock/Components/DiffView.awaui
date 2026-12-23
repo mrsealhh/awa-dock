@@ -1,0 +1,56 @@
+@namespace AwaDock.Components
+
+<div class="diff-view">
+    @foreach (var row in Rows())
+    {
+        <div @key="row.Index" class="@RowClass(row.Kind)">
+            <span class="diff-no">@row.OldNo</span>
+            <span class="diff-no">@row.NewNo</span>
+            <span class="diff-sign">@row.Sign</span>
+            <span class="diff-code">@row.Text</span>
+        </div>
+    }
+</div>
+
+@code {
+    public string Diff { get; set; } = string.Empty;
+    IReadOnlyList<DiffRow> _rows = Array.Empty<DiffRow>();
+    string _src = "\0";
+
+    sealed record DiffRow(int Index, DiffLineKind Kind, string Text, string OldNo, string NewNo, string Sign);
+
+    IReadOnlyList<DiffRow> Rows()
+    {
+        string src = Diff ?? string.Empty;
+        if (_src == src) return _rows;
+        _src = src;
+        var parsed = DiffUtil.Parse(src);
+        var list = new List<DiffRow>(parsed.Count);
+        for (int i = 0; i < parsed.Count; i++)
+        {
+            var l = parsed[i];
+            string sign = l.Kind switch
+            {
+                DiffLineKind.Add => "+",
+                DiffLineKind.Remove => "−",
+                _ => "",
+            };
+            list.Add(new DiffRow(i, l.Kind, l.Text,
+                l.OldNo?.ToString() ?? string.Empty,
+                l.NewNo?.ToString() ?? string.Empty,
+                sign));
+        }
+        _rows = list;
+        return _rows;
+    }
+
+    string RowClass(DiffLineKind kind) => kind switch
+    {
+        DiffLineKind.Add => "diff-row diff-add",
+        DiffLineKind.Remove => "diff-row diff-del",
+        DiffLineKind.Hunk => "diff-row diff-hunk",
+        DiffLineKind.File => "diff-row diff-file",
+        DiffLineKind.Meta => "diff-row diff-meta",
+        _ => "diff-row diff-ctx",
+    };
+}
