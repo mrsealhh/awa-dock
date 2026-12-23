@@ -19,7 +19,7 @@ namespace AwaDock.Stores;
 /// </summary>
 public sealed partial class AppStore : IDisposable
 {
-    public const string AppVersion = "1.0.0";
+    public const string AppVersion = "1.0.1";
     public const string RepoUrl = "https://github.com/mrsealhh/awa-dock";
     public const string PagesUrl = "https://mrsealhh.github.io/awa-dock/";
     public const string AwaUiUrl = "https://awaui.com";
@@ -398,11 +398,11 @@ public sealed partial class AppStore : IDisposable
     {
         (WindowKind kind, string title, string accent) = tool switch
         {
-            "git" => (WindowKind.Git, "Git · 分支与改动", "orange"),
-            "changes" => (WindowKind.Changes, "Changes · 文件改动", "cyan"),
-            "agents" => (WindowKind.Agents, "Agents · 代理协作", "pink"),
-            "usage" => (WindowKind.Usage, "Usage · Token 用量", "indigo"),
-            "terminal" => (WindowKind.Terminal, "Terminal · 命令面板", "green"),
+            "git" => (WindowKind.Git, "Git 分支与改动", "orange"),
+            "changes" => (WindowKind.Changes, "文件改动", "cyan"),
+            "agents" => (WindowKind.Agents, "代理协作", "pink"),
+            "usage" => (WindowKind.Usage, "Token 用量", "indigo"),
+            "terminal" => (WindowKind.Terminal, "命令面板", "green"),
             _ => (WindowKind.Git, "工具", "orange"),
         };
         string id = DockEngine.ToolId(kind);
@@ -716,10 +716,10 @@ public sealed partial class AppStore : IDisposable
         };
         cards.Add(new AgentCardView(
             "主对话 Agent",
-            "主 Agent · " + s.BackendLabel.Value,
+            "主 Agent，" + s.BackendLabel.Value,
             s.Model.Value,
             status, tone,
-            "工具 " + SessionSummary.From(s.Items.Value).ToolCalls + " 次 · " + usage.Requests + " 次请求",
+            "工具 " + SessionSummary.From(s.Items.Value).ToolCalls + " 次，" + usage.Requests + " 次请求",
             usage.InputTokens + usage.CacheRead, usage.OutputTokens + usage.ReasoningTokens,
             usage.Requests, FmtDuration(usage.DurationMs), s.Accent, true));
         foreach (var it in s.Items.Value)
@@ -739,7 +739,7 @@ public sealed partial class AppStore : IDisposable
             };
             cards.Add(new AgentCardView(
                 it.ToolTitle.Length > 0 ? it.ToolTitle : "子 Agent",
-                "子 Agent · 并行委派",
+                "子 Agent，并行委派",
                 string.IsNullOrEmpty(it.Meta) ? "子任务代理" : it.Meta,
                 st, tn,
                 Shorten(it.Output.Length > 0 ? it.Output : it.Input, 64),
