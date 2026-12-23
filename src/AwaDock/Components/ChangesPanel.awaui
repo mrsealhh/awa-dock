@@ -30,7 +30,7 @@
                         <span class="@ChangeIcoClass(ch)"><AppIcon Name="@(ch.Tool == "write" ? "file-plus" : "pencil")" Class="ic-sm" /></span>
                         <div class="change-copy">
                             <text class="change-path">@ShortPath(ch.Path)</text>
-                            <text class="change-meta">@(ch.Tool == "write" ? "新建文件" : "编辑文件") · @ch.Edits 次改动</text>
+                            <text class="change-meta">@(ch.Tool == "write" ? "新建文件" : "编辑文件")，@ch.Edits 次改动</text>
                         </div>
                         <span class="stat-add">+@ch.Added</span>
                         <span class="stat-del">−@ch.Removed</span>
@@ -85,7 +85,7 @@
     string DetailLine()
     {
         var s = Store.ActiveChat;
-        return s is null ? "未选择会话" : "来自「" + s.Title.Value + "」· " + Changes().Count + " 个文件";
+        return s is null ? "未选择会话" : "来自「" + s.Title.Value + "」，" + Changes().Count + " 个文件";
     }
 
     string ShortPath(string path) => ToolPresenter.ShortPath(path) is { Length: > 0 } p ? p : path;
