@@ -34,7 +34,7 @@ public sealed class App : Application
 
     protected override void ConfigureMainWindow(WindowOptions options)
     {
-        options.Title = "AwaDock · AI Coding Agent 工作台";
+        options.Title = "AwaDock：AI Coding Agent 工作台";
         int width = 1400, height = 840;
         for (int i = 0; i < StartArgs.Length; i++)
         {
