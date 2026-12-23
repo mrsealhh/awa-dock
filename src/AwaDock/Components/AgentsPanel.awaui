@@ -4,7 +4,7 @@
 <div class="panel-body">
     <div class="panel-head-inline">
         <div class="panel-head-copy">
-            <text class="panel-section-title">代理协作 · 主 Agent 与子 Agent</text>
+            <text class="panel-section-title">代理协作</text>
             <text class="panel-subtle">@SummaryText()</text>
         </div>
     </div>
@@ -97,7 +97,7 @@
     {
         var cards = Store.CurrentAgents();
         int sub = cards.Count(c => !c.IsMain);
-        return sub > 0 ? $"主 Agent + {sub} 个子 Agent · 聚焦当前会话" : "仅主 Agent · 尚未委派子任务";
+        return sub > 0 ? $"主 Agent 与 {sub} 个子 Agent，聚焦当前会话" : "仅主 Agent，尚未委派子任务";
     }
 
     int InstalledCount() => Store.Backends.Value.Count(b => b.Installed);
