@@ -1,0 +1,12 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/AwaDock.Core/AwaDock.Core.csproj" />
+    <Project Path="src/AwaDock/AwaDock.csproj" />
+    <Project Path="src/AwaDock.Desktop/AwaDock.Desktop.csproj" />
+    <Project Path="src/AwaDock.Browser/AwaDock.Browser.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/AwaDock.CoreTests/AwaDock.CoreTests.csproj" />
+    <Project Path="tests/AwaDock.Tests/AwaDock.Tests.csproj" />
+  </Folder>
+</Solution>
