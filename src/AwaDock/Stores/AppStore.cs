@@ -86,6 +86,7 @@ public sealed partial class AppStore : IDisposable
         _host = host;
         HostName = host.HostName;
         CanRunProcesses = host.CanRunProcesses;
+        InitUpdatePreferences(prefs);
         Backends.Value = host.DetectBackends();
         if (Backends.Value.Count > 0)
             ActiveBackendId.Value = Backends.Value.Any(b => b.Id == AgentEventParser.BackendDemo && b.Installed) ? AgentEventParser.BackendDemo : Backends.Value[0].Id;
@@ -145,6 +146,7 @@ public sealed partial class AppStore : IDisposable
             OpenChat(ActiveChatId.Value);
 
         _ = RefreshGitAsync();
+        ScheduleStartupUpdateCheck();
     }
 
     void SavePrefs()
@@ -161,6 +163,7 @@ public sealed partial class AppStore : IDisposable
             _prefs.SetString(PrefBackend, ActiveBackendId.Value);
             _prefs.SetString(PrefWorkspace, Workspace.Value);
             _prefs.SetString(PrefActiveChat, ActiveChatId.Value);
+            SaveUpdatePreferences(_prefs);
         }
         catch
         {
@@ -173,6 +176,7 @@ public sealed partial class AppStore : IDisposable
     public void Dispose()
     {
         if (_disposed) return;
+        CancelUpdateTasks();
         FlushPersistenceAndMarkDisposed();
         SavePrefs();
         foreach (var s in Sessions.Value)

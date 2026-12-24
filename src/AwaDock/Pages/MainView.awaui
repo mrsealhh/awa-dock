@@ -132,6 +132,12 @@
                                     <text class="side-foot-sub">AwAUI 24h 造物赛参赛作品</text>
                                 </div>
                             </div>
+                            @if (Store.UpdateAvailable.Value is { } upd)
+                            {
+                                <div class="mini-btn update-side-btn" role="button" tabindex="0" title="@("发现新版本 v" + upd.Version + "，点击查看更新详情")" @onclick="OpenSettings">
+                                    <span class="update-dot"></span><text>有新版本 v@(upd.Version)</text>
+                                </div>
+                            }
                             <div class="side-foot-actions">
                                 <div class="mini-btn" role="button" tabindex="0" title="打开 GitHub 仓库" @onclick="() => OpenLink(AppStore.RepoUrl)">
                                     <AppIcon Name="star" Class="ic-xs" /><text>GitHub</text>
@@ -546,6 +552,101 @@
                                     <text class="acp-note">浏览器端为离线演示；桌面端 ACP 进程只在本机运行，密钥沿用各 CLI 登录态。</text>
                                 </div>
                             </div>
+                        </div>
+                    </div>
+
+                    <div class="modal-section">
+                        <text class="modal-section-title">软件更新</text>
+                        <div class="update-card">
+                            <div class="update-head">
+                                <div class="update-head-copy">
+                                    <text class="update-ver">AwaDock v@(AppStore.AppVersion)</text>
+                                    <text class="update-sub">@UpdateStatusText()</text>
+                                </div>
+                                @if (Store.SupportsAutoUpdate)
+                                {
+                                    <div class="@("mini-btn update-check-btn" + (Store.UpdateChecking.Value || Store.UpdateDownloading.Value || Store.UpdateAvailable.Value is not null ? " update-btn-busy" : ""))" role="button" tabindex="0" title="检查 GitHub Releases 上的最新版本" @onclick="() => Store.CheckForUpdatesAsync(true)">
+                                        <AppIcon Name="refresh" Class="ic-xs" /><text>@(Store.UpdateChecking.Value ? "检查中…" : "检查更新")</text>
+                                    </div>
+                                }
+                            </div>
+                            @if (!Store.SupportsAutoUpdate)
+                            {
+                                <text class="update-note">浏览器端不支持应用内更新，请前往 GitHub Releases 下载最新桌面端安装包。</text>
+                                <div class="update-actions">
+                                    <div class="mini-btn" role="button" tabindex="0" title="打开 GitHub Releases" @onclick="Store.OpenReleasePage"><AppIcon Name="globe" Class="ic-xs" /><text>前往 Releases</text></div>
+                                </div>
+                            }
+                            else
+                            {
+                                <div class="update-toggle-row" role="button" tabindex="0" title="启动后自动检查 GitHub 最新版本" @onclick="Store.ToggleUpdateAutoCheck">
+                                    <span class="@("update-check" + (Store.UpdateAutoCheck.Value ? " is-on" : ""))"><span class="update-check-mark"></span></span>
+                                    <div class="update-toggle-copy">
+                                        <text class="update-toggle-title">启动时自动检查更新</text>
+                                        <text class="update-toggle-sub">后台静默查询 GitHub Releases，发现新版本时仅提示，不会自动下载或安装。</text>
+                                    </div>
+                                </div>
+                                @if (Store.UpdateMessage.Value.Length > 0)
+                                {
+                                    <text class="update-status">@Store.UpdateMessage.Value</text>
+                                }
+                                @if (Store.UpdateAvailable.Value is { } rel)
+                                {
+                                    <div class="update-release">
+                                        <div class="update-release-head">
+                                            <span class="update-ver-badge">v@(rel.Version)</span>
+                                            <text class="update-release-title">@(string.IsNullOrWhiteSpace(rel.Title) ? "新版本 v" + rel.Version : rel.Title)</text>
+                                        </div>
+                                        <text class="update-release-meta">@UpdateReleaseMeta(rel)</text>
+                                        @if (!string.IsNullOrWhiteSpace(rel.Notes))
+                                        {
+                                            <div class="update-notes">
+                                                <text class="update-notes-text">@rel.Notes</text>
+                                            </div>
+                                        }
+                                        else
+                                        {
+                                            <text class="update-note">该版本未附发布说明，可打开发布页查看详情。</text>
+                                        }
+                                        <div class="update-actions">
+                                            @if (Store.UpdateReadyPath.Value.Length > 0)
+                                            {
+                                                <div class="mini-btn mini-btn-on update-primary" role="button" tabindex="0" title="退出应用、替换可执行文件并自动重启" @onclick="() => Store.InstallUpdateAsync()">
+                                                    <AppIcon Name="refresh" Class="ic-xs" /><text>下载并重启更新</text>
+                                                </div>
+                                            }
+                                            else
+                                            {
+                                                <div class="@("mini-btn update-download-btn" + (Store.UpdateDownloading.Value ? " update-btn-busy" : ""))" role="button" tabindex="0" title="下载 AwaDock.exe 并校验 SHA-256" @onclick="() => Store.DownloadUpdateAsync()">
+                                                    <AppIcon Name="chevron-down" Class="ic-xs" /><text>@(Store.UpdateDownloading.Value ? "下载中…" : "下载更新")</text>
+                                                </div>
+                                            }
+                                            <div class="mini-btn" role="button" tabindex="0" title="打开 GitHub Releases 页面" @onclick="Store.OpenReleasePage"><AppIcon Name="globe" Class="ic-xs" /><text>打开发布页</text></div>
+                                            <div class="mini-btn" role="button" tabindex="0" title="跳过此版本，不再自动提示" @onclick="Store.SkipUpdateVersion"><text>跳过此版本</text></div>
+                                        </div>
+                                        @if (Store.UpdateReadyPath.Value.Length > 0)
+                                        {
+                                            <text class="update-note">应用将退出并自动替换重启；更新包已通过 SHA-256 校验。</text>
+                                        }
+                                    </div>
+                                }
+                                @if (Store.UpdateDownloading.Value)
+                                {
+                                    <div class="update-progress-row">
+                                        <div class="update-progress-track">
+                                            <div class="update-progress-fill" style="@("width:" + Store.UpdateProgress.Value + "%")"></div>
+                                        </div>
+                                        <text class="update-progress-pct">@(Store.UpdateProgress.Value)%</text>
+                                    </div>
+                                }
+                                @if (Store.UpdateAvailable.Value is null && Store.UpdateSkippedTag.Value.Length > 0)
+                                {
+                                    <div class="update-skipped-row">
+                                        <text class="update-note">已跳过 @Store.UpdateSkippedTag.Value，不再自动提示该版本。</text>
+                                        <div class="mini-btn" role="button" tabindex="0" title="恢复该版本的更新提示并重新检查" @onclick="Store.RecheckUpdateAfterSkip"><text>重新检查</text></div>
+                                    </div>
+                                }
+                            }
                         </div>
                     </div>
 

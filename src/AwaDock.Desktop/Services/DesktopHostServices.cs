@@ -21,6 +21,24 @@ public sealed class DesktopHostServices : IHostServices
     public bool CanRunProcesses => true;
     public string DefaultWorkspace => Environment.CurrentDirectory;
 
+    readonly UpdateService _updates = new();
+    public bool SupportsAutoUpdate => true;
+
+    public Task<UpdateCheckResult> CheckForUpdatesAsync(string currentVersion, CancellationToken ct) =>
+        _updates.CheckForUpdatesAsync(currentVersion, ct);
+
+    public Task<UpdateDownloadResult> DownloadUpdateAsync(UpdateRelease release, Action<UpdateProgress>? onProgress, CancellationToken ct) =>
+        _updates.DownloadUpdateAsync(release, onProgress, ct);
+
+    public Task<bool> ApplyUpdateAndRestartAsync(string downloadedExePath, CancellationToken ct) =>
+        _updates.ApplyUpdateAndRestartAsync(downloadedExePath, ct);
+
+    public void ExitForRestart()
+    {
+        // 优先让更新助手在旧进程退出后接管；先刷新偏好并正常退出。
+        _updates.ExitForRestart();
+    }
+
     public IReadOnlyList<BackendInfo> DetectBackends()
     {
         bool claudeAcp = HasClaudeAcpAdapter();

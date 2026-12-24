@@ -548,6 +548,31 @@ public partial class MainView
         ? "凭据沿用各 CLI 自身登录态，AwaDock 不保存任何密钥"
         : "离线演示模式，桌面端可接入真实 Agent CLI";
 
+    string UpdateStatusText()
+    {
+        if (!Store.SupportsAutoUpdate)
+            return "浏览器端不支持应用内更新";
+        if (Store.UpdateChecking.Value) return "正在检查更新…";
+        if (Store.UpdateDownloading.Value) return "正在下载更新… " + Store.UpdateProgress.Value + "%";
+        if (Store.UpdateReadyPath.Value.Length > 0) return "更新已下载并校验，可重启安装";
+        if (Store.UpdateMessage.Value.Length > 0) return Store.UpdateMessage.Value;
+        return Store.UpdateAutoCheck.Value ? "启动时会自动检查更新" : "启动时自动检查已关闭";
+    }
+
+    static string UpdateReleaseMeta(UpdateRelease rel)
+    {
+        string date = string.Empty;
+        if (DateTimeOffset.TryParse(rel.PublishedAt, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var published))
+            date = published.ToLocalTime().ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        string size = string.Empty;
+        if (rel.SizeBytes > 0)
+            size = (rel.SizeBytes / 1024d / 1024d).ToString("0.0", CultureInfo.InvariantCulture) + " MB";
+        if (date.Length > 0 && size.Length > 0) return "发布于 " + date + " · " + size;
+        if (date.Length > 0) return "发布于 " + date;
+        if (size.Length > 0) return "安装包 " + size;
+        return "GitHub Releases";
+    }
+
     void CloseDialogBackdrop()
     {
         Store.CloseDialog();

@@ -39,6 +39,13 @@ public interface IHostServices
     Task<string?> PickFolderAsync();
     Task OpenUrlAsync(string url);
     void AttachPlatform(PlatformServices platform);
+
+    // ---------------------------------------------------------------- 应用内更新
+    bool SupportsAutoUpdate { get; }
+    Task<UpdateCheckResult> CheckForUpdatesAsync(string currentVersion, CancellationToken ct);
+    Task<UpdateDownloadResult> DownloadUpdateAsync(UpdateRelease release, Action<UpdateProgress>? onProgress, CancellationToken ct);
+    Task<bool> ApplyUpdateAndRestartAsync(string downloadedExePath, CancellationToken ct);
+    void ExitForRestart();
 }
 
 /// <summary>演示 / 浏览器宿主：不启动本地进程，离线演示数据开箱即用。</summary>
@@ -94,6 +101,24 @@ public sealed class DemoHostServices : IHostServices
     public Task OpenUrlAsync(string url) => Task.CompletedTask;
 
     public void AttachPlatform(PlatformServices platform)
+    {
+    }
+
+    // 浏览器 / 演示宿主不支持进程内下载替换更新，统一提示前往 GitHub Releases。
+    public const string AutoUpdateUnsupportedMessage = "浏览器端不支持应用内更新，请前往 GitHub Releases 下载";
+
+    public bool SupportsAutoUpdate => false;
+
+    public Task<UpdateCheckResult> CheckForUpdatesAsync(string currentVersion, CancellationToken ct) =>
+        Task.FromResult(new UpdateCheckResult(false, false, null, AutoUpdateUnsupportedMessage));
+
+    public Task<UpdateDownloadResult> DownloadUpdateAsync(UpdateRelease release, Action<UpdateProgress>? onProgress, CancellationToken ct) =>
+        Task.FromResult(new UpdateDownloadResult(false, string.Empty, string.Empty, AutoUpdateUnsupportedMessage));
+
+    public Task<bool> ApplyUpdateAndRestartAsync(string downloadedExePath, CancellationToken ct) =>
+        Task.FromResult(false);
+
+    public void ExitForRestart()
     {
     }
 }
