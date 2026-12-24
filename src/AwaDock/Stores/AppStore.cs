@@ -88,6 +88,7 @@ public sealed partial class AppStore : IDisposable
         _host = host;
         HostName = host.HostName;
         CanRunProcesses = host.CanRunProcesses;
+        InitializeDiagnosticsDefaults(prefs);
         InitUpdatePreferences(prefs);
         Backends.Value = host.DetectBackends();
         if (Backends.Value.Count > 0)
@@ -270,6 +271,7 @@ public sealed partial class AppStore : IDisposable
 
     public void ShowToast(string text, string kind = "info")
     {
+        RecordToastDiagnostic(text, kind);
         int seq = Interlocked.Increment(ref _toastSeq);
         ToastKind.Value = kind;
         Toast.Value = text;

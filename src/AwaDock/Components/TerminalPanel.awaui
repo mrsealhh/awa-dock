@@ -1,58 +1,93 @@
 @namespace AwaDock.Components
 @using AwaDock.Core
 
-<div class="terminal-panel">
-    <div class="terminal-head">
+<div class="@("terminal-panel" + (IsDiagnostics() ? " terminal-panel-diag" : ""))">
+    <div class="terminal-head terminal-tabbar">
         <span class="terminal-lights"><span class="term-light term-red"></span><span class="term-light term-amber"></span><span class="term-light term-green"></span></span>
-        <span class="terminal-title"><AppIcon Name="terminal" Class="ic-xs" /><text>命令面板</text></span>
-        <span class="terminal-cwd">@CwdText()</span>
-        <span class="panel-grow"></span>
-        @if (Store.TerminalBusy.Value)
-        {
-            <span class="terminal-busy"><span class="run-dots"><span class="run-dot"></span><span class="run-dot"></span><span class="run-dot"></span></span><text>执行中</text></span>
-        }
-        <div class="icon-btn icon-btn-dark" role="button" tabindex="0" title="清空输出" @onclick="Store.ClearTerminal">
-            <AppIcon Name="trash" Class="ic-xs" />
-        </div>
-    </div>
-    <div class="terminal-body">
-        @if (Store.Terminal.Value.Count == 0)
-        {
-            <div class="terminal-empty">
-                <text class="terminal-empty-line">AwaDock 命令面板，工作区 @CwdText()</text>
-                <text class="terminal-empty-line dim">在桌面端输入命令（如 git status、dotnet test），输出会实时回流；浏览器端为只读演示。</text>
-                <div class="terminal-quick">
-                    @foreach (var q in Quicks())
-                    {
-                        <div @key="q" class="terminal-chip" role="button" tabindex="0" @onclick="() => RunQuick(q)">
-                            <text>@q</text>
-                        </div>
-                    }
-                </div>
+        <div class="terminal-tabs" role="tablist" aria-label="底部面板">
+            <div class="@("terminal-tab terminal-tab-terminal" + (IsDiagnostics() ? "" : " is-active"))" role="tab" tabindex="0" aria-selected="@(IsDiagnostics() ? "false" : "true")" title="终端命令面板" aria-label="终端" @onclick="OpenTerminal">
+                <AppIcon Name="terminal" Class="ic-xs" />
+                <text>终端</text>
             </div>
+            <div class="@("terminal-tab terminal-tab-diagnostics diag-tab" + (IsDiagnostics() ? " is-active" : ""))" role="tab" tabindex="0" aria-selected="@(IsDiagnostics() ? "true" : "false")" title="诊断日志中心" aria-label="诊断日志" @onclick="OpenDiagnostics">
+                <AppIcon Name="list-checks" Class="ic-xs" />
+                <text>诊断日志</text>
+                @if (DiagCount() > 0)
+                {
+                    <span class="terminal-tab-count"><text>@DiagCount()</text></span>
+                }
+                @if (DiagErrors() > 0)
+                {
+                    <span class="terminal-tab-err"><text>@DiagErrors()</text></span>
+                }
+            </div>
+        </div>
+        @if (IsDiagnostics())
+        {
+            <span class="terminal-title"><AppIcon Name="activity" Class="ic-xs" /><text>诊断日志中心</text></span>
+            <span class="terminal-cwd">@CwdText()</span>
+            <span class="panel-grow"></span>
+            <span class="@("terminal-tab-hint" + (Store.NotificationsEnabled.Value ? " is-on" : ""))"><text>@(Store.NotificationsEnabled.Value ? "系统通知 开" : "系统通知 关")</text></span>
         }
         else
         {
-            @foreach (var line in Store.Terminal.Value)
+            <span class="terminal-title"><AppIcon Name="terminal" Class="ic-xs" /><text>命令面板</text></span>
+            <span class="terminal-cwd">@CwdText()</span>
+            <span class="panel-grow"></span>
+            @if (Store.TerminalBusy.Value)
             {
-                <div @key="line.Index" class="@("term-line " + TermClass(line.Kind))">
-                    @if (line.Kind == "cmd")
-                    {
-                        <span class="term-prompt">›</span>
-                    }
-                    <text class="term-text">@line.Text</text>
-                </div>
+                <span class="terminal-busy"><span class="run-dots"><span class="run-dot"></span><span class="run-dot"></span><span class="run-dot"></span></span><text>执行中</text></span>
             }
+            <div class="icon-btn icon-btn-dark" role="button" tabindex="0" title="清空输出" @onclick="Store.ClearTerminal">
+                <AppIcon Name="trash" Class="ic-xs" />
+            </div>
         }
     </div>
-    <div class="terminal-input-row">
-        <span class="term-prompt-lg">›</span>
-        <input class="terminal-input" value="@_draft.Value" @oninput="OnDraft" @onkeydown="OnKeyDown" placeholder="输入命令，Enter 执行（桌面端在本机工作区运行）…" />
-        <div class="@(string.IsNullOrWhiteSpace(_draft.Value) ? "terminal-run terminal-run-idle" : "terminal-run")" role="button" tabindex="0" title="执行命令" @onclick="RunDraft">
-            <AppIcon Name="play" Class="ic-xs" />
-            <text>运行</text>
+    @if (IsDiagnostics())
+    {
+        <DiagnosticsPanel Store="Store" />
+    }
+    else
+    {
+        <div class="terminal-body">
+            @if (Store.Terminal.Value.Count == 0)
+            {
+                <div class="terminal-empty">
+                    <text class="terminal-empty-line">AwaDock 命令面板，工作区 @CwdText()</text>
+                    <text class="terminal-empty-line dim">在桌面端输入命令（如 git status、dotnet test），输出会实时回流；浏览器端为只读演示。</text>
+                    <div class="terminal-quick">
+                        @foreach (var q in Quicks())
+                        {
+                            <div @key="q" class="terminal-chip" role="button" tabindex="0" @onclick="() => RunQuick(q)">
+                                <text>@q</text>
+                            </div>
+                        }
+                    </div>
+                </div>
+            }
+            else
+            {
+                @foreach (var line in Store.Terminal.Value)
+                {
+                    <div @key="line.Index" class="@("term-line " + TermClass(line.Kind))">
+                        @if (line.Kind == "cmd")
+                        {
+                            <span class="term-prompt">›</span>
+                        }
+                        <text class="term-text">@line.Text</text>
+                    </div>
+                }
+            }
         </div>
-    </div>
+        <div class="terminal-input-row">
+            <span class="term-prompt-lg">›</span>
+            <input class="terminal-input" value="@_draft.Value" @oninput="OnDraft" @onkeydown="OnKeyDown" placeholder="输入命令，Enter 执行（桌面端在本机工作区运行）…" />
+            <div class="@(string.IsNullOrWhiteSpace(_draft.Value) ? "terminal-run terminal-run-idle" : "terminal-run")" role="button" tabindex="0" title="执行命令" @onclick="RunDraft">
+                <AppIcon Name="play" Class="ic-xs" />
+                <text>运行</text>
+            </div>
+        </div>
+    }
 </div>
 
 @code {
@@ -61,6 +96,23 @@
     readonly State<string> _draft = new(string.Empty);
 
     IReadOnlyList<string> Quicks() => ["git status", "git log -5 --oneline", "dotnet --version"];
+
+    bool IsDiagnostics() => string.Equals(Store.TerminalTab.Value, AppStore.TerminalTabDiagnostics, StringComparison.Ordinal);
+
+    int DiagCount() => Store.DiagnosticEntries.Value.Count;
+
+    int DiagErrors()
+    {
+        int n = 0;
+        var list = Store.DiagnosticEntries.Value;
+        for (int i = 0; i < list.Count; i++)
+            if (list[i].Level == LogLevel.Error) n++;
+        return n;
+    }
+
+    void OpenTerminal() => Store.SetTerminalTab(AppStore.TerminalTabTerminal);
+
+    void OpenDiagnostics() => Store.SetTerminalTab(AppStore.TerminalTabDiagnostics);
 
     static string TermClass(string kind) => kind switch
     {

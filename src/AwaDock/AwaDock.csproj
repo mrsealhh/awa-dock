@@ -22,5 +22,6 @@
 
   <ItemGroup>
     <AwAUITailwindStylesheet Include="Styles/app.css" />
+    <AwAUITailwindStylesheet Include="Styles/incoming-diagnostics.css" />
   </ItemGroup>
 </Project>

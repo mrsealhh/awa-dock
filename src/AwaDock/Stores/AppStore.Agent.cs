@@ -147,6 +147,7 @@ public sealed partial class AppStore
         };
         _pendingPermissions[id] = (s, pending);
         s.PendingPermissions.Update(list => AppendPending(list, pending));
+        RecordPermissionRequest(s, req);
         using var reg = ct.Register(() =>
         {
             if (_pendingPermissions.TryRemove(id, out var removed))
@@ -192,6 +193,8 @@ public sealed partial class AppStore
         var ct = cts.Token;
         var sw = Stopwatch.StartNew();
         bool sawError = false;
+        bool cancelled = false;
+        string errorText = string.Empty;
         bool useDemo = s.IsSeed || s.IsDemoBackend || !CanRunProcesses || !IsBackendInstalled(s.BackendId);
         try
         {
@@ -228,12 +231,14 @@ public sealed partial class AppStore
         }
         catch (OperationCanceledException)
         {
+            cancelled = true;
             s.Items.Update(list => AppendItem(list, ChatItem.Notice(NewItemId(), "已停止本轮生成，输入框可以继续补充要求")));
             s.Status.Value = SessionStatus.Idle;
         }
         catch (Exception ex)
         {
             string msg = FriendlyError(s, ex.Message);
+            errorText = msg;
             s.Items.Update(list => AppendItem(list, ChatItem.Error(NewItemId(), msg)));
             s.Status.Value = SessionStatus.Error;
         }
@@ -249,6 +254,7 @@ public sealed partial class AppStore
                 s.Cts = null;
             }
             ScheduleSaveSessions();
+            RecordTurnOutcome(s, sawError, cancelled, errorText, elapsed, text);
             if (_host is ITimeTravelHost) _ = CaptureTurnSnapshotAsync(s);
         }
     }

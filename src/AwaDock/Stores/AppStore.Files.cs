@@ -252,6 +252,7 @@ public sealed partial class AppStore
         {
             SaveError.Value = validation;
             ShowToast(validation, "warn");
+            RecordFileSaveDiagnostic(false, content?.RelativePath, validation);
             return false;
         }
         if (_host is not IWorkspaceWriteHost writer)
@@ -259,6 +260,7 @@ public sealed partial class AppStore
             const string unsupported = "当前宿主不支持保存文件";
             SaveError.Value = unsupported;
             ShowToast(unsupported, "warn");
+            RecordFileSaveDiagnostic(false, content?.RelativePath, unsupported);
             return false;
         }
 
@@ -279,6 +281,7 @@ public sealed partial class AppStore
                     SaveError.Value = message;
                     ShowToast(message, "warn");
                 }
+                RecordFileSaveDiagnostic(false, path, message);
                 return false;
             }
             string savedPath = AwaDock.Core.WorkspaceFiles.ToDisplayPath(result.RelativePath.Length > 0 ? result.RelativePath : path);
@@ -297,6 +300,7 @@ public sealed partial class AppStore
                 OriginalContentVersion.Value = result.ContentVersion.Length > 0 ? result.ContentVersion : AwaDock.Core.WorkspaceFiles.ComputeContentVersion(draft);
                 SaveError.Value = string.Empty;
                 ShowToast("已保存 " + savedPath, "ok");
+                RecordFileSaveDiagnostic(true, savedPath, null);
             }
             return true;
         }
@@ -309,6 +313,7 @@ public sealed partial class AppStore
                 SaveError.Value = message;
                 ShowToast(message, "warn");
             }
+            RecordFileSaveDiagnostic(false, content?.RelativePath, message);
             return false;
         }
         finally
