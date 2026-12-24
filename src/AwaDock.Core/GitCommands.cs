@@ -13,6 +13,13 @@ public static class GitCommands
     public const string EmptyCommitMessageError = "请输入提交信息";
     public const string InvalidBranchNameError = "分支名称无效";
     public const string InvalidWorktreePathError = "工作树路径无效";
+    public const string InvalidCommitRevError = "提交标识无效";
+    public const string EmptyPatchError = "补丁内容为空或超过 1 MB 限制";
+
+    /// <summary>提交详情探针（git show --format）使用的头部起始标记。</summary>
+    public const string CommitMarker = "§AWADOCK-COMMIT§";
+    public const int MaxCommitPatchChars = 64 * 1024;
+    public const int MaxCommitStatChars = 12 * 1024;
 
     /// <summary>PowerShell 单引号字符串转义：内部的 <c>'</c> 写成 <c>''</c>。</summary>
     public static string Quote(string? value) => "'" + (value ?? string.Empty).Replace("'", "''") + "'";
@@ -126,6 +133,246 @@ public static class GitCommands
     public static string StageAll() => "git add -A";
 
     public static string UnstageAll() => "git restore --staged .";
+
+    // ---------------------------------------------------------------- partial staging / diffs / commit detail
+
+    /// <summary>读取单个文件的统一 Diff；staged=true 读取已暂存差异（git diff --cached）。</summary>
+    public static string? GetFileDiffCommand(string? path, bool staged = false)
+    {
+        if (!IsSafePath(path)) return null;
+        string quoted = Quote(path);
+        return staged
+            ? "git diff --cached --no-color -- " + quoted
+            : "git diff --no-color -- " + quoted;
+    }
+
+    /// <summary>提交标识严格校验：HEAD 或 7-40 位十六进制 SHA，拒绝空白、选项与任意 shell 元字符。</summary>
+    public static bool IsValidCommitRev(string? rev)
+    {
+        if (string.IsNullOrEmpty(rev)) return false;
+        if (string.Equals(rev, "HEAD", StringComparison.Ordinal)) return true;
+        if (rev.Length < 7 || rev.Length > 40) return false;
+        foreach (char ch in rev)
+        {
+            bool hex = (ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'f') || (ch >= 'A' && ch <= 'F');
+            if (!hex) return false;
+        }
+        return true;
+    }
+
+    /// <summary>读取单个提交详情（头部字段 + diffstat + patch）的命令；非法 rev 返回 null。</summary>
+    public static string? GetCommitDetailCommand(string? rev)
+    {
+        if (!IsValidCommitRev(rev)) return null;
+        string format = "'" + CommitMarker + "%H%x1f%an%x1f%ae%x1f%aI%x1f%ar%x1f%s%x1f%b%x1e'";
+        return "git --no-pager show --no-color --stat --patch --format=" + format + " " + Quote(rev);
+    }
+
+    /// <summary>
+    /// 暂存单个 Hunk 的补丁命令：把补丁 Base64 写入临时文件，执行 git apply --cached，
+    /// 结束后删除临时文件并返回退出码。补丁为空 / 过大 / 非文本返回 null。
+    /// </summary>
+    public static string? StageHunkPatch(string? patch) => BuildApplyPatchCommand(patch, reverse: false);
+
+    /// <summary>取消暂存单个 Hunk 的补丁命令（git apply --cached --reverse）。</summary>
+    public static string? UnstageHunkPatch(string? patch) => BuildApplyPatchCommand(patch, reverse: true);
+
+    static string? BuildApplyPatchCommand(string? patch, bool reverse)
+    {
+        if (string.IsNullOrWhiteSpace(patch)) return null;
+        if (patch.IndexOf('\0') >= 0) return null;
+        byte[] bytes;
+        try { bytes = Encoding.UTF8.GetBytes(patch); }
+        catch { return null; }
+        if (bytes.Length == 0 || bytes.Length > GitPatch.MaxPatchBytes) return null;
+        string b64 = Convert.ToBase64String(bytes);
+        string apply = reverse
+            ? "git apply --cached --whitespace=nowarn --reverse"
+            : "git apply --cached --whitespace=nowarn";
+        return "$p=[IO.Path]::GetTempFileName(); [IO.File]::WriteAllBytes($p,[Convert]::FromBase64String('" + b64 +
+            "')); " + apply + " $p; $c=$LASTEXITCODE; Remove-Item -LiteralPath $p -Force -ErrorAction SilentlyContinue; " +
+            "if ($c -ne 0) { Write-Output ('error: git apply exit code ' + $c) }; exit $c";
+    }
+
+    /// <summary>
+    /// 解析 <see cref="GetCommitDetailCommand"/> 的输出：头部字段以 \x1f 分隔、\x1e 结束；
+    /// 其余为 diffstat 与 patch，按文件统计构建详细文件列表并裁剪过长文本。
+    /// 对合并提交 / 二进制 / 重命名 / 仅 stat 输出保持容错。
+    /// </summary>
+    public static CommitDetail ParseCommitDetail(string? raw)
+    {
+        string text = GitPatch.NormalizeNewlines(raw);
+        string sha = string.Empty, author = string.Empty, email = string.Empty;
+        string date = string.Empty, relative = string.Empty, subject = string.Empty, body = string.Empty;
+        string rest;
+        int marker = text.IndexOf(CommitMarker, StringComparison.Ordinal);
+        if (marker >= 0)
+        {
+            int start = marker + CommitMarker.Length;
+            int end = text.IndexOf('\x1e', start);
+            string headerBlock = end >= 0 ? text[start..end] : text[start..];
+            rest = end >= 0 ? text[(end + 1)..] : string.Empty;
+            var parts = headerBlock.Split('\u001f');
+            if (parts.Length > 0) sha = parts[0].Trim();
+            if (parts.Length > 1) author = parts[1].Trim();
+            if (parts.Length > 2) email = parts[2].Trim();
+            if (parts.Length > 3) date = parts[3].Trim();
+            if (parts.Length > 4) relative = parts[4].Trim();
+            if (parts.Length > 5) subject = parts[5];
+            if (parts.Length > 6)
+            {
+                var bodyParts = new string[parts.Length - 6];
+                Array.Copy(parts, 6, bodyParts, 0, bodyParts.Length);
+                body = string.Join("\u001f", bodyParts);
+            }
+        }
+        else
+        {
+            rest = text;
+        }
+
+        rest = rest.TrimStart('\n');
+        string statBlock, patchBlock;
+        int patchStart = FindPatchStart(rest);
+        if (patchStart >= 0)
+        {
+            statBlock = rest[..patchStart];
+            patchBlock = rest[patchStart..];
+        }
+        else
+        {
+            statBlock = rest;
+            patchBlock = string.Empty;
+        }
+        statBlock = CleanStatBlock(statBlock);
+        patchBlock = patchBlock.TrimEnd('\n');
+
+        var files = GitPatch.DescribeChanges(patchBlock);
+        if (files.Count == 0 && statBlock.Length > 0) files = ParseStatChanges(statBlock);
+
+        bool patchTruncated = patchBlock.Length > MaxCommitPatchChars;
+        bool statTruncated = statBlock.Length > MaxCommitStatChars;
+        string storedPatch = patchTruncated ? ClipWithNotice(patchBlock, MaxCommitPatchChars) : patchBlock;
+        string storedStat = statTruncated ? ClipWithNotice(statBlock, MaxCommitStatChars) : statBlock;
+        return new CommitDetail(sha, author, email, date, relative, subject.TrimEnd(), body.Trim(),
+            files, storedStat, storedPatch)
+        {
+            PatchTruncated = patchTruncated,
+            StatTruncated = statTruncated,
+        };
+    }
+
+    static int FindPatchStart(string text)
+    {
+        if (text.StartsWith("diff --git ", StringComparison.Ordinal)) return 0;
+        int idx = text.IndexOf("\ndiff --git ", StringComparison.Ordinal);
+        return idx >= 0 ? idx + 1 : -1;
+    }
+
+    static string CleanStatBlock(string block)
+    {
+        if (string.IsNullOrEmpty(block)) return string.Empty;
+        var lines = block.Split('\n');
+        int start = 0;
+        while (start < lines.Length && lines[start].Trim().Length == 0) start++;
+        // Git 在 --stat --patch 组合下可能在 stat 前输出一行 "---" 分隔。
+        if (start < lines.Length && lines[start].Trim() == "---") start++;
+        int end = lines.Length - 1;
+        while (end >= start && lines[end].Trim().Length == 0) end--;
+        if (end < start) return string.Empty;
+        var sb = new StringBuilder();
+        for (int i = start; i <= end; i++)
+        {
+            if (i > start) sb.Append('\n');
+            sb.Append(lines[i]);
+        }
+        return sb.ToString();
+    }
+
+    static IReadOnlyList<CommitFileChange> ParseStatChanges(string statBlock)
+    {
+        var result = new List<CommitFileChange>();
+        foreach (string raw in statBlock.Split('\n'))
+        {
+            string line = raw.TrimEnd('\r');
+            int bar = line.IndexOf(" | ", StringComparison.Ordinal);
+            int skip = 3;
+            if (bar < 0)
+            {
+                bar = line.IndexOf('|');
+                skip = 1;
+            }
+            if (bar <= 0) continue;
+            string pathPart = line[..bar].Trim();
+            if (pathPart.Length == 0) continue;
+            string statPart = line[(bar + skip)..].Trim();
+            string path = CleanStatPath(pathPart);
+            if (path.Length == 0) continue;
+
+            bool binary = statPart.StartsWith("Bin ", StringComparison.OrdinalIgnoreCase) ||
+                          statPart.StartsWith("Bin\t", StringComparison.OrdinalIgnoreCase) ||
+                          statPart.Contains(" bytes", StringComparison.OrdinalIgnoreCase) && statPart.Contains("->", StringComparison.Ordinal);
+            if (binary)
+            {
+                result.Add(new CommitFileChange(path, 0, 0, "二进制"));
+                continue;
+            }
+            int added = 0, removed = 0;
+            foreach (char ch in statPart)
+            {
+                if (ch == '+') added++;
+                else if (ch == '-') removed++;
+            }
+            if (added == 0 && removed == 0)
+            {
+                int total = ReadLeadingInt(statPart);
+                if (total > 0) added = total;
+            }
+            result.Add(new CommitFileChange(path, added, removed, "修改"));
+        }
+        return result;
+    }
+
+    static string CleanStatPath(string path)
+    {
+        string p = GitPatch.DecodeGitPathToken(path).Trim();
+        int brace = p.IndexOf('{');
+        if (brace >= 0)
+        {
+            int close = p.IndexOf('}', brace + 1);
+            if (close > brace)
+            {
+                string inside = p[(brace + 1)..close];
+                int arrow = inside.IndexOf(" => ", StringComparison.Ordinal);
+                string replacement = arrow >= 0 ? inside[(arrow + 4)..] : inside;
+                p = p[..brace] + replacement + p[(close + 1)..];
+                while (p.Contains("//", StringComparison.Ordinal))
+                    p = p.Replace("//", "/", StringComparison.Ordinal);
+            }
+        }
+        else
+        {
+            int arrow = p.IndexOf(" => ", StringComparison.Ordinal);
+            if (arrow >= 0) p = p[(arrow + 4)..];
+        }
+        return p.Trim();
+    }
+
+    static int ReadLeadingInt(string text)
+    {
+        int i = 0;
+        while (i < text.Length && char.IsWhiteSpace(text[i])) i++;
+        int start = i;
+        while (i < text.Length && char.IsAsciiDigit(text[i])) i++;
+        if (i == start) return 0;
+        return int.TryParse(text.AsSpan(start, i - start), out int v) ? v : 0;
+    }
+
+    static string ClipWithNotice(string text, int max)
+    {
+        if (text.Length <= max) return text;
+        return text[..max] + "\n…（已截断）";
+    }
 
     /// <summary>把提交信息整理成单行：CR/LF/制表符与连续空白折叠为单个空格并去除首尾空白。</summary>
     public static string NormalizeCommitMessage(string? message)

@@ -71,7 +71,7 @@
             </div>
         }
 
-        @if (Store.GitBusy.Value)
+        @if (Store.GitBusy.Value || Store.GitPartialBusy.Value)
         {
             <div class="git-busy" role="status" aria-live="polite">
                 <span class="run-dots"><span class="run-dot"></span><span class="run-dot"></span><span class="run-dot"></span></span>
@@ -270,24 +270,139 @@
                             }
                         </div>
                         <text class="git-file-label">@f.Label</text>
-                        @if (Store.CanRunProcesses && !IsConflict(f))
+                        @if (!IsConflict(f))
                         {
                             <div class="git-file-actions">
-                                @if (IsUnstaged(f))
+                                @if (HasUnstagedDiff(f))
                                 {
-                                    <div class="@("git-file-btn git-file-stage" + WriteClass())" role="button" tabindex="0" title="git add -- 暂存此文件" aria-label="暂存" @onclick="() => StageFile(f.Path)">
-                                        <text>暂存</text>
+                                    <div class="@DiffBtnClass(f.Path, false)" role="button" tabindex="0" title="查看未暂存差异（git diff）" aria-label="查看差异" @onclick="() => ToggleFileDiff(f.Path, false)">
+                                        <AppIcon Name="file-diff" Class="ic-xs" />
+                                        <text>差异</text>
                                     </div>
                                 }
-                                @if (IsStaged(f))
+                                @if (HasStagedDiff(f))
                                 {
-                                    <div class="@("git-file-btn git-file-unstage" + WriteClass())" role="button" tabindex="0" title="git restore --staged -- 取消暂存此文件" aria-label="取消暂存" @onclick="() => UnstageFile(f.Path)">
-                                        <text>取消暂存</text>
+                                    <div class="@DiffBtnClass(f.Path, true)" role="button" tabindex="0" title="查看已暂存差异（git diff --cached）" aria-label="查看已暂存差异" @onclick="() => ToggleFileDiff(f.Path, true)">
+                                        <AppIcon Name="file-diff" Class="ic-xs" />
+                                        <text>已暂存差异</text>
                                     </div>
+                                }
+                                @if (Store.CanRunProcesses)
+                                {
+                                    @if (IsUnstaged(f))
+                                    {
+                                        <div class="@("git-file-btn git-file-stage" + WriteClass())" role="button" tabindex="0" title="git add -- 暂存此文件" aria-label="暂存" @onclick="() => StageFile(f.Path)">
+                                            <text>暂存</text>
+                                        </div>
+                                    }
+                                    @if (IsStaged(f))
+                                    {
+                                        <div class="@("git-file-btn git-file-unstage" + WriteClass())" role="button" tabindex="0" title="git restore --staged -- 取消暂存此文件" aria-label="取消暂存" @onclick="() => UnstageFile(f.Path)">
+                                            <text>取消暂存</text>
+                                        </div>
+                                    }
                                 }
                             </div>
                         }
                     </div>
+                }
+            </div>
+        }
+
+        @if (Store.GitDiffPath.Value.Length > 0)
+        {
+            <div class="git-patch git-diff-drawer" role="region" aria-label="文件差异">
+                <div class="git-patch-head">
+                    <span class="git-patch-ico"><AppIcon Name="file-diff" Class="ic-sm" /></span>
+                    <div class="git-patch-title-wrap">
+                        <text class="git-patch-path" title="@Store.GitDiffPath.Value">@ShortPath(Store.GitDiffPath.Value)</text>
+                        <text class="git-patch-side">@(Store.GitDiffStaged.Value ? "已暂存差异（git diff --cached）" : "未暂存差异（git diff）")</text>
+                    </div>
+                    <span class="panel-grow"></span>
+                    <div class="git-mini-btn git-diff-reload" role="button" tabindex="0" title="重新读取差异" aria-label="刷新差异" @onclick="ReloadFileDiff">
+                        <AppIcon Name="refresh" Class="ic-xs" />
+                        <text>刷新</text>
+                    </div>
+                    <div class="git-mini-btn git-diff-close" role="button" tabindex="0" title="关闭差异" aria-label="关闭差异" @onclick="CloseFileDiff">
+                        <text>关闭</text>
+                    </div>
+                </div>
+                @if (Store.GitDiffLoading.Value)
+                {
+                    <div class="git-patch-state" role="status"><text>正在加载差异…</text></div>
+                }
+                else if (Store.GitDiffError.Value.Length > 0)
+                {
+                    <div class="git-patch-error" role="alert"><text>@Store.GitDiffError.Value</text></div>
+                }
+                @if (Store.GitFileDiff.Value is { } diff && !Store.GitDiffLoading.Value)
+                {
+                    @if (diff.Patch.Files.Count == 0)
+                    {
+                        <div class="git-patch-state"><text>没有可显示的文本差异（二进制文件、未跟踪文件或内容已一致）。</text></div>
+                    }
+                    @foreach (var pf in diff.Patch.Files)
+                    {
+                        <div @key="pf.Path + pf.OldPath" class="git-patch-file">
+                            <div class="git-patch-file-head">
+                                <text class="git-patch-file-path" title="@pf.Path">@ShortPath(pf.Path)</text>
+                                @if (pf.IsNew)
+                                {
+                                    <span class="git-patch-tag git-patch-tag-new"><text>新增</text></span>
+                                }
+                                else if (pf.IsDeleted)
+                                {
+                                    <span class="git-patch-tag git-patch-tag-del"><text>删除</text></span>
+                                }
+                                else if (pf.IsRename)
+                                {
+                                    <span class="git-patch-tag"><text>重命名</text></span>
+                                }
+                                <span class="panel-grow"></span>
+                                <span class="stat-add"><text>+@pf.Added</text></span>
+                                <span class="stat-del"><text>−@pf.Removed</text></span>
+                            </div>
+                            @if (pf.Hunks.Count == 0)
+                            {
+                                <div class="git-patch-state"><text>该文件仅元数据变更，没有可暂存的文本 Hunk。</text></div>
+                            }
+                            else
+                            {
+                                @foreach (var hi in HunkItems(pf))
+                                {
+                                    <div @key="hi.Key" class="git-hunk">
+                                        <div class="git-hunk-head">
+                                            <text class="git-hunk-title" title="@hi.Hunk.Header">@hi.Hunk.Header</text>
+                                            <span class="panel-grow"></span>
+                                            @if (Store.GitDiffStaged.Value)
+                                            {
+                                                <div class="@("git-mini-btn git-hunk-unstage" + PartialBtnClass())" role="button" tabindex="0" title="git apply --cached --reverse 取消暂存此块" aria-label="取消暂存此块" @onclick="() => UnstageHunk(Store.GitDiffPath.Value, hi.Index)">
+                                                    <text>取消暂存此块</text>
+                                                </div>
+                                            }
+                                            else
+                                            {
+                                                <div class="@("git-mini-btn git-hunk-stage" + PartialBtnClass())" role="button" tabindex="0" title="git apply --cached 仅暂存此块" aria-label="暂存此块" @onclick="() => StageHunk(Store.GitDiffPath.Value, hi.Index)">
+                                                    <text>暂存此块</text>
+                                                </div>
+                                            }
+                                        </div>
+                                        <div class="git-hunk-lines">
+                                            @foreach (var row in RowsOf(hi.Hunk))
+                                            {
+                                                <div @key="row.Index" class="@HunkLineClass(row.Kind)">
+                                                    <span class="git-hunk-no"><text>@HunkNo(row.OldNo)</text></span>
+                                                    <span class="git-hunk-no"><text>@HunkNo(row.NewNo)</text></span>
+                                                    <span class="git-hunk-sign"><text>@HunkSign(row.Kind)</text></span>
+                                                    <span class="git-hunk-code"><text>@row.Text</text></span>
+                                                </div>
+                                            }
+                                        </div>
+                                    </div>
+                                }
+                            }
+                        </div>
+                    }
                 }
             </div>
         }
@@ -352,7 +467,7 @@
             <div class="git-commits git-graph" role="list">
                 @foreach (var c in Git().Commits)
                 {
-                    <div @key="c.Sha" class="git-commit-row git-graph-row" role="listitem">
+                    <div @key="c.Sha" class="@CommitRowClass(c)" role="button" tabindex="0" title="查看提交详情" aria-label="@("查看提交 " + c.Sha + " 详情")" @onclick="() => OpenCommit(c.Sha)">
                         <span class="git-graph-glyph">@GraphGlyph(c)</span>
                         <div class="git-graph-copy">
                             <div class="git-graph-main">
@@ -371,9 +486,83 @@
                                 <text class="git-when">@WhenText(c)</text>
                             </div>
                         </div>
+                        <span class="git-commit-open"><text>详情</text></span>
                     </div>
                 }
             </div>
+            @if (Store.GitCommitDetailSha.Value.Length > 0)
+            {
+                <div class="git-commit-detail" role="region" aria-label="提交详情">
+                    <div class="git-commit-detail-head">
+                        <span class="git-commit-detail-ico"><AppIcon Name="git-branch" Class="ic-xs" /></span>
+                        <text class="git-commit-detail-title">提交详情</text>
+                        <span class="panel-grow"></span>
+                        <div class="git-mini-btn git-commit-close" role="button" tabindex="0" title="关闭提交详情" aria-label="关闭提交详情" @onclick="CloseCommitDetail">
+                            <text>关闭</text>
+                        </div>
+                    </div>
+                    @if (Store.GitCommitDetailLoading.Value)
+                    {
+                        <div class="git-patch-state" role="status"><text>正在读取提交详情…</text></div>
+                    }
+                    else if (Store.GitCommitDetailError.Value.Length > 0)
+                    {
+                        <div class="git-patch-error" role="alert"><text>@Store.GitCommitDetailError.Value</text></div>
+                    }
+                    @if (Store.GitCommitDetail.Value is { } detail && !Store.GitCommitDetailLoading.Value)
+                    {
+                        <div class="git-commit-detail-meta">
+                            <span class="git-sha"><text>@ShortSha(detail.Sha)</text></span>
+                            @if (detail.Author.Length > 0)
+                            {
+                                <text class="git-author">@detail.Author</text>
+                            }
+                            @if (DetailWhen(detail).Length > 0)
+                            {
+                                <text class="git-when">@DetailWhen(detail)</text>
+                            }
+                            <span class="panel-grow"></span>
+                            @if (detail.Files.Count > 0)
+                            {
+                                <span class="panel-count"><text>@detail.Files.Count 个文件</text></span>
+                            }
+                        </div>
+                        <text class="git-commit-detail-subject">@detail.Subject</text>
+                        @if (detail.Body.Length > 0)
+                        {
+                            <text class="git-commit-detail-body">@detail.Body</text>
+                        }
+                        @if (detail.Files.Count > 0)
+                        {
+                            <div class="git-commit-files">
+                                @foreach (var cf in detail.Files)
+                                {
+                                    <div @key="cf.Path + cf.Status" class="git-commit-file">
+                                        <span class="@CommitFileStatusClass(cf.Status)"><text>@cf.Status</text></span>
+                                        <text class="git-commit-file-path" title="@cf.Path">@ShortPath(cf.Path)</text>
+                                        <span class="git-commit-file-stat stat-add"><text>+@cf.Added</text></span>
+                                        <span class="git-commit-file-stat stat-del"><text>−@cf.Removed</text></span>
+                                    </div>
+                                }
+                            </div>
+                        }
+                        @if (detail.Patch.Length > 0)
+                        {
+                            <div class="git-commit-patch">
+                                <DiffView Diff="@detail.Patch" />
+                            </div>
+                        }
+                        else if (detail.Files.Count > 0)
+                        {
+                            <div class="git-patch-state"><text>没有可显示的文本 Diff（二进制文件或仅元数据变更）。</text></div>
+                        }
+                        @if (detail.PatchTruncated)
+                        {
+                            <text class="git-commit-truncated">Diff 过长，仅显示前 @GitCommands.MaxCommitPatchChars 字符。</text>
+                        }
+                    }
+                </div>
+            }
         }
 
         <div class="panel-foot-note">
@@ -390,8 +579,136 @@
     readonly State<string> _branchFilter = new(string.Empty);
 
     sealed record RefChip(string Text, string Kind);
+    sealed record HunkItem(int Index, PatchHunk Hunk, string Key);
+    sealed record HunkRow(int Index, DiffLineKind Kind, string Text, int? OldNo, int? NewNo);
 
     GitSnapshot Git() => Store.Git.Value;
+
+    bool HasUnstagedDiff(GitFile f) =>
+        !IsConflict(f) && IsUnstaged(f) && f.Code != "??";
+
+    bool HasStagedDiff(GitFile f) =>
+        !IsConflict(f) && IsStaged(f);
+
+    string DiffBtnClass(string path, bool staged)
+    {
+        bool active = string.Equals(Store.GitDiffPath.Value, path, StringComparison.OrdinalIgnoreCase) &&
+                      Store.GitDiffStaged.Value == staged;
+        string cls = "git-file-btn git-diff-btn" + (staged ? " git-diff-staged" : string.Empty);
+        if (active) cls += " is-active";
+        if (!Store.CanRunProcesses || Store.GitBusy.Value || Store.GitPartialBusy.Value || Store.GitDiffLoading.Value)
+            cls += " is-disabled";
+        return cls;
+    }
+
+    string PartialBtnClass() =>
+        Store.GitPartialBusy.Value || Store.GitBusy.Value || !Store.CanRunProcesses ? " is-disabled" : string.Empty;
+
+    void ToggleFileDiff(string path, bool staged)
+    {
+        if (Store.GitPartialBusy.Value) return;
+        if (string.Equals(Store.GitDiffPath.Value, path, StringComparison.OrdinalIgnoreCase) &&
+            Store.GitDiffStaged.Value == staged)
+        {
+            Store.CloseGitFileDiff();
+            return;
+        }
+        _ = Store.OpenGitFileDiffAsync(path, staged);
+    }
+
+    void ReloadFileDiff()
+    {
+        if (Store.GitDiffPath.Value.Length == 0) return;
+        _ = Store.OpenGitFileDiffAsync(Store.GitDiffPath.Value, Store.GitDiffStaged.Value);
+    }
+
+    void CloseFileDiff() => Store.CloseGitFileDiff();
+
+    void StageHunk(string path, int index)
+    {
+        if (Store.GitPartialBusy.Value || Store.GitBusy.Value) return;
+        _ = Store.StageGitHunkAsync(path, index);
+    }
+
+    void UnstageHunk(string path, int index)
+    {
+        if (Store.GitPartialBusy.Value || Store.GitBusy.Value) return;
+        _ = Store.UnstageGitHunkAsync(path, index);
+    }
+
+    IReadOnlyList<HunkItem> HunkItems(PatchFile file)
+    {
+        var list = new List<HunkItem>(file.Hunks.Count);
+        for (int i = 0; i < file.Hunks.Count; i++)
+            list.Add(new HunkItem(i, file.Hunks[i], file.Path + ":" + i));
+        return list;
+    }
+
+    IReadOnlyList<HunkRow> RowsOf(PatchHunk hunk)
+    {
+        var all = DiffUtil.Parse(hunk.Header + "\n" + string.Join("\n", hunk.Lines));
+        if (all.Count <= 1) return Array.Empty<HunkRow>();
+        var rows = new List<HunkRow>(all.Count - 1);
+        for (int i = 1; i < all.Count; i++)
+        {
+            var line = all[i];
+            rows.Add(new HunkRow(i, line.Kind, line.Text, line.OldNo, line.NewNo));
+        }
+        return rows;
+    }
+
+    string HunkLineClass(DiffLineKind kind) => kind switch
+    {
+        DiffLineKind.Add => "git-hunk-line git-hunk-add",
+        DiffLineKind.Remove => "git-hunk-line git-hunk-del",
+        DiffLineKind.Meta => "git-hunk-line git-hunk-meta",
+        _ => "git-hunk-line git-hunk-ctx",
+    };
+
+    string HunkSign(DiffLineKind kind) => kind switch
+    {
+        DiffLineKind.Add => "+",
+        DiffLineKind.Remove => "−",
+        _ => string.Empty,
+    };
+
+    string HunkNo(int? no) => no?.ToString() ?? string.Empty;
+
+    string CommitRowClass(GitCommit c)
+    {
+        string cls = "git-commit-row git-graph-row";
+        string open = Store.GitCommitDetailSha.Value;
+        if (open.Length > 0 &&
+            (string.Equals(open, c.Sha, StringComparison.OrdinalIgnoreCase) ||
+             (c.FullSha.Length > 0 && string.Equals(open, c.FullSha, StringComparison.OrdinalIgnoreCase))))
+            cls += " is-selected";
+        return cls;
+    }
+
+    void OpenCommit(string sha)
+    {
+        if (Store.GitCommitDetailLoading.Value &&
+            string.Equals(Store.GitCommitDetailSha.Value, sha, StringComparison.OrdinalIgnoreCase))
+            return;
+        _ = Store.OpenGitCommitDetailAsync(sha);
+    }
+
+    void CloseCommitDetail() => Store.CloseGitCommitDetail();
+
+    string ShortSha(string sha) => sha.Length > 8 ? sha[..8] : sha;
+
+    string DetailWhen(CommitDetail d) =>
+        d.RelativeDate.Length > 0 ? d.RelativeDate : d.Date;
+
+    string CommitFileStatusClass(string status) => status switch
+    {
+        "新增" => "git-cf-status git-cf-add",
+        "删除" => "git-cf-status git-cf-del",
+        "重命名" => "git-cf-status git-cf-ren",
+        "复制" => "git-cf-status git-cf-ren",
+        "二进制" => "git-cf-status git-cf-bin",
+        _ => "git-cf-status git-cf-mod",
+    };
 
     string BranchCreateClass() =>
         CanWrite && GitCommands.IsValidBranchName(Store.GitBranchDraft.Value) ? string.Empty : " is-disabled";
@@ -616,7 +933,7 @@
         _ => "git-ref-chip",
     };
 
-    bool CanWrite => Store.CanRunProcesses && !Store.GitBusy.Value;
+    bool CanWrite => Store.CanRunProcesses && !Store.GitBusy.Value && !Store.GitPartialBusy.Value;
 
     string WriteClass() => CanWrite ? string.Empty : " is-disabled";
 

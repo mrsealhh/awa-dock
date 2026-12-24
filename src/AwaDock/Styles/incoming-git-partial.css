@@ -1,0 +1,358 @@
+/* ══════════════════════════════════════════════════════════════════════════
+   Git partial · Hunk 级暂存 / 文件差异抽屉 / 提交详情（incoming-git-partial.css）
+   仅使用 dock-root 设计令牌，自动适配浅色与 .dark；字体 >= 11px，圆角 8-10px。
+   ══════════════════════════════════════════════════════════════════════════ */
+
+.dock-root .git-diff-btn { gap: 3px; }
+.dock-root .git-diff-btn .app-ico { flex: 0 0 auto; }
+.dock-root .git-diff-btn.is-active {
+  border-color: var(--accent-ring);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.dock-root .git-diff-btn.is-disabled,
+.dock-root .git-diff-btn.is-disabled:hover {
+  opacity: 0.45;
+  cursor: default;
+  border-color: var(--line);
+  background: var(--panel-2);
+  color: var(--ink-2);
+}
+
+.dock-root .git-patch {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 8px;
+  padding: 10px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--panel-2);
+  min-width: 0;
+}
+.dock-root .git-patch-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+.dock-root .git-patch-ico {
+  width: 26px;
+  height: 26px;
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.dock-root .git-patch-title-wrap {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.dock-root .git-patch-path {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--ink);
+  font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.dock-root .git-patch-side { font-size: 11px; color: var(--muted); }
+.dock-root .git-patch-head .git-mini-btn { height: 25px; padding: 0 8px; font-size: 11px; }
+
+.dock-root .git-patch-state {
+  padding: 10px 11px;
+  border-radius: 8px;
+  border: 1px dashed var(--line-2);
+  background: var(--panel);
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.55;
+}
+.dock-root .git-patch-error {
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--err-bg);
+  background: var(--err-bg);
+  color: var(--err);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.dock-root .git-patch-file {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  min-width: 0;
+}
+.dock-root .git-patch-file-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: 11px;
+}
+.dock-root .git-patch-file-path {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ink-2);
+  font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+.dock-root .git-patch-tag {
+  display: inline-flex;
+  align-items: center;
+  height: 19px;
+  padding: 0 6px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.dock-root .git-patch-tag-new { border-color: transparent; background: var(--add-bg); color: var(--add-ink); }
+.dock-root .git-patch-tag-del { border-color: transparent; background: var(--del-bg); color: var(--del-ink); }
+
+.dock-root .git-hunk {
+  display: flex;
+  flex-direction: column;
+  border-radius: 9px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  overflow: hidden;
+  min-width: 0;
+}
+.dock-root .git-hunk-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  background: var(--hunk-bg);
+  border-bottom: 1px solid var(--line);
+  min-width: 0;
+}
+.dock-root .git-hunk-title {
+  font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--hunk-ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+.dock-root .git-hunk-head .git-mini-btn { height: 23px; padding: 0 8px; font-size: 11px; flex: 0 0 auto; }
+.dock-root .git-hunk-lines {
+  display: flex;
+  flex-direction: column;
+  overflow-x: auto;
+  background: var(--code-bg);
+  padding: 3px 0;
+}
+.dock-root .git-hunk-line {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-height: 19px;
+  padding: 0 8px;
+  font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+  font-size: 11px;
+  line-height: 1.55;
+  white-space: pre;
+  min-width: max-content;
+  color: var(--ink-2);
+}
+.dock-root .git-hunk-no {
+  flex: 0 0 auto;
+  min-width: 24px;
+  text-align: right;
+  color: var(--faint);
+  font-size: 11px;
+  user-select: none;
+}
+.dock-root .git-hunk-sign {
+  flex: 0 0 auto;
+  width: 10px;
+  text-align: center;
+  font-weight: 700;
+  user-select: none;
+}
+.dock-root .git-hunk-code { flex: 1 1 auto; min-width: 0; }
+.dock-root .git-hunk-add { background: var(--add-bg); }
+.dock-root .git-hunk-add .git-hunk-sign,
+.dock-root .git-hunk-add .git-hunk-code { color: var(--add-ink); }
+.dock-root .git-hunk-del { background: var(--del-bg); }
+.dock-root .git-hunk-del .git-hunk-sign,
+.dock-root .git-hunk-del .git-hunk-code { color: var(--del-ink); }
+.dock-root .git-hunk-meta { color: var(--muted); font-style: italic; }
+
+.dock-root .git-commit-open {
+  flex: 0 0 auto;
+  align-self: center;
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+  user-select: none;
+}
+.dock-root .git-graph-row { cursor: pointer; }
+.dock-root .git-graph-row:hover .git-commit-open { border-color: var(--accent-line); color: var(--accent); }
+.dock-root .git-graph-row.is-selected {
+  background: var(--accent-soft);
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+.dock-root .git-graph-row.is-selected .git-commit-open { border-color: var(--accent-line); color: var(--accent); }
+
+.dock-root .git-commit-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 8px;
+  padding: 10px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--panel-2);
+  min-width: 0;
+}
+.dock-root .git-commit-detail-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.dock-root .git-commit-detail-ico {
+  width: 24px;
+  height: 24px;
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  background: var(--violet-bg);
+  color: var(--violet);
+}
+.dock-root .git-commit-detail-title { font-size: 12px; font-weight: 700; color: var(--ink); }
+.dock-root .git-commit-detail-head .git-mini-btn { height: 25px; padding: 0 8px; font-size: 11px; }
+.dock-root .git-commit-detail-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.dock-root .git-commit-detail-meta .git-sha {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--violet);
+  font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+}
+.dock-root .git-commit-detail-meta .git-when { font-size: 11px; color: var(--faint); }
+.dock-root .git-commit-detail-subject {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--ink);
+  line-height: 1.45;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.dock-root .git-commit-detail-body {
+  padding: 8px 9px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--ink-2);
+  font-size: 11px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 130px;
+  overflow: auto;
+}
+.dock-root .git-commit-files {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 4px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  max-height: 190px;
+  overflow: auto;
+}
+.dock-root .git-commit-file {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 5px;
+  border-radius: 6px;
+  min-width: 0;
+}
+.dock-root .git-commit-file:hover { background: var(--panel-2); }
+.dock-root .git-cf-status {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 5px;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+  background: var(--panel-2);
+  color: var(--muted);
+}
+.dock-root .git-cf-add { background: var(--add-bg); color: var(--add-ink); }
+.dock-root .git-cf-del { background: var(--del-bg); color: var(--del-ink); }
+.dock-root .git-cf-ren { background: var(--violet-bg); color: var(--violet); }
+.dock-root .git-cf-bin { background: var(--warn-bg); color: var(--warn); }
+.dock-root .git-cf-mod { background: var(--accent-soft); color: var(--accent); }
+.dock-root .git-commit-file-path {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+  font-size: 11px;
+  color: var(--ink-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.dock-root .git-commit-file-stat {
+  flex: 0 0 auto;
+  font-size: 11px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.dock-root .git-commit-file-stat.stat-add { color: var(--add-ink); }
+.dock-root .git-commit-file-stat.stat-del { color: var(--del-ink); }
+.dock-root .git-commit-patch {
+  max-height: 320px;
+  overflow: auto;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--code-bg);
+  padding: 6px;
+  min-width: 0;
+}
+.dock-root .git-commit-truncated { font-size: 11px; color: var(--warn); font-weight: 600; }
