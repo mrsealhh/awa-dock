@@ -11,6 +11,8 @@ namespace AwaDock.Core;
 public static class GitCommands
 {
     public const string EmptyCommitMessageError = "请输入提交信息";
+    public const string InvalidBranchNameError = "分支名称无效";
+    public const string InvalidWorktreePathError = "工作树路径无效";
 
     /// <summary>PowerShell 单引号字符串转义：内部的 <c>'</c> 写成 <c>''</c>。</summary>
     public static string Quote(string? value) => "'" + (value ?? string.Empty).Replace("'", "''") + "'";
@@ -21,6 +23,99 @@ public static class GitCommands
         path.IndexOf('\0') < 0 &&
         path.IndexOf('\n') < 0 &&
         path.IndexOf('\r') < 0;
+
+    /// <summary>
+    /// Git 分支名合法性：遵循 git check-ref-format 的核心约束，拒绝空值、空白/控制字符、
+    /// 前导 '-'、'..'、'@{'、'//'、'~^:?*[\\'、以 '.' 开头或 '.'/'/'/'.lock' 结尾的组件等。
+    /// </summary>
+    public static bool IsValidBranchName(string? name)
+    {
+        if (string.IsNullOrEmpty(name)) return false;
+        if (name.Length > 255) return false;
+        if (name != name.Trim()) return false;
+        if (name == "@" || name.StartsWith("-", StringComparison.Ordinal)) return false;
+        if (name.StartsWith("/", StringComparison.Ordinal) || name.EndsWith("/", StringComparison.Ordinal)) return false;
+        if (name.StartsWith(".", StringComparison.Ordinal) || name.EndsWith(".", StringComparison.Ordinal)) return false;
+        if (name.EndsWith(".lock", StringComparison.OrdinalIgnoreCase)) return false;
+        if (name.Contains("..", StringComparison.Ordinal)) return false;
+        if (name.Contains("@{", StringComparison.Ordinal)) return false;
+        if (name.Contains("//", StringComparison.Ordinal)) return false;
+        foreach (char ch in name)
+        {
+            if (ch <= 0x20 || ch == 0x7f) return false;
+            if (ch == '~' || ch == '^' || ch == ':' || ch == '?' || ch == '*' || ch == '[' || ch == '\\') return false;
+        }
+        foreach (string part in name.Split('/'))
+        {
+            if (part.Length == 0) return false;
+            if (part.StartsWith(".", StringComparison.Ordinal)) return false;
+            if (part.EndsWith(".lock", StringComparison.OrdinalIgnoreCase)) return false;
+        }
+        return true;
+    }
+
+    /// <summary>切换本地分支；分支名不合法返回 null。</summary>
+    public static string? SwitchBranch(string? name) =>
+        IsValidBranchName(name) ? "git switch " + Quote(name) : null;
+
+    /// <summary>创建分支（默认创建并切换，使用 git switch -c；否则 git branch）。名称不合法返回 null。</summary>
+    public static string? CreateBranch(string? name, bool checkout = true)
+    {
+        if (!IsValidBranchName(name)) return null;
+        return checkout
+            ? "git switch -c " + Quote(name)
+            : "git branch " + Quote(name);
+    }
+
+    /// <summary>
+    /// 在目标路径创建/检出工作树。createBranch=true 用 <c>-b</c> 新建分支，否则检出已有分支。
+    /// 路径或分支不合法返回 null；参数均以单引号包裹并放在 <c>--</c> 之后。
+    /// </summary>
+    public static string? CreateWorktree(string? path, string? branch, bool createBranch = true)
+    {
+        if (!IsSafePath(path) || !IsValidBranchName(branch)) return null;
+        return createBranch
+            ? "git worktree add -b " + Quote(branch) + " -- " + Quote(path)
+            : "git worktree add -- " + Quote(path) + " " + Quote(branch);
+    }
+
+    /// <summary>移除工作树（默认不强制）。路径不合法返回 null。</summary>
+    public static string? RemoveWorktree(string? path, bool force = false)
+    {
+        if (!IsSafePath(path)) return null;
+        return force
+            ? "git worktree remove --force -- " + Quote(path)
+            : "git worktree remove -- " + Quote(path);
+    }
+
+    public static string PruneWorktrees() => "git worktree prune";
+
+    /// <summary>根据当前工作区与分支名推导默认工作树路径：<c>&lt;workspace&gt;-wt-&lt;sanitized-branch&gt;</c>。</summary>
+    public static string? SuggestWorktreePath(string? workspace, string? branch)
+    {
+        if (!IsSafePath(workspace) || !IsValidBranchName(branch)) return null;
+        var sb = new StringBuilder(branch!.Length);
+        bool lastDash = false;
+        foreach (char ch in branch)
+        {
+            bool keep = char.IsLetterOrDigit(ch) || ch == '_' || ch == '.';
+            if (keep)
+            {
+                sb.Append(ch);
+                lastDash = false;
+            }
+            else if (!lastDash)
+            {
+                sb.Append('-');
+                lastDash = true;
+            }
+        }
+        string sanitized = sb.ToString().Trim('-', '.');
+        if (sanitized.Length == 0) sanitized = "worktree";
+        string root = workspace!.TrimEnd('\\', '/');
+        if (root.Length == 0) return null;
+        return root + "-wt-" + sanitized;
+    }
 
     public static string? StageFile(string? path) =>
         IsSafePath(path) ? "git add -- " + Quote(path) : null;

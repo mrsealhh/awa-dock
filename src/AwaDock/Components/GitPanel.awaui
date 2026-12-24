@@ -79,6 +79,168 @@
             </div>
         }
 
+        <div class="git-section git-branches">
+            <div class="panel-section-head">
+                <text class="panel-section-title">分支</text>
+                <span class="panel-count">@Git().Branches.Count</span>
+                <span class="panel-grow"></span>
+                <span class="git-current-chip" title="当前分支"><span class="git-dot git-dot-green"></span><text>@Git().Branch</text></span>
+            </div>
+            <div class="git-form-card git-branch-form">
+                <div class="git-form-row">
+                    <input class="git-input git-branch-input" value="@Store.GitBranchDraft.Value" @oninput="OnBranchInput" @onkeydown="OnBranchKey" placeholder="新分支名称，如 feat/xxx" />
+                    <div class="@("git-mini-btn git-btn-primary git-branch-create" + BranchCreateClass())" role="button" tabindex="0" title="创建分支" aria-label="创建分支" @onclick="CreateBranch">
+                        <AppIcon Name="plus" Class="ic-xs" />
+                        <text>创建</text>
+                    </div>
+                </div>
+                <div class="git-form-row git-form-row-aux">
+                    <div class="@("git-toggle git-branch-checkout" + (Store.GitBranchCheckout.Value ? " is-on" : "") + WriteClass())" role="button" tabindex="0" title="创建后立即切换分支" aria-label="创建后切换" @onclick="ToggleBranchCheckout">
+                        <AppIcon Name="@(Store.GitBranchCheckout.Value ? "check" : "minus")" Class="ic-xs" />
+                        <text>创建后切换</text>
+                    </div>
+                    <span class="panel-grow"></span>
+                    @if (BranchErrorText().Length > 0)
+                    {
+                        <text class="git-form-error git-branch-error">@BranchErrorText()</text>
+                    }
+                </div>
+            </div>
+            @if (Git().Branches.Count > BranchFilterThreshold)
+            {
+                <div class="git-filter-row">
+                    <AppIcon Name="search" Class="ic-xs" />
+                    <input class="git-input git-branch-filter" value="@_branchFilter.Value" @oninput="OnBranchFilterInput" placeholder="筛选分支…" />
+                </div>
+            }
+            @if (FilteredBranches().Count == 0 && Git().Branches.Count > 0)
+            {
+                <div class="git-empty-line"><text>没有匹配的分支</text></div>
+            }
+            else if (FilteredBranches().Count > 0)
+            {
+                <div class="git-branch-list" role="list">
+                    @foreach (var b in FilteredBranches())
+                    {
+                        <div @key="b.Name" class="@BranchRowClass(b)" role="button" tabindex="0" title="@BranchTitle(b)" aria-label="@("切换分支 " + b.Name)" @onclick="() => SwitchBranch(b.Name)">
+                            <span class="git-branch-ico"><AppIcon Name="git-branch" Class="ic-xs" /></span>
+                            <div class="git-branch-copy">
+                                <text class="git-branch-name">@b.Name</text>
+                                @if (BranchMeta(b).Length > 0)
+                                {
+                                    <text class="git-branch-meta">@BranchMeta(b)</text>
+                                }
+                            </div>
+                            @if (b.Ahead > 0)
+                            {
+                                <span class="git-track git-track-ahead"><text>↑@b.Ahead</text></span>
+                            }
+                            @if (b.Behind > 0)
+                            {
+                                <span class="git-track git-track-behind"><text>↓@b.Behind</text></span>
+                            }
+                            @if (b.IsCurrent)
+                            {
+                                <span class="git-current-tag"><text>当前</text></span>
+                            }
+                        </div>
+                    }
+                </div>
+            }
+        </div>
+
+        <div class="git-section git-worktrees">
+            <div class="panel-section-head">
+                <text class="panel-section-title">工作树</text>
+                <span class="panel-count">@Git().Worktrees.Count</span>
+                <span class="panel-grow"></span>
+                <span class="panel-subtle">git worktree</span>
+            </div>
+            @if (Git().Worktrees.Count > 0)
+            {
+                <div class="git-worktree-list" role="list">
+                    @foreach (var w in Git().Worktrees)
+                    {
+                        <div @key="w.Path" class="@WorktreeRowClass(w)" role="listitem">
+                            <span class="git-worktree-ico"><AppIcon Name="folder-open" Class="ic-xs" /></span>
+                            <div class="git-worktree-copy">
+                                <div class="git-worktree-title-row">
+                                    <text class="git-worktree-name" title="@w.Path">@WorktreeName(w)</text>
+                                    @if (w.IsMain)
+                                    {
+                                        <span class="git-wt-tag git-wt-main"><text>主工作树</text></span>
+                                    }
+                                    @if (w.IsBare)
+                                    {
+                                        <span class="git-wt-tag"><text>bare</text></span>
+                                    }
+                                    @if (w.IsDetached)
+                                    {
+                                        <span class="git-wt-tag"><text>分离 HEAD</text></span>
+                                    }
+                                    @if (w.IsPrunable)
+                                    {
+                                        <span class="git-wt-tag git-wt-warn"><text>可清理</text></span>
+                                    }
+                                    @if (IsCurrentWorktree(w))
+                                    {
+                                        <span class="git-wt-tag git-wt-current"><text>当前</text></span>
+                                    }
+                                </div>
+                                <text class="git-worktree-path" title="@w.Path">@w.Path</text>
+                                <text class="git-worktree-branch">@WorktreeBranchText(w)</text>
+                            </div>
+                            <div class="git-worktree-actions">
+                                @if (!IsCurrentWorktree(w))
+                                {
+                                    <div class="@("git-mini-btn git-worktree-open" + WriteClass())" role="button" tabindex="0" title="切换工作区到此工作树" aria-label="打开工作树" @onclick="() => OpenWorktree(w.Path)">
+                                        <text>切换</text>
+                                    </div>
+                                }
+                                @if (!w.IsMain)
+                                {
+                                    <div class="@("git-mini-btn git-mini-btn-danger git-worktree-remove" + WriteClass())" role="button" tabindex="0" title="git worktree remove（不强制）" aria-label="移除工作树" @onclick="() => RemoveWorktree(w.Path)">
+                                        <text>移除</text>
+                                    </div>
+                                }
+                            </div>
+                        </div>
+                    }
+                </div>
+            }
+            else
+            {
+                <div class="git-empty-line"><text>暂无工作树信息</text></div>
+            }
+            <div class="git-form-card git-worktree-form">
+                <div class="git-form-row">
+                    <input class="git-input git-worktree-branch-input" value="@Store.GitWorktreeBranchDraft.Value" @oninput="OnWorktreeBranchInput" @onkeydown="OnWorktreeKey" placeholder="分支名（新建或已有）" />
+                </div>
+                <div class="git-form-row">
+                    <input class="git-input git-worktree-path-input" value="@Store.GitWorktreePathDraft.Value" @oninput="OnWorktreePathInput" @onkeydown="OnWorktreeKey" placeholder="目标路径（留空自动生成）" />
+                </div>
+                <div class="git-form-row git-form-row-aux">
+                    <div class="@("git-toggle git-worktree-mode" + (Store.GitWorktreeCreateBranch.Value ? " is-on" : "") + WriteClass())" role="button" tabindex="0" title="新建分支或在已有分支检出" aria-label="新建分支" @onclick="ToggleWorktreeCreate">
+                        <AppIcon Name="@(Store.GitWorktreeCreateBranch.Value ? "check" : "minus")" Class="ic-xs" />
+                        <text>@(Store.GitWorktreeCreateBranch.Value ? "新建分支" : "检出已有分支")</text>
+                    </div>
+                    <span class="panel-grow"></span>
+                    <div class="@("git-mini-btn git-btn-primary git-worktree-create" + WorktreeCreateClass())" role="button" tabindex="0" title="git worktree add" aria-label="创建工作树" @onclick="CreateWorktree">
+                        <AppIcon Name="plus" Class="ic-xs" />
+                        <text>添加工作树</text>
+                    </div>
+                </div>
+                @if (WorktreeHint().Length > 0)
+                {
+                    <text class="git-form-hint git-worktree-hint">@WorktreeHint()</text>
+                }
+                @if (WorktreeErrorText().Length > 0)
+                {
+                    <text class="git-form-error git-worktree-error">@WorktreeErrorText()</text>
+                }
+            </div>
+        </div>
+
         <div class="panel-section-head">
             <text class="panel-section-title">工作区改动</text>
             <span class="panel-count">@Git().Files.Count</span>
@@ -183,17 +345,32 @@
         @if (Git().Commits.Count > 0)
         {
             <div class="panel-section-head">
-                <text class="panel-section-title">最近提交</text>
+                <text class="panel-section-title">提交图</text>
                 <span class="panel-grow"></span>
                 <span class="panel-count">@Git().Commits.Count</span>
             </div>
-            <div class="git-commits">
+            <div class="git-commits git-graph" role="list">
                 @foreach (var c in Git().Commits)
                 {
-                    <div @key="c.Sha" class="git-commit-row">
-                        <span class="git-sha">@c.Sha</span>
-                        <text class="git-subject">@c.Subject</text>
-                        <text class="git-when">@c.When</text>
+                    <div @key="c.Sha" class="git-commit-row git-graph-row" role="listitem">
+                        <span class="git-graph-glyph">@GraphGlyph(c)</span>
+                        <div class="git-graph-copy">
+                            <div class="git-graph-main">
+                                <span class="git-sha">@c.Sha</span>
+                                @foreach (var r in RefChips(c.Refs))
+                                {
+                                    <span @key="r.Text" class="@RefClass(r)">@r.Text</span>
+                                }
+                                <text class="git-subject" title="@c.Subject">@c.Subject</text>
+                            </div>
+                            <div class="git-graph-meta">
+                                @if (c.Author.Length > 0)
+                                {
+                                    <text class="git-author">@c.Author</text>
+                                }
+                                <text class="git-when">@WhenText(c)</text>
+                            </div>
+                        </div>
                     </div>
                 }
             </div>
@@ -209,7 +386,235 @@
 @code {
     public AppStore Store { get; set; } = null!;
 
+    const int BranchFilterThreshold = 6;
+    readonly State<string> _branchFilter = new(string.Empty);
+
+    sealed record RefChip(string Text, string Kind);
+
     GitSnapshot Git() => Store.Git.Value;
+
+    string BranchCreateClass() =>
+        CanWrite && GitCommands.IsValidBranchName(Store.GitBranchDraft.Value) ? string.Empty : " is-disabled";
+
+    string BranchErrorText()
+    {
+        if (Store.GitBranchError.Value.Length > 0) return Store.GitBranchError.Value;
+        string draft = Store.GitBranchDraft.Value;
+        if (draft.Length == 0 || GitCommands.IsValidBranchName(draft)) return string.Empty;
+        return "分支名不合法：勿含空格或 ~^:?*[\\，且不以 - 开头或包含 .. / @{";
+    }
+
+    string BranchRowClass(GitBranch b) =>
+        "git-branch-row" + (b.IsCurrent ? " is-current" : string.Empty);
+
+    string BranchMeta(GitBranch b)
+    {
+        var parts = new List<string>(2);
+        if (b.Upstream.Length > 0)
+            parts.Add(b.Track == "[gone]" ? b.Upstream + "（已删除）" : b.Upstream);
+        if (b.Subject.Length > 0) parts.Add(b.Subject);
+        return string.Join(" · ", parts);
+    }
+
+    string BranchTitle(GitBranch b) =>
+        BranchMeta(b).Length > 0 ? b.Name + " · " + BranchMeta(b) : b.Name;
+
+    IReadOnlyList<GitBranch> FilteredBranches()
+    {
+        var all = Git().Branches;
+        if (all.Count <= BranchFilterThreshold) return all;
+        string q = _branchFilter.Value.Trim();
+        if (q.Length == 0) return all;
+        var list = new List<GitBranch>(all.Count);
+        foreach (var b in all)
+        {
+            if (b.Name.IndexOf(q, StringComparison.OrdinalIgnoreCase) >= 0 ||
+                b.Upstream.IndexOf(q, StringComparison.OrdinalIgnoreCase) >= 0 ||
+                b.Subject.IndexOf(q, StringComparison.OrdinalIgnoreCase) >= 0)
+                list.Add(b);
+        }
+        return list;
+    }
+
+    void OnBranchFilterInput(InputEvent e) => _branchFilter.Value = e.Value ?? string.Empty;
+
+    void OnBranchInput(InputEvent e) => Store.SetGitBranchDraft(e.Value ?? string.Empty);
+
+    void OnBranchKey(KeyEvent e)
+    {
+        if (e.Key != "Enter" || e.IsComposing) return;
+        CreateBranch();
+    }
+
+    void ToggleBranchCheckout()
+    {
+        if (!CanWrite) return;
+        Store.SetGitBranchCheckout(!Store.GitBranchCheckout.Value);
+    }
+
+    void CreateBranch()
+    {
+        if (Store.GitBusy.Value) return;
+        _ = Store.CreateGitBranchAsync(Store.GitBranchDraft.Value, Store.GitBranchCheckout.Value);
+    }
+
+    void SwitchBranch(string name)
+    {
+        if (Store.GitBusy.Value) return;
+        var current = Git().Branches.FirstOrDefault(b => b.IsCurrent);
+        if (current is not null && string.Equals(current.Name, name, StringComparison.Ordinal)) return;
+        _ = Store.SwitchGitBranchAsync(name);
+    }
+
+    string WorktreeRowClass(GitWorktree w) =>
+        "git-worktree-row" + (IsCurrentWorktree(w) ? " is-current" : string.Empty);
+
+    static string NormWorktreePath(string? path) =>
+        (path ?? string.Empty).Trim().TrimEnd('\\', '/').Replace('\\', '/');
+
+    bool IsCurrentWorktree(GitWorktree w) =>
+        NormWorktreePath(w.Path).Length > 0 &&
+        string.Equals(NormWorktreePath(w.Path), NormWorktreePath(Store.Workspace.Value), StringComparison.OrdinalIgnoreCase);
+
+    static string WorktreeName(GitWorktree w)
+    {
+        string p = w.Path.TrimEnd('\\', '/');
+        int i = p.LastIndexOfAny(['\\', '/']);
+        string name = i >= 0 && i < p.Length - 1 ? p[(i + 1)..] : p;
+        return name.Length > 0 ? name : w.Path;
+    }
+
+    static string WorktreeBranchText(GitWorktree w)
+    {
+        if (w.IsBare) return "bare 仓库";
+        if (w.Branch.Length > 0) return "分支 " + w.Branch;
+        if (w.IsDetached) return "分离 HEAD";
+        if (w.Head.Length > 0) return "HEAD " + (w.Head.Length > 7 ? w.Head[..7] : w.Head);
+        return "未知分支";
+    }
+
+    bool WorktreeDraftValid()
+    {
+        string branch = Store.GitWorktreeBranchDraft.Value;
+        string path = Store.GitWorktreePathDraft.Value;
+        if (!GitCommands.IsValidBranchName(branch)) return false;
+        if (!string.IsNullOrWhiteSpace(path) && !GitCommands.IsSafePath(path)) return false;
+        return true;
+    }
+
+    string WorktreeCreateClass() => CanWrite && WorktreeDraftValid() ? string.Empty : " is-disabled";
+
+    string WorktreeErrorText()
+    {
+        if (Store.GitWorktreeError.Value.Length > 0) return Store.GitWorktreeError.Value;
+        string branch = Store.GitWorktreeBranchDraft.Value;
+        if (branch.Length > 0 && !GitCommands.IsValidBranchName(branch))
+            return "分支名不合法：勿含空格或 ~^:?*[\\，且不以 - 开头或包含 .. / @{";
+        string path = Store.GitWorktreePathDraft.Value;
+        if (!string.IsNullOrWhiteSpace(path) && !GitCommands.IsSafePath(path))
+            return GitCommands.InvalidWorktreePathError;
+        return string.Empty;
+    }
+
+    string WorktreeHint()
+    {
+        string branch = Store.GitWorktreeBranchDraft.Value;
+        if (branch.Length == 0) return string.Empty;
+        if (!GitCommands.IsValidBranchName(branch)) return string.Empty;
+        string path = Store.GitWorktreePathDraft.Value;
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            string? suggested = GitCommands.SuggestWorktreePath(Store.Workspace.Value, branch);
+            return suggested is null ? string.Empty : "将创建到 " + suggested;
+        }
+        return string.Empty;
+    }
+
+    void OnWorktreeBranchInput(InputEvent e) => Store.SetGitWorktreeBranchDraft(e.Value ?? string.Empty);
+
+    void OnWorktreePathInput(InputEvent e) => Store.SetGitWorktreePathDraft(e.Value ?? string.Empty);
+
+    void OnWorktreeKey(KeyEvent e)
+    {
+        if (e.Key != "Enter" || e.IsComposing) return;
+        CreateWorktree();
+    }
+
+    void ToggleWorktreeCreate()
+    {
+        if (!CanWrite) return;
+        Store.SetGitWorktreeCreateBranch(!Store.GitWorktreeCreateBranch.Value);
+    }
+
+    void CreateWorktree()
+    {
+        if (Store.GitBusy.Value) return;
+        _ = Store.CreateGitWorktreeAsync(
+            Store.GitWorktreePathDraft.Value,
+            Store.GitWorktreeBranchDraft.Value,
+            Store.GitWorktreeCreateBranch.Value);
+    }
+
+    void OpenWorktree(string path)
+    {
+        if (Store.GitBusy.Value) return;
+        _ = Store.OpenGitWorktreeAsync(path);
+    }
+
+    void RemoveWorktree(string path)
+    {
+        if (Store.GitBusy.Value) return;
+        _ = Store.RemoveGitWorktreeAsync(path);
+    }
+
+    string GraphGlyph(GitCommit c) =>
+        string.IsNullOrWhiteSpace(c.Graph) ? "*" : c.Graph;
+
+    string WhenText(GitCommit c) =>
+        c.RelativeDate.Length > 0 ? c.RelativeDate : c.When;
+
+    IReadOnlyList<RefChip> RefChips(string refs)
+    {
+        var list = new List<RefChip>();
+        if (string.IsNullOrWhiteSpace(refs)) return list;
+        foreach (string raw in refs.Split(','))
+        {
+            string r = raw.Trim();
+            if (r.Length == 0) continue;
+            string kind = "branch";
+            string text = r;
+            if (r.StartsWith("HEAD -> ", StringComparison.Ordinal))
+            {
+                kind = "head";
+                text = r[8..].Trim();
+            }
+            else if (string.Equals(r, "HEAD", StringComparison.Ordinal))
+            {
+                kind = "head";
+                text = "HEAD";
+            }
+            else if (r.StartsWith("tag: ", StringComparison.Ordinal))
+            {
+                kind = "tag";
+                text = r[5..].Trim();
+            }
+            else if (r.StartsWith("origin/", StringComparison.Ordinal) ||
+                     r.StartsWith("upstream/", StringComparison.Ordinal))
+            {
+                kind = "remote";
+            }
+            if (text.Length > 0) list.Add(new RefChip(text, kind));
+        }
+        return list;
+    }
+
+    string RefClass(RefChip chip) => chip.Kind switch
+    {
+        "head" => "git-ref-chip git-ref-head",
+        "tag" => "git-ref-chip git-ref-tag",
+        "remote" => "git-ref-chip git-ref-remote",
+        _ => "git-ref-chip",
+    };
 
     bool CanWrite => Store.CanRunProcesses && !Store.GitBusy.Value;
 
