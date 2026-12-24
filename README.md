@@ -14,7 +14,7 @@
   <img alt=".NET" src="https://img.shields.io/badge/.NET-10%20%2F%20C%2314-512bd4?style=flat-square" />
   <img alt="AwAUI" src="https://img.shields.io/badge/AwAUI-0.3.8-1b6fc9?style=flat-square" />
   <img alt="platform" src="https://img.shields.io/badge/platform-Desktop%20%7C%20WebAssembly-0f766e?style=flat-square" />
-  <img alt="tests" src="https://img.shields.io/badge/tests-102%20core%20%2B%2075%20headless%20UI-22a06b?style=flat-square" />
+  <img alt="tests" src="https://img.shields.io/badge/tests-206%20core%20%2B%20105%20headless%20UI-22a06b?style=flat-square" />
   <img alt="ACP" src="https://img.shields.io/badge/ACP-v1%20stdio%20JSON--RPC-1f6b52?style=flat-square" />
   <img alt="NativeAOT" src="https://img.shields.io/badge/NativeAOT-~15%20MB-d97706?style=flat-square" />
   <img alt="license" src="https://img.shields.io/badge/license-MIT-f0a24a?style=flat-square" />
@@ -23,7 +23,7 @@
 > 🎮 **在线试玩（免安装，浏览器 WebAssembly 离线演示）**：<https://mrsealhh.github.io/awa-dock/>
 > ✨ **直达 Agent Hub（深色）**：<https://mrsealhh.github.io/awa-dock/?dark=1&tool=agents&fresh=1>
 > ⬇️ **Windows 便携版（NativeAOT 单文件，约 15 MB，免安装）**：<https://github.com/mrsealhh/awa-dock/releases/latest/download/AwaDock.exe>
-> 🏆 参赛作品：**AwAUI 24 小时 AI 造物赛**（2026-12-23 ~ 12-24），当前 **v1.3.0**
+> 🏆 参赛作品：**AwAUI 24 小时 AI 造物赛**（2026-12-23 ~ 12-24），当前 **v1.4.0**
 
 ![AwaDock 桌面端 · 浅色主界面](docs/assets/screenshot-light-main.png)
 
@@ -46,6 +46,9 @@
 | 在线工具要上传代码与密钥 | **本地优先**：桌面端只通过本机 CLI 执行，凭据沿用各 CLI 自身登录态，AwaDock 不保存任何密钥、不上传代码；浏览器端是完全离线的演示模式 |
 | 小工具界面粗糙、重启后布局没了 | 「浅色晴空 / 深色午夜」Apple 风格双主题：清透白面 / 低眩光石墨、发丝线分隔、系统蓝强调，无渐变无光晕；内嵌 Noto Sans SC；布局、主题、后端选择、会话历史与工作区自动持久化（重启恢复窗口位置、分屏与历史会话） |
 | 手动去 GitHub 下载新版本太麻烦 | **应用内自动更新**：启动约 3 秒后静默检查 GitHub Releases，发现新版本在侧栏与设置页提示；流式下载 `AwaDock.exe` 并校验 `SHA256SUMS.txt`，由独立 PowerShell 助手等待旧进程退出后备份、替换、重启，失败自动回滚；支持跳过版本与关闭自动检查 |
+| 想换模型 / 思考强度 / 模式或调用斜杠命令，只能切回终端 | **ACP 会话控制**：输入框上方提供「模型 / 思考 / 模式」配置芯片与可滚动选项面板，通过 `session/set_config_option` 实时切换并持久化；`available_commands_update` 驱动 `/` 斜杠命令按钮与输入前缀过滤建议，直接作为 prompt 发送 |
+| Git 面板只能看状态，提交 / 推送还得开终端 | **Git 操作面板**：逐文件暂存 / 取消暂存、全部暂存 / 取消暂存、提交说明输入与提交、Fetch / Pull（仅快进）/ Push / 刷新；忙碌态、结果摘要与失败提示，浏览器演示保持只读 |
+| 想确认工作区里有什么文件、快速预览文档或代码 | **工作区文件面板**：右侧栏「工作区文件」列出项目文件（自动忽略 `.git/bin/obj/node_modules` 等），支持路径筛选、文本 / Markdown 预览、语言与大小标识、二进制与 512KB 截断保护 |
 
 ### 真实能力，不是静态效果图
 
@@ -106,7 +109,7 @@ cd awa-dock
 # 2. 运行桌面端（Debug，默认带 F12 DevTools）
 dotnet run --project src\AwaDock.Desktop\AwaDock.Desktop.csproj
 
-# 3. 全部测试（102 条核心 + 75 条无头 UI 集成 = 177 条）
+# 3. 全部测试（206 条核心 + 105 条无头 UI 集成 = 311 条）
 dotnet test AwaDock.slnx
 
 # 4. 发布 NativeAOT 单文件（Windows x64，输出 artifacts\AwaDock.exe）

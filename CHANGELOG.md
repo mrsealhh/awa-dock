@@ -1,5 +1,28 @@
 ﻿# Changelog
 
+## v1.4.0 — 2026-12-24
+
+### ACP 会话控制与斜杠命令
+- 解析 `session/new` / `session/resume` 返回的完整 `configOptions`（model / effort / mode）与 `available_commands_update`；新增 `session/set_config_option` 请求构建与结果解析。
+- 桌面端通过短生命周期 ACP 连接恢复会话并切换配置，返回权威配置列表；切换模型时同步处理 effort 重置；配置选项随会话持久化。
+- 聊天输入区新增「模型 / 思考 / 模式」配置芯片与可滚动选项面板；新增 `/` 斜杠命令按钮与输入前缀过滤建议，点击补全为 `/command ` 后作为 prompt 发送。
+- 新增 `AcpConfigTests` 等测试；实测 OpenCode ACP 支持 47 个命令、配置切换在 `session/resume` 后保持。
+
+### Git 操作面板
+- 新增 `AwaDock.Core/GitCommands.cs`：PowerShell 安全引号转义、暂存 / 取消暂存 / 全部暂存 / 提交 / Fetch / Pull(`--ff-only`) / Push / 刷新命令构建与结果判定。
+- 新增 `AppStore.GitActions.cs`：忙碌态、并发保护、提交草稿、结果摘要、失败提示与操作后自动刷新；浏览器演示环境阻止写入。
+- `GitPanel.awaui` 增加顶部操作栏、逐文件暂存按钮、提交输入框与全部暂存 / 取消暂存、输出摘要；Apple 风格样式追加。
+- 新增 `GitCommandsTests` 与 `GitActionsTests`。
+
+### 工作区文件面板
+- 新增 `AwaDock.Core/WorkspaceFiles.cs`：忽略目录、语言识别、二进制检测、工作区路径安全校验、UTF-8/BOM/Latin1 解码与 512KB 预览截断。
+- `IHostServices` 增加文件列表 / 读取接口；桌面端安全枚举工作区（最多 800 文件、深度 8、跳过符号链接），浏览器端提供演示文件树。
+- 新增 `AppStore.Files.cs` 与 `FilesPanel.awaui`：右侧栏「工作区文件」工具，支持路径筛选、文件列表、文本 / Markdown 预览、语言与大小、二进制 / 截断 / 错误状态。
+- 新增 `WorkspaceFilesTests` 与 `FilesPanelTests`。
+
+### 测试与版本
+- 总计 **206 core + 105 headless UI = 311 条全部通过**；版本号升至 v1.4.0。
+
 ## v1.3.0 — 2026-12-24
 
 ### Apple 风格清爽配色
