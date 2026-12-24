@@ -7,22 +7,23 @@
 <p align="center">
   <b>把 AI Coding Agent 装进一张随你摆放的工作台。</b><br/>
   多场会话左右并排、浮窗随手拖到边缘吸附、六种布局模板；<br/>
-  同时把本机 <b>OpenCode / Claude Code / Codex</b> CLI 的思考、工具调用、Diff 与 Token 用量，实时收进同一个桌面窗口。
+  同时把本机 <b>OpenCode / Claude Code / Codex</b> 的思考、工具调用、Diff、Token 用量与子 Agent 会话，通过 <b>Agent Client Protocol（ACP）</b> 实时收进同一个桌面窗口。
 </p>
 
 <p align="center">
   <img alt=".NET" src="https://img.shields.io/badge/.NET-10%20%2F%20C%2314-512bd4?style=flat-square" />
   <img alt="AwAUI" src="https://img.shields.io/badge/AwAUI-0.3.8-1b6fc9?style=flat-square" />
   <img alt="platform" src="https://img.shields.io/badge/platform-Desktop%20%7C%20WebAssembly-0f766e?style=flat-square" />
-  <img alt="tests" src="https://img.shields.io/badge/tests-60%20core%20%2B%2022%20headless%20UI-22a06b?style=flat-square" />
-  <img alt="NativeAOT" src="https://img.shields.io/badge/NativeAOT-14.56%20MB-d97706?style=flat-square" />
+  <img alt="tests" src="https://img.shields.io/badge/tests-73%20core%20%2B%2028%20headless%20UI-22a06b?style=flat-square" />
+  <img alt="ACP" src="https://img.shields.io/badge/ACP-v1%20stdio%20JSON--RPC-1f6b52?style=flat-square" />
+  <img alt="NativeAOT" src="https://img.shields.io/badge/NativeAOT-~15%20MB-d97706?style=flat-square" />
   <img alt="license" src="https://img.shields.io/badge/license-MIT-f0a24a?style=flat-square" />
 </p>
 
 > 🎮 **在线试玩（免安装，浏览器 WebAssembly 离线演示）**：<https://mrsealhh.github.io/awa-dock/>
 > ✨ **直达 Agent Hub（深色）**：<https://mrsealhh.github.io/awa-dock/?dark=1&tool=agents&fresh=1>
-> ⬇️ **Windows 便携版（NativeAOT 单文件，约 14.6 MB，免安装）**：<https://github.com/mrsealhh/awa-dock/releases/latest/download/AwaDock.exe>
-> 🏆 参赛作品：**AwAUI 24 小时 AI 造物赛**（2026-12-23 ~ 12-24），当前 **v1.0.1**
+> ⬇️ **Windows 便携版（NativeAOT 单文件，约 15 MB，免安装）**：<https://github.com/mrsealhh/awa-dock/releases/latest/download/AwaDock.exe>
+> 🏆 参赛作品：**AwAUI 24 小时 AI 造物赛**（2026-12-23 ~ 12-24），当前 **v1.1.0**
 
 ![AwaDock 桌面端 · 浅色主界面](docs/assets/screenshot-light-main.png)
 
@@ -41,13 +42,15 @@
 | 同时跑两三个 AI 任务，只能开一堆终端窗口来回切，看不清谁在干嘛 | **窗口化工作台**：每场会话一张带松绿标记的窗口，左右并排 / 三列 / 四宫格随意摆；从侧栏或顶栏拖出来就是浮窗 |
 | 想一边看 Agent 改代码，一边盯 Diff / Token / 子 Agent | **六种布局模板 + 边缘吸附 + 可拖分界线**；右侧 Changes / Git / Agent Hub / Token 用量面板随焦点会话联动，也能弹出成浮窗 |
 | 终端里的 Agent 输出一闪而过，工具结果和 Diff 难回看 | **对话流结构化渲染**：用户气泡、Markdown 回答（标题 / 列表 / 表格 / 行内代码 / 代码块）、可折叠思考过程、工具卡片（命令、输出、Unified Diff 带行号）、子 Agent 卡片，全部实时流式回流 |
-| 各家用不同 JSON 事件格式，没有统一视图 | 内置三套 **JSONL / stream-json 事件解析器**（OpenCode / Claude Code / Codex），一行归一化成 `Text / Thinking / ToolStart / ToolEnd / Usage / Done / Error` |
+| 各家用不同 JSON 事件格式，没有统一视图 | **内置 ACP（Agent Client Protocol v1）stdio 客户端**：`opencode acp` 直连，处理 `initialize / session/new / session/resume / session/prompt / session/cancel` 与 `session/update`，并把工具调用、Diff、权限请求、Token 用量与子 Agent 会话归一化成同一套事件流；Claude Code / Codex 检测到 ACP 适配器时自动切换，否则回退内置 JSONL / stream-json 解析器 |
 | 在线工具要上传代码与密钥 | **本地优先**：桌面端只通过本机 CLI 执行，凭据沿用各 CLI 自身登录态，AwaDock 不保存任何密钥、不上传代码；浏览器端是完全离线的演示模式 |
 | 小工具界面粗糙、重启后布局没了 | 「浅色纸面 / 深色夜墨」双主题：暖灰纸面、发丝线分隔、单一松绿信号色，无渐变无光晕；内嵌 Noto Sans SC；布局、主题、后端选择与工作区自动持久化（重启恢复窗口位置与分屏） |
 
 ### 真实能力，不是静态效果图
 
-- **真实 CLI 接入（桌面端）**：本机已安装并登录的 `opencode` / `claude` / `codex` 会被自动探测；发送消息即真正启动 CLI 进程，逐行解析 JSONL 并流式更新 UI。已用本机 `opencode v2.6.6` 实测通过（`AwaDock.exe --agent-check opencode` 返回 `[Text] OK` + `[Usage] tokens=14400/2/256`）。
+- **真实 ACP 接入（桌面端默认）**：本机已安装并登录的 `opencode` 通过 `opencode acp` 建立 **JSON-RPC 2.0 over stdio** 连接；发送消息即真正执行 prompt，流式回流思考 / 文本 delta、工具卡片与 Unified Diff、会话标题、Token 用量与费用，并支持 `session/cancel` 取消后继续。已用本机 `opencode v2.6.6` 实测：`--agent-check opencode "Reply with exactly: OK" --twice` 两轮续聊保持同一 `sessionId` 并记住 `PLUM-42`；`--cancel-ms 1500` 正确中止并返回 `RESULT: CANCELLED`；子 Agent 委托场景实时收到 `opencode/session/child_update` 并渲染为子 Agent 卡片。
+- **真实子 Agent 跟踪**：声明 `opencode/child-session-updates` 后，OpenCode 在父会话之外推送子会话状态（created / running / completed）、思考 / 文本、工具调用与输出；AwaDock 将它们聚合进子 Agent 卡片并在 Agent Hub 展示，即使 parent `session/prompt` 已返回 `end_turn` 也会继续等待迟到的子会话输出。
+- **Claude Code / Codex**：两者当前版本没有原生 ACP 入口；桌面端会自动探测 `claude-agent-acp` / `claude-code-acp` / `codex-acp` 适配器，存在即按 ACP 启动，否则回退已实测的 `claude -p stream-json` / `codex exec --json` 一次性 JSONL 通道。设置环境变量 `AWADOCK_LEGACY_CLI=1` 可强制 OpenCode 也走旧 JSONL 通道。
 - **离线演示后端（全平台）**：没有配置任何 CLI 也能完整体验「思考 → 读取 → 编辑 Diff → 运行测试 → 总结 + 用量」的流式工作流；浏览器端与桌面端共用同一套 UI 与状态。
 - **纯 C# 停靠引擎**：`DockEngine` 是不可变状态机（模板几何、槽位、浮窗矩形、Z 序、吸附重排、最小化恢复、分屏比例），由 25 条单元测试覆盖；UI 层只负责把指针位置换算成比例并调用它。
 
@@ -69,7 +72,7 @@
 | --- | --- |
 | ![设置](docs/assets/screenshot-dark-settings.png) | ![浏览器浅色](docs/assets/screenshot-browser-light.png) |
 
-> 截图全部来自 v1.0.1 实机运行；会话内容、Token 与成本为 `DemoCatalog` 中内置的虚构演示数据（见 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)）。
+> 截图全部来自 v1.0.1 / v1.1.0 实机运行；演示会话内容、Token 与成本为 `DemoCatalog` 中内置的虚构演示数据（见 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)）。真实 ACP 会话的数据全部来自本机 `opencode acp` 进程，不调用任何内置演示脚本。
 >
 > **设计取向**：界面按 [nutlope/hallmark](https://github.com/nutlope/hallmark) 的反「AI 味」清单收束为安静的「绘图台」（Drafting table）：纸面底色、纯色表面、发丝分隔线，十一组会话强调色收束为单一松绿信号；卡片 8px / 控件 6px 双刻度圆角，去掉渐变、发光与装饰性点阵，辅助文字抬到 11px 以上，并补齐 `:focus-visible` 与 `prefers-reduced-motion` 降级。
 
@@ -99,7 +102,7 @@ cd awa-dock
 # 2. 运行桌面端（Debug，默认带 F12 DevTools）
 dotnet run --project src\AwaDock.Desktop\AwaDock.Desktop.csproj
 
-# 3. 全部测试（60 条核心 + 22 条无头 UI 集成）
+# 3. 全部测试（73 条核心 + 28 条无头 UI 集成 = 101 条）
 dotnet test AwaDock.slnx
 
 # 4. 发布 NativeAOT 单文件（Windows x64，输出 artifacts\AwaDock.exe）
@@ -124,20 +127,20 @@ python -m http.server 8080 --directory artifacts\browser\wwwroot
 | `--settings` / `--bottom` / `--no-right` / `--no-sidebar` | `?settings=1` / `?bottom=1` / `?panel=0` / `?sidebar=0` | 其它直达状态 |
 | `--fresh` | `?fresh=1` | 忽略已保存偏好，以默认布局启动（截图 / 演示用） |
 
-### 接入真实 Agent CLI（桌面端）
+### 接入真实 Agent（桌面端）
 
-1. 在终端确认至少一个 CLI 可用并已登录：`opencode --version` / `claude --version` / `codex --version`。
+1. 在终端确认 CLI 可用并已登录：`opencode --version`（OpenCode 原生支持 ACP：`opencode acp`）。
 2. 启动 AwaDock，顶栏点工作区卡片 → 桌面端会弹出原生文件夹选择框，指向你的仓库（也可在「设置与关于 → 工作区」里切换）。
-3. 新建会话时，在左侧「新会话后端」或输入框左下角后端芯片处选择 **OpenCode / Claude Code / Codex**（空会话可直接点芯片循环切换）。
-4. 输入任务并回车：AwaDock 用下列命令在后台启动 CLI，逐行解析事件并实时渲染；多轮续聊分别通过 `--session` / `--resume` 续接：
+3. 新建会话时，在左侧「新会话后端」或输入框左下角后端芯片处选择 **OpenCode / Claude Code / Codex**（空会话可直接点芯片循环切换）。桌面端首次启动默认即 OpenCode；旧版保存的 Demo 偏好通过 `awadock.backend.v2` 迁移，不再把新会话锁在离线演示。
+4. 输入任务并回车：AwaDock 启动 `opencode acp`，按 ACP 协议完成 `initialize → session/new（或 session/resume）→ session/prompt`，实时渲染 `session/update`；多轮续聊通过 `session/resume` 保持同一外部会话 id。
 
-| 后端 | 实际执行命令（Windows 下经 `powershell.exe -NoProfile` 解析 `opencode.cmd/.ps1` 等） | 解析的事件 |
+| 后端 | 传输与命令 | 解析 / 支持 |
 | --- | --- | --- |
-| **OpenCode** | `opencode run --format json --auto [--session <id>] "<prompt>"` | `text` / `reasoning` / `tool_use` / `step_finish(tokens,cost)` / `error` |
-| **Claude Code** | `claude -p --output-format stream-json --verbose --permission-mode bypassPermissions [--resume <id>] "<prompt>"` | `system(init)` / `assistant(content: text·thinking·tool_use)` / `user(tool_result)` / `result(usage,total_cost_usd)` |
-| **Codex** | `codex exec --json --skip-git-repo-check "<prompt>"` | `thread.started` / `item.started·completed(agent_message, reasoning, command_execution, file_change, mcp_tool_call)` / `turn.completed(usage)` / `turn.failed` |
+| **OpenCode** | **ACP**：`opencode acp`（JSON-RPC 2.0 over stdio） | `initialize` 能力协商；`session/new` / `session/resume`；流式 `agent_message_chunk` / `agent_thought_chunk`；`tool_call` / `tool_call_update`（含 Diff、命令、输出）；`session/request_permission` 自动应答；`usage_update` 费用与 prompt 响应 Token；`session_info_update` 标题；`opencode/session/child_update` 子 Agent 会话 |
+| **Claude Code** | 检测到 `claude-agent-acp` / `claude-code-acp` 时走 **ACP**；否则回退 JSONL：`claude -p --output-format stream-json --verbose --permission-mode bypassPermissions [--resume <id>] "<prompt>"` | ACP 同左；回退通道解析 `system(init)` / `assistant(content)` / `user(tool_result)` / `result(usage,total_cost_usd)` |
+| **Codex** | 检测到 `codex-acp` 时走 **ACP**；否则回退 JSONL：`codex exec --json --skip-git-repo-check "<prompt>"` | ACP 同左；回退通道解析 `thread.started` / `item.*` / `turn.completed(usage)` / `turn.failed` |
 
-> 提示：模型与账号完全沿用各 CLI 自己的配置（`opencode` 的 provider、`claude` 的登录态、`codex` 的 `config.toml`），AwaDock 不保存任何密钥。若本机未安装该 CLI，输入框仍可用：会自动降级到离线演示脚本并在对话里提示。
+> 提示：模型与账号完全沿用各 CLI 自己的配置（`opencode` 的 provider、`claude` 的登录态、`codex` 的 `config.toml`），AwaDock 不保存任何密钥。若本机未安装该 CLI，输入框仍可用：会自动降级到离线演示脚本并在对话里提示。当前权限请求默认自动允许（优先 `allow_always`，其次 `allow_once`，与旧版 `--auto` / `bypassPermissions` 行为一致）；设置 `AWADOCK_LEGACY_CLI=1` 可强制 OpenCode 回退旧 JSONL 通道。
 >
 > 无界面自检（验证进程启动 + 解析链路）：
 > ```powershell

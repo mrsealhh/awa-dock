@@ -23,14 +23,18 @@ public sealed class DesktopHostServices : IHostServices
 
     public IReadOnlyList<BackendInfo> DetectBackends()
     {
+        bool claudeAcp = HasClaudeAcpAdapter();
+        bool codexAcp = IsOnPath("codex-acp");
         return
         [
             new(AgentEventParser.BackendDemo, "Demo 离线脚本", "内置", "demo", "流式演示完整工作流，无需配置模型", true, "内置 v1", true),
-            new(AgentEventParser.BackendOpenCode, "OpenCode", "本地 CLI", "opencode", "opencode run --format json，多轮续聊 --session", IsOnPath("opencode"), VersionNote("opencode")),
-            new(AgentEventParser.BackendClaude, "Claude Code", "本地 CLI", "claude", "claude -p --output-format stream-json，--resume 续聊", IsOnPath("claude"), VersionNote("claude")),
-            new(AgentEventParser.BackendCodex, "Codex", "本地 CLI", "codex", "codex exec --json，子 Agent 与命令执行", IsOnPath("codex"), VersionNote("codex")),
+            new(AgentEventParser.BackendOpenCode, "OpenCode", "ACP Agent", "opencode", "opencode acp，ACP 协议直连：流式文本 / 工具调用 / 子 Agent", IsOnPath("opencode"), VersionNote("opencode")),
+            new(AgentEventParser.BackendClaude, "Claude Code", claudeAcp ? "ACP Agent" : "本地 CLI", "claude", claudeAcp ? "claude-agent-acp，ACP 协议适配器" : "claude -p --output-format stream-json，--resume 续聊", IsOnPath("claude"), VersionNote("claude")),
+            new(AgentEventParser.BackendCodex, "Codex", codexAcp ? "ACP Agent" : "本地 CLI", "codex", codexAcp ? "codex-acp，ACP 协议适配器" : "codex exec --json，子 Agent 与命令执行", IsOnPath("codex"), VersionNote("codex")),
         ];
     }
+
+    internal static bool HasClaudeAcpAdapter() => IsOnPath("claude-agent-acp") || IsOnPath("claude-code-acp");
 
     static string VersionNote(string cmd) => "本机 CLI，" + cmd;
 
@@ -94,8 +98,44 @@ public sealed class DesktopHostServices : IHostServices
         return psi;
     }
 
+    static bool UseAcp(string backendId)
+    {
+        if (string.Equals(Environment.GetEnvironmentVariable("AWADOCK_LEGACY_CLI"), "1", StringComparison.Ordinal)) return false;
+        return backendId switch
+        {
+            AgentEventParser.BackendOpenCode => true,
+            AgentEventParser.BackendClaude => HasClaudeAcpAdapter(),
+            AgentEventParser.BackendCodex => IsOnPath("codex-acp"),
+            _ => false,
+        };
+    }
+
+    async Task RunAcpTurnAsync(AgentRunRequest request, Action<AgentEvent> onEvent, CancellationToken ct)
+    {
+        string cwd = Directory.Exists(request.Workspace) ? Path.GetFullPath(request.Workspace) : Environment.CurrentDirectory;
+        await using var client = AcpProcessClient.Start(request.BackendId, cwd, onEvent);
+        var info = await client.InitializeAsync(ct).ConfigureAwait(false);
+        var setup = await client.OpenSessionAsync(info, request.ExternalSessionId, ct).ConfigureAwait(false);
+        client.AttachSession(setup.SessionId);
+        string model = setup.ModelDisplay;
+        if (model.Length == 0 && string.IsNullOrWhiteSpace(request.ExternalSessionId))
+            model = info.DisplayName + (info.AgentVersion.Length > 0 ? " " + info.AgentVersion : string.Empty);
+        onEvent(new AgentEvent(AgentEventKind.SessionInit, ExternalSessionId: setup.SessionId, Model: model));
+        var outcome = await client.PromptAsync(setup.SessionId, request.Prompt, ct).ConfigureAwait(false);
+        // OpenCode 的子 Agent 可能在 prompt 响应之后继续输出并回流结果：等它们安静下来再结束本轮。
+        await client.WaitForQuiescenceAsync(ct).ConfigureAwait(false);
+        onEvent(new AgentEvent(AgentEventKind.Done,
+            Text: outcome.IsError ? "Agent 拒绝继续（" + outcome.StopReason + "）" : string.Empty,
+            IsError: outcome.IsError));
+    }
+
     public async Task RunAgentAsync(AgentRunRequest request, Action<AgentEvent> onEvent, CancellationToken ct)
     {
+        if (UseAcp(request.BackendId))
+        {
+            await RunAcpTurnAsync(request, onEvent, ct).ConfigureAwait(false);
+            return;
+        }
         string cwd = Directory.Exists(request.Workspace) ? request.Workspace : Environment.CurrentDirectory;
         string? ext = string.IsNullOrWhiteSpace(request.ExternalSessionId) ? null : request.ExternalSessionId;
         ProcessStartInfo psi;

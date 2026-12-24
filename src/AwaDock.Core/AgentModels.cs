@@ -128,6 +128,9 @@ public enum AgentEventKind
     Usage,
     Done,
     Error,
+    SubagentUpdate,
+    SessionTitle,
+    Notice,
 }
 
 public sealed record AgentEvent(
@@ -148,7 +151,10 @@ public sealed record AgentEvent(
     string ExternalSessionId = "",
     string Model = "",
     int Requests = 0,
-    string Diff = "")
+    string Diff = "",
+    bool Delta = false,
+    string State = "",
+    string Meta = "")
 {
     public SessionUsage ToUsage() => new(
         InputTokens, OutputTokens, CacheRead, CacheWrite, ReasoningTokens, CostUsd, DurationMs, Requests);

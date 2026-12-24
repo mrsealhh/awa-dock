@@ -34,18 +34,51 @@ public static class Program
     {
         string backend = args.Length > 1 && !args[1].StartsWith("--", StringComparison.Ordinal) ? args[1] : "opencode";
         string prompt = args.Length > 2 && !args[2].StartsWith("--", StringComparison.Ordinal) ? args[2] : "Reply with exactly: OK";
+        bool twice = Array.IndexOf(args, "--twice") >= 0;
+        int cancelMs = 0;
+        int ci = Array.IndexOf(args, "--cancel-ms");
+        if (ci >= 0 && ci + 1 < args.Length) int.TryParse(args[ci + 1], out cancelMs);
         var lines = new System.Collections.Generic.List<string>();
         var host = new DesktopHostServices();
-        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(90));
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(twice ? 180 : 90));
+        if (cancelMs > 0) cts.CancelAfter(cancelMs);
+        string externalId = string.Empty;
         try
         {
-            await host.RunAgentAsync(new AgentRunRequest(backend, prompt, Environment.CurrentDirectory, null), ev =>
+            void Run(string p, ref string ext)
             {
-                lines.Add($"[{ev.Kind}] text={ev.Text.Replace('\n', ' ')} tool={ev.ToolRaw} out={(ev.Output.Length > 120 ? ev.Output[..120] : ev.Output).Replace('\n', ' ')} tokens={ev.InputTokens}/{ev.OutputTokens}/{ev.CacheRead} cost={ev.CostUsd}");
-            }, cts.Token);
-            lines.Add("RESULT: OK");
+                string current = ext;
+                host.RunAgentAsync(new AgentRunRequest(backend, p, Environment.CurrentDirectory, current.Length > 0 ? current : null), ev =>
+                {
+                    if (ev.Kind == AgentEventKind.SessionInit && ev.ExternalSessionId.Length > 0) current = ev.ExternalSessionId;
+                    string text = ev.Text.Length > 160 ? ev.Text[..160] : ev.Text;
+                    string output = ev.Output.Length > 160 ? ev.Output[..160] : ev.Output;
+                    string extra = ev.Kind switch
+                    {
+                        AgentEventKind.SubagentUpdate => $" child={ev.CallId} state={ev.State} meta={ev.Meta}",
+                        AgentEventKind.SessionInit => $" model={ev.Model}",
+                        _ => string.Empty,
+                    };
+                    lines.Add($"[{ev.Kind}{(ev.Delta ? ":delta" : string.Empty)}] text={text.Replace('\n', '⏎')} tool={ev.ToolRaw} out={output.Replace('\n', '⏎')} tokens={ev.InputTokens}/{ev.OutputTokens}/{ev.CacheRead} cost={ev.CostUsd}{extra}");
+                }, cts.Token).GetAwaiter().GetResult();
+                ext = current;
+            }
+
+            Run(twice ? prompt + " Remember this code word for the next turn: PLUM-42." : prompt, ref externalId);
+            if (twice)
+            {
+                lines.Add("--- TURN 2 (resume " + externalId + ") ---");
+                Run("What was the exact code word I asked you to remember? Reply with only that word.", ref externalId);
+            }
+            lines.Add("RESULT: OK session=" + externalId);
             TryWriteLog(lines);
             return lines.Count > 1 ? 0 : 3;
+        }
+        catch (OperationCanceledException)
+        {
+            lines.Add("RESULT: CANCELLED");
+            TryWriteLog(lines);
+            return 0;
         }
         catch (Exception ex)
         {

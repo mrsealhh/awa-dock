@@ -28,17 +28,20 @@ public sealed partial class AppStore
         return next;
     }
 
-    IReadOnlyList<ChatItem> MergeText(IReadOnlyList<ChatItem> list, ItemKind kind, string text)
+    IReadOnlyList<ChatItem> MergeText(IReadOnlyList<ChatItem> list, ItemKind kind, string text, bool delta = false)
     {
         if (string.IsNullOrEmpty(text)) return list;
         if (list.Count > 0 && list[^1].Kind == kind)
         {
             var last = list[^1];
             var next = new List<ChatItem>(list);
-            next[^1] = last with { Text = last.Text.Length == 0 ? text : last.Text + "\n\n" + text };
+            string joined = last.Text.Length == 0 ? text : last.Text + (delta ? string.Empty : "\n\n") + text;
+            next[^1] = last with { Text = joined };
             return next;
         }
-        var item = kind == ItemKind.Thinking ? ChatItem.Thinking(NewItemId(), text) : ChatItem.Assistant(NewItemId(), text);
+        string start = delta ? text.TrimStart('\n') : text;
+        if (start.Length == 0) return list;
+        var item = kind == ItemKind.Thinking ? ChatItem.Thinking(NewItemId(), start) : ChatItem.Assistant(NewItemId(), start);
         return AppendItem(list, item);
     }
 
@@ -170,6 +173,12 @@ public sealed partial class AppStore
         {
             return $"找不到本机 {s.BackendLabel.Value} 命令。请先在终端确认 `{s.BackendId}` 可用并已登录，或把输入框左上角的后端切回 Demo。\n原始信息：{m}";
         }
+        if (m.Contains("auth", StringComparison.OrdinalIgnoreCase) || m.Contains("login", StringComparison.OrdinalIgnoreCase)
+            || m.Contains("未登录", StringComparison.Ordinal) || m.Contains("未授权", StringComparison.Ordinal))
+        {
+            string loginHint = s.BackendId == AgentEventParser.BackendOpenCode ? "opencode auth login" : s.BackendId + " 的登录命令";
+            return $"{s.BackendLabel.Value} 需要先完成登录。请在终端运行 `{loginHint}` 后重试。\n原始信息：{m}";
+        }
         if (m.Contains("429", StringComparison.Ordinal) || m.Contains("rate_limit", StringComparison.OrdinalIgnoreCase) || m.Contains("余额", StringComparison.Ordinal)
             || m.Contains("insufficient", StringComparison.OrdinalIgnoreCase) || m.Contains("403", StringComparison.Ordinal))
         {
@@ -185,15 +194,80 @@ public sealed partial class AppStore
         {
             case AgentEventKind.SessionInit:
                 if (!string.IsNullOrEmpty(ev.ExternalSessionId)) s.ExternalSessionId = ev.ExternalSessionId;
+                if (!string.IsNullOrWhiteSpace(ev.Model)) s.Model.Value = ShortModelName(ev.Model);
+                break;
+
+            case AgentEventKind.SessionTitle:
+                if (!string.IsNullOrWhiteSpace(ev.Text))
+                {
+                    s.Title.Value = ev.Text;
+                    if (Dock.Value.Find(s.WindowId) is not null)
+                    {
+                        Dock.Value = DockEngine.SetTitle(Dock.Value, s.WindowId, ev.Text);
+                        SavePrefs();
+                    }
+                }
                 break;
 
             case AgentEventKind.Text:
-                s.Items.Update(list => MergeText(list, ItemKind.Assistant, ev.Text));
+                s.Items.Update(list => MergeText(list, ItemKind.Assistant, ev.Text, ev.Delta));
                 break;
 
             case AgentEventKind.Thinking:
-                s.Items.Update(list => MergeText(list, ItemKind.Thinking, ev.Text));
+                s.Items.Update(list => MergeText(list, ItemKind.Thinking, ev.Text, ev.Delta));
                 break;
+
+            case AgentEventKind.Notice:
+                if (!string.IsNullOrWhiteSpace(ev.Text))
+                    s.Items.Update(list => AppendItem(list, ChatItem.Notice(NewItemId(), ev.Text)));
+                break;
+
+            case AgentEventKind.SubagentUpdate:
+            {
+                if (string.IsNullOrEmpty(ev.CallId)) break;
+                var status = ev.State.ToLowerInvariant() switch
+                {
+                    "running" or "requires_action" => ToolState.Running,
+                    "idle" => ev.IsError ? ToolState.Failed : ToolState.Done,
+                    "" => ToolState.Running,
+                    _ => ToolState.Done,
+                };
+                s.Items.Update(list =>
+                {
+                    int idx = FindCallIndex(list, ev.CallId);
+                    if (idx >= 0)
+                    {
+                        var prev = list[idx];
+                        var next = new List<ChatItem>(list);
+                        var mergedStatus = ev.State.Length == 0 ? prev.Status : status;
+                        next[idx] = prev with
+                        {
+                            Kind = ItemKind.Subagent,
+                            Tool = "subagent",
+                            ToolTitle = ev.Text.Length > 0 ? ev.Text : prev.ToolTitle,
+                            Input = ev.Input.Length > 0 ? ev.Input : prev.Input,
+                            Output = ev.Output.Length > 0 ? ev.Output : prev.Output,
+                            Status = mergedStatus,
+                            Meta = ev.Meta.Length > 0 ? ev.Meta : prev.Meta,
+                            TokensIn = ev.InputTokens > 0 ? ev.InputTokens : prev.TokensIn,
+                            TokensOut = ev.OutputTokens > 0 ? ev.OutputTokens : prev.TokensOut,
+                        };
+                        return next;
+                    }
+                    var item = new ChatItem(NewItemId(), ItemKind.Subagent,
+                        Tool: "subagent",
+                        ToolTitle: ev.Text.Length > 0 ? ev.Text : "子 Agent",
+                        Input: ev.Input,
+                        Output: ev.Output,
+                        Status: status,
+                        CallId: ev.CallId,
+                        Meta: ev.Meta,
+                        TokensIn: ev.InputTokens,
+                        TokensOut: ev.OutputTokens);
+                    return AppendItem(list, item);
+                });
+                break;
+            }
 
             case AgentEventKind.ToolStart:
             {
@@ -284,6 +358,15 @@ public sealed partial class AppStore
                     s.Items.Update(list => AppendItem(list, ChatItem.Error(NewItemId(), ev.Text)));
                 break;
         }
+    }
+
+    static string ShortModelName(string model)
+    {
+        string m = (model ?? string.Empty).Trim();
+        if (m.Length == 0) return m;
+        int slash = m.LastIndexOf('/');
+        if (slash >= 0 && slash < m.Length - 1) m = m[(slash + 1)..];
+        return m.Length <= 32 ? m : m[..31] + "…";
     }
 
     static int FindCallIndex(IReadOnlyList<ChatItem> list, string callId)

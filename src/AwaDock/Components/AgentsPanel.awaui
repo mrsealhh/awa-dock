@@ -119,6 +119,6 @@
     };
 
     string BackendFoot() => Store.CanRunProcesses
-        ? "桌面端直接调用本机 CLI（opencode / claude / codex）；凭据沿用各 CLI 自己的登录态，AwaDock 不保存任何密钥。"
-        : "浏览器端仅内置 Demo 后端；NativeAOT 桌面版会检测并调用本机已安装的 OpenCode / Claude Code / Codex。";
+        ? "桌面端优先通过 ACP 协议直连 OpenCode（opencode acp），实时回流子 Agent 会话；Claude Code / Codex 检测到 ACP 适配器时自动切换。凭据沿用各 CLI 自身登录态，AwaDock 不保存任何密钥。"
+        : "浏览器端仅内置 Demo 后端；NativeAOT 桌面版通过 ACP 协议直连本机 OpenCode，并跟踪子 Agent 会话。";
 }

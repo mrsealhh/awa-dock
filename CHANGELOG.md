@@ -1,5 +1,24 @@
 ﻿# Changelog
 
+## v1.1.0 — 2026-12-24
+
+### 真正的 ACP（Agent Client Protocol v1）客户端
+- 新增 `AwaDock.Core/AcpProtocol.cs`：JSON-RPC 2.0 消息构建（`initialize` / `session/new` / `session/resume` / `session/load` / `session/prompt` / `session/cancel` / 权限响应）、能力协商解析、prompt 结果与 usage 解析、`AcpSessionMapper` 状态机。
+- 新增 `AwaDock.Desktop/Services/AcpAgentClient.cs`：`opencode acp` 子进程 stdio 传输，按 `method` 区分服务端请求与响应（避免 id 冲突），处理 `session/request_permission` 自动应答、`fs/read_text_file`（工作区根目录约束）、未知请求返回 JSON-RPC error。
+- `session/update` 全量映射：流式文本 / 思考 delta 合并、工具调用 `tool_call` / `tool_call_update` 合并与标题刷新、ACP `diff` 内容还原 Unified Diff、`plan` 计划卡片、`usage_update` 费用增量、`session_info_update` 会话标题、`notice` 提示。
+- 多轮续聊：`session/resume` 保持外部会话 id；实测 `--agent-check opencode ... --twice` 两轮记住 `PLUM-42`；`session/cancel` 取消后返回 `RESULT: CANCELLED`。
+- 桌面端 OpenCode 默认走 ACP；Claude Code / Codex 检测到 `claude-agent-acp` / `claude-code-acp` / `codex-acp` 适配器时自动切换 ACP，否则保留 JSONL 回退；`AWADOCK_LEGACY_CLI=1` 可强制回退。
+
+### 真实子 Agent 会话跟踪
+- 初始化声明 `clientCapabilities._meta["opencode/child-session-updates"]=true`，接收 `opencode/session/child_update` 自定义通知。
+- 子会话 `created / running / completed` 状态、`agent_message_chunk`、子工具调用与输出聚合为 `SubagentUpdate` 事件，渲染为子 Agent 卡片并进入 Agent Hub；父会话 `tool_call(name=subagent)` 不再重复生成卡片，而是把 description / prompt 关联到子会话。
+- prompt 响应早于子 Agent 完成时，`WaitForQuiescenceAsync` 继续读取迟到通知与父会话续写，直到子会话 idle 且输出安静后再结束本轮。
+
+### 默认后端与体验修复
+- 修复桌面端 `--fresh` / 首次启动默认停在 Demo 的问题：无偏好时默认 OpenCode（ACP）；后端偏好键升级为 `awadock.backend.v2`，旧版保存的 Demo 偏好不再锁死新会话。
+- `SessionInit` 更新模型显示名（取模型 id 末段），`SessionTitle` 同步侧栏与窗口标题；`AgentEvent` 新增 `SubagentUpdate / SessionTitle / Notice` 与 `Delta / State / Meta` 字段。
+- 新增 `AcpProtocolTests`（13 条）与 `AgentFlowTests`（6 条）；测试总数 73 core + 28 headless UI = 101 条全部通过。
+
 ## v1.0.1 — 2026-12-24
 
 ### Hallmark 去 AI 味视觉重构（Drafting table）

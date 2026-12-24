@@ -19,7 +19,7 @@ namespace AwaDock.Stores;
 /// </summary>
 public sealed partial class AppStore : IDisposable
 {
-    public const string AppVersion = "1.0.1";
+    public const string AppVersion = "1.1.0";
     public const string RepoUrl = "https://github.com/mrsealhh/awa-dock";
     public const string PagesUrl = "https://mrsealhh.github.io/awa-dock/";
     public const string AwaUiUrl = "https://awaui.com";
@@ -30,7 +30,7 @@ public sealed partial class AppStore : IDisposable
     const string PrefRightTool = "awadock.right.tool.v1";
     const string PrefBottomOpen = "awadock.bottom.open.v1";
     const string PrefSidebarOpen = "awadock.sidebar.open.v1";
-    const string PrefBackend = "awadock.backend.v1";
+    const string PrefBackend = "awadock.backend.v2";
     const string PrefWorkspace = "awadock.workspace.v1";
     const string PrefActiveChat = "awadock.active.chat.v1";
 
@@ -109,6 +109,11 @@ public sealed partial class AppStore : IDisposable
             Workspace.Value = host.DefaultWorkspace;
             if (!CanRunProcesses) RightOpen.Value = true;
         }
+
+        // 首次启动（无偏好）时，桌面端默认使用真实 ACP Agent；浏览器端仍默认离线演示。
+        if (prefs is null && CanRunProcesses && ActiveBackendId.Value == AgentEventParser.BackendDemo &&
+            Backends.Value.Any(b => b.Id == AgentEventParser.BackendOpenCode && b.Installed))
+            ActiveBackendId.Value = AgentEventParser.BackendOpenCode;
 
         // 首次启动给出「左右并排两场对话 + 右侧面板」的完整工作台首屏。
         DockState? restored = prefs is null ? null : DockJson.Deserialize(prefs.GetString(PrefDock, string.Empty));
@@ -536,11 +541,9 @@ public sealed partial class AppStore : IDisposable
     {
         s.BackendId = info.Id;
         s.BackendLabel.Value = info.Name;
-        s.Model.Value = info.IsDemo ? "离线脚本" : info.Vendor switch
-        {
-            "Claude" => "CLI 默认模型",
-            _ => info.Id == AgentEventParser.BackendOpenCode ? "CLI 默认模型" : "CLI 默认模型",
-        };
+        s.Model.Value = info.IsDemo ? "离线脚本"
+            : info.Id == AgentEventParser.BackendOpenCode ? "ACP 连接中…"
+            : "CLI 默认模型";
     }
 
     public async Task PickWorkspaceAsync()

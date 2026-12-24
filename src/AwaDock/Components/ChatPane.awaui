@@ -131,7 +131,10 @@
                             <span class="subagent-grow"></span>
                             <span class="@("subagent-state " + StateClass(item.Status))"><AppIcon Name="@StateIcon(item.Status)" Class="ic-xs" /><text>@StateText(item.Status)</text></span>
                         </div>
-                        <text class="subagent-prompt">@item.Input</text>
+                        @if (!string.IsNullOrEmpty(item.Input))
+                        {
+                            <text class="subagent-prompt">@item.Input</text>
+                        }
                         @if (!string.IsNullOrEmpty(item.Output))
                         {
                             <div class="subagent-out"><text>@item.Output</text></div>

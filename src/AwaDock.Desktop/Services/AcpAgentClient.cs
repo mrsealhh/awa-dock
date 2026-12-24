@@ -1,0 +1,579 @@
+using System;
+using System.Collections.Concurrent;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Text;
+using System.Text.Json;
+using System.Threading;
+using System.Threading.Tasks;
+using AwaDock.Core;
+
+namespace AwaDock.Desktop.Services;
+
+/// <summary>ACP 远端返回 JSON-RPC error 时抛出的异常。</summary>
+public sealed class AcpRemoteException : Exception
+{
+    public AcpRemoteException(int code, string message, string data = "") : base(Format(code, message, data))
+    {
+        Code = code;
+        DataText = data;
+    }
+
+    public int Code { get; }
+    public string DataText { get; }
+
+    static string Format(int code, string message, string data) =>
+        $"ACP error {code}: {message}" + (string.IsNullOrWhiteSpace(data) ? string.Empty : " (" + data + ")");
+}
+
+/// <summary>
+/// 一条 ACP（Agent Client Protocol，JSON-RPC 2.0 over stdio）连接。
+/// 负责进程生命周期、请求/响应配对、Agent 发起的请求（权限、fs 只读）与 session/update 分发。
+/// </summary>
+public sealed class AcpProcessClient : IAsyncDisposable
+{
+    sealed class RpcReply
+    {
+        public JsonElement Result;
+        public int ErrorCode;
+        public string ErrorMessage = string.Empty;
+        public string ErrorData = string.Empty;
+        public bool IsError => ErrorMessage.Length > 0 || ErrorCode != 0;
+    }
+
+    readonly Process _process;
+    readonly StreamWriter _stdin;
+    readonly StreamReader _stdout;
+    readonly StreamReader _stderr;
+    readonly Action<AgentEvent> _onEvent;
+    readonly string _workspace;
+    readonly string _rootPath;
+    readonly object _writeLock = new();
+    readonly ConcurrentDictionary<int, TaskCompletionSource<RpcReply>> _pending = new();
+    readonly StringBuilder _stderrTail = new();
+    readonly List<JsonElement> _pendingUpdates = [];
+    readonly object _pendingUpdateLock = new();
+    readonly Task _readLoop;
+    readonly Task _stderrLoop;
+    AcpSessionMapper? _mapper;
+    string _rootSessionId = string.Empty;
+    bool _supportsChildUpdates;
+    int _nextId;
+    long _lastActivityTicks = DateTime.UtcNow.Ticks;
+    volatile bool _suppressUpdates;
+    int _disposed;
+
+    AcpProcessClient(Process process, string workspace, Action<AgentEvent> onEvent)
+    {
+        _process = process;
+        _workspace = workspace;
+        _rootPath = NormalizeRoot(workspace);
+        _onEvent = onEvent;
+        _stdin = new StreamWriter(process.StandardInput.BaseStream, new UTF8Encoding(false)) { AutoFlush = true };
+        _stdout = process.StandardOutput;
+        _stderr = process.StandardError;
+        _readLoop = Task.Run(ReadLoopAsync);
+        _stderrLoop = Task.Run(StderrLoopAsync);
+    }
+
+    public static AcpProcessClient Start(string backendId, string workspace, Action<AgentEvent> onEvent)
+    {
+        string cwd = Directory.Exists(workspace) ? Path.GetFullPath(workspace) : Environment.CurrentDirectory;
+        var psi = new ProcessStartInfo
+        {
+            WorkingDirectory = cwd,
+            RedirectStandardInput = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            StandardOutputEncoding = new UTF8Encoding(false),
+            StandardErrorEncoding = new UTF8Encoding(false),
+        };
+        if (OperatingSystem.IsWindows())
+        {
+            psi.FileName = Environment.GetEnvironmentVariable("ComSpec") is { Length: > 0 } comspec ? comspec : "cmd.exe";
+            psi.ArgumentList.Add("/d");
+            psi.ArgumentList.Add("/s");
+            psi.ArgumentList.Add("/c");
+            psi.ArgumentList.Add(WindowsCommand(backendId));
+        }
+        else
+        {
+            var (file, args) = UnixCommand(backendId);
+            psi.FileName = file;
+            foreach (var a in args) psi.ArgumentList.Add(a);
+        }
+        psi.Environment["NO_COLOR"] = "1";
+        psi.Environment["TERM"] = "dumb";
+        var process = new Process { StartInfo = psi, EnableRaisingEvents = true };
+        if (!process.Start()) throw new InvalidOperationException("无法启动 ACP Agent：" + backendId);
+        return new AcpProcessClient(process, cwd, onEvent);
+    }
+
+    static bool OnPath(string baseName)
+    {
+        string path = Environment.GetEnvironmentVariable("PATH") ?? string.Empty;
+        string[] exts = OperatingSystem.IsWindows() ? [".exe", ".cmd", ".bat", ".ps1"] : [""];
+        foreach (var raw in path.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
+        {
+            string dir = raw.Trim().Trim('"');
+            if (dir.Length == 0) continue;
+            foreach (var ext in exts)
+            {
+                try { if (File.Exists(Path.Combine(dir, baseName + ext))) return true; } catch { }
+            }
+        }
+        return false;
+    }
+
+    static string AcpExecutable(string backendId) => backendId switch
+    {
+        AgentEventParser.BackendOpenCode => "opencode",
+        AgentEventParser.BackendClaude => OnPath("claude-agent-acp") ? "claude-agent-acp" : "claude-code-acp",
+        AgentEventParser.BackendCodex => "codex-acp",
+        _ => throw new InvalidOperationException("该后端尚未配置 ACP 启动命令：" + backendId),
+    };
+
+    static string WindowsCommand(string backendId) =>
+        backendId == AgentEventParser.BackendOpenCode
+            ? AcpExecutable(backendId) + " acp"
+            : AcpExecutable(backendId);
+
+    static (string File, string[] Args) UnixCommand(string backendId) =>
+        backendId == AgentEventParser.BackendOpenCode
+            ? (AcpExecutable(backendId), ["acp"])
+            : (AcpExecutable(backendId), []);
+
+    static string NormalizeRoot(string path)
+    {
+        try
+        {
+            string full = Path.GetFullPath(path);
+            return full.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
+        }
+        catch
+        {
+            return path;
+        }
+    }
+
+    int NextId() => Interlocked.Increment(ref _nextId);
+
+    async Task SendRawAsync(string json)
+    {
+        if (Volatile.Read(ref _disposed) != 0) throw new ObjectDisposedException(nameof(AcpProcessClient));
+        lock (_writeLock)
+        {
+            _stdin.WriteLine(json);
+            _stdin.Flush();
+        }
+        await Task.CompletedTask;
+    }
+
+    async Task<RpcReply> RequestAsync(string method, Func<int, string> build, CancellationToken ct, int timeoutSeconds = 30)
+    {
+        int id = NextId();
+        var tcs = new TaskCompletionSource<RpcReply>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _pending[id] = tcs;
+        try
+        {
+            await SendRawAsync(build(id)).ConfigureAwait(false);
+            return await tcs.Task.WaitAsync(TimeSpan.FromSeconds(timeoutSeconds), ct).ConfigureAwait(false);
+        }
+        finally
+        {
+            _pending.TryRemove(id, out _);
+        }
+    }
+
+    public async Task<AcpInitializeInfo> InitializeAsync(CancellationToken ct)
+    {
+        var reply = await RequestAsync("initialize",
+            id => AcpProtocol.InitializeRequest(id, "awadock", "AwaDock", "1.1.0"), ct, 30).ConfigureAwait(false);
+        ThrowIfError("initialize", reply);
+        var info = AcpInitializeInfo.Parse(reply.Result);
+        if (info.ProtocolVersion != 0 && info.ProtocolVersion != AcpProtocol.ProtocolVersion)
+            throw new InvalidOperationException($"Agent 返回了不支持的 ACP 协议版本 {info.ProtocolVersion}（客户端支持 {AcpProtocol.ProtocolVersion}）。");
+        _supportsChildUpdates = info.SupportsSubagents;
+        return info;
+    }
+
+    static void ThrowIfError(string method, RpcReply reply)
+    {
+        if (reply.IsError)
+            throw new AcpRemoteException(reply.ErrorCode, reply.ErrorMessage.Length > 0 ? reply.ErrorMessage : method + " failed", reply.ErrorData);
+    }
+
+    /// <summary>创建或恢复会话；返回 sessionId 与模型显示名。</summary>
+    public async Task<AcpSessionSetup> OpenSessionAsync(AcpInitializeInfo info, string? externalSessionId, CancellationToken ct)
+    {
+        string cwd = _workspace;
+        if (!string.IsNullOrWhiteSpace(externalSessionId))
+        {
+            if (info.ResumeSession)
+            {
+                try
+                {
+                    var rr = await RequestAsync("session/resume",
+                        id => AcpProtocol.SessionResumeRequest(id, externalSessionId!, cwd), ct, 45).ConfigureAwait(false);
+                    ThrowIfError("session/resume", rr);
+                    return new AcpSessionSetup(externalSessionId!, string.Empty);
+                }
+                catch (Exception ex) when (ex is AcpRemoteException or TimeoutException or OperationCanceledException && !ct.IsCancellationRequested)
+                {
+                    // 会话可能已不存在：回落到新建。
+                }
+            }
+            else if (info.LoadSession)
+            {
+                _suppressUpdates = true;
+                try
+                {
+                    var lr = await RequestAsync("session/load",
+                        id => AcpProtocol.SessionLoadRequest(id, externalSessionId!, cwd), ct, 45).ConfigureAwait(false);
+                    ThrowIfError("session/load", lr);
+                    return new AcpSessionSetup(externalSessionId!, string.Empty);
+                }
+                catch (Exception ex) when (ex is AcpRemoteException or TimeoutException or OperationCanceledException && !ct.IsCancellationRequested)
+                {
+                }
+                finally
+                {
+                    _suppressUpdates = false;
+                }
+            }
+        }
+
+        var reply = await RequestAsync("session/new",
+            id => AcpProtocol.SessionNewRequest(id, cwd), ct, 45).ConfigureAwait(false);
+        ThrowIfError("session/new", reply);
+        var setup = AcpProtocol.ParseSessionSetup(reply.Result);
+        if (string.IsNullOrWhiteSpace(setup.SessionId))
+            throw new InvalidOperationException("session/new 未返回 sessionId。");
+        return setup;
+    }
+
+    /// <summary>绑定根会话；会话建立前的 session/update 会在这里补发。</summary>
+    public void AttachSession(string sessionId)
+    {
+        _rootSessionId = sessionId;
+        _mapper = new AcpSessionMapper(sessionId, _supportsChildUpdates);
+        List<JsonElement> buffered;
+        lock (_pendingUpdateLock)
+        {
+            buffered = _pendingUpdates.ToList();
+            _pendingUpdates.Clear();
+        }
+        foreach (var p in buffered)
+        {
+            if (_suppressUpdates) continue;
+            Emit(_mapper.HandleUpdate(p));
+        }
+    }
+
+    /// <summary>发送一轮 prompt，结束（end_turn 等）时返回；取消时发送 session/cancel 并最终抛 OperationCanceledException。</summary>
+    public async Task<AcpPromptOutcome> PromptAsync(string sessionId, string text, CancellationToken ct)
+    {
+        int id = NextId();
+        var tcs = new TaskCompletionSource<RpcReply>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _pending[id] = tcs;
+        try
+        {
+            await SendRawAsync(AcpProtocol.PromptRequest(id, sessionId, text)).ConfigureAwait(false);
+            using var reg = ct.Register(() =>
+            {
+                try { _ = SendRawAsync(AcpProtocol.CancelNotification(sessionId)); } catch { }
+                _ = Task.Run(async () =>
+                {
+                    await Task.Delay(3000).ConfigureAwait(false);
+                    if (!tcs.Task.IsCompleted) Kill();
+                });
+            });
+            RpcReply reply;
+            try
+            {
+                reply = await tcs.Task.WaitAsync(ct).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                // 给 Agent 一点时间回送 cancelled / 收尾更新；超时由上面的定时器回收进程。
+                try { await tcs.Task.WaitAsync(TimeSpan.FromMilliseconds(2600)).ConfigureAwait(false); } catch { }
+                throw;
+            }
+            Touch();
+            ThrowIfError("session/prompt", reply);
+            var outcome = AcpProtocol.ParsePromptOutcome(reply.Result);
+            if (outcome.IsCancelled)
+                throw new OperationCanceledException("Agent 已取消本轮生成。", ct);
+            long totalTokens = outcome.Usage.InputTokens + outcome.Usage.OutputTokens + outcome.Usage.CacheRead + outcome.Usage.CacheWrite + outcome.Usage.ReasoningTokens;
+            if (totalTokens > 0 || outcome.Usage.CostUsd > 0)
+                Emit([outcome.Usage]);
+            return outcome;
+        }
+        finally
+        {
+            _pending.TryRemove(id, out _);
+        }
+    }
+
+    void Touch() => Interlocked.Exchange(ref _lastActivityTicks, DateTime.UtcNow.Ticks);
+
+    void Emit(IReadOnlyList<AgentEvent> events)
+    {
+        if (events.Count == 0) return;
+        Touch();
+        for (int i = 0; i < events.Count; i++)
+        {
+            try { _onEvent(events[i]); } catch { }
+        }
+    }
+
+    /// <summary>
+    /// prompt 响应可能早于子 Agent 完成：继续读取迟到通知，直到没有运行中的子会话且输出安静一段时间。
+    /// </summary>
+    public async Task WaitForQuiescenceAsync(CancellationToken ct)
+    {
+        var start = DateTime.UtcNow;
+        while (true)
+        {
+            ct.ThrowIfCancellationRequested();
+            var mapper = _mapper;
+            bool active = mapper?.HasActiveSubagents ?? false;
+            int children = mapper?.SubagentCount ?? 0;
+            long ticks = Interlocked.Read(ref _lastActivityTicks);
+            double idleMs = (DateTime.UtcNow - new DateTime(ticks, DateTimeKind.Utc)).TotalMilliseconds;
+            if (!active)
+            {
+                double required = children > 0 ? 2000 : 500;
+                if (idleMs >= required) break;
+            }
+            if ((DateTime.UtcNow - start).TotalSeconds > 180) break;
+            try { await Task.Delay(120, ct).ConfigureAwait(false); }
+            catch (OperationCanceledException) { throw; }
+        }
+    }
+
+    async Task ReadLoopAsync()
+    {
+        try
+        {
+            while (true)
+            {
+                string? line = await _stdout.ReadLineAsync().ConfigureAwait(false);
+                if (line is null) break;
+                if (string.IsNullOrWhiteSpace(line)) continue;
+                string trimmed = line.TrimStart();
+                if (trimmed[0] != '{') continue;
+                JsonDocument doc;
+                try { doc = JsonDocument.Parse(trimmed); }
+                catch (JsonException) { continue; }
+                using (doc)
+                {
+                    var root = doc.RootElement;
+                    if (root.ValueKind != JsonValueKind.Object) continue;
+                    bool hasMethod = root.TryGetProperty("method", out var methodEl) && methodEl.ValueKind == JsonValueKind.String;
+                    if (hasMethod)
+                    {
+                        string method = methodEl.GetString() ?? string.Empty;
+                        bool hasId = root.TryGetProperty("id", out var idEl);
+                        if (hasId) _ = HandleAgentRequestAsync(IdOf(idEl), method, root);
+                        else HandleNotification(method, root);
+                    }
+                    else if (root.TryGetProperty("id", out var respId) && respId.ValueKind == JsonValueKind.Number && respId.TryGetInt32(out int rid))
+                    {
+                        if (_pending.TryRemove(rid, out var tcs))
+                        {
+                            tcs.TrySetResult(ParseReply(root));
+                        }
+                    }
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            FailPending(ex);
+        }
+        finally
+        {
+            string stderr = StderrTail();
+            string reason = stderr.Length > 0 ? "ACP 进程已结束：" + stderr : "ACP 进程已结束（stdout 关闭）。";
+            FailPending(new InvalidOperationException(reason));
+        }
+    }
+
+    async Task HandleAgentRequestAsync(int id, string method, JsonElement root)
+    {
+        var param = root.TryGetProperty("params", out var p) && p.ValueKind == JsonValueKind.Object ? p : default;
+        try
+        {
+            switch (method)
+            {
+                case "session/request_permission":
+                {
+                    string optionId = AcpProtocol.PickPermissionOption(param, out bool allowed);
+                    await SendRawAsync(allowed ? AcpProtocol.PermissionSelected(id, optionId) : AcpProtocol.PermissionCancelled(id)).ConfigureAwait(false);
+                    break;
+                }
+                case "fs/read_text_file":
+                {
+                    string path = AcpProtocol.JsonStr(param, "path");
+                    if (path.Length == 0 || !PathAllowed(path))
+                    {
+                        await SendRawAsync(AcpProtocol.JsonRpcError(id, -32000, "Path outside workspace or missing: " + path)).ConfigureAwait(false);
+                        break;
+                    }
+                    if (!File.Exists(path))
+                    {
+                        await SendRawAsync(AcpProtocol.JsonRpcError(id, -32000, "File not found: " + path)).ConfigureAwait(false);
+                        break;
+                    }
+                    string[] lines = await File.ReadAllLinesAsync(path).ConfigureAwait(false);
+                    int start = (int)Math.Max(0, AcpProtocol.JsonLong(param, "line") - 1);
+                    int limit = (int)AcpProtocol.JsonLong(param, "limit");
+                    if (limit <= 0) limit = Math.Max(0, lines.Length - start);
+                    string content = string.Join("\n", lines.Skip(start).Take(limit));
+                    await SendRawAsync(AcpProtocol.JsonRpcResult(id, "{\"content\":" + AcpProtocol.Quote(content) + "}")).ConfigureAwait(false);
+                    break;
+                }
+                case "fs/write_text_file":
+                case "terminal/create":
+                case "terminal/output":
+                case "terminal/wait_for_exit":
+                case "terminal/kill":
+                case "terminal/release":
+                case "elicitation/create":
+                {
+                    await SendRawAsync(AcpProtocol.JsonRpcError(id, -32601, "Client capability not supported: " + method)).ConfigureAwait(false);
+                    break;
+                }
+                default:
+                    await SendRawAsync(AcpProtocol.JsonRpcError(id, -32601, "Method not found: " + method)).ConfigureAwait(false);
+                    break;
+            }
+        }
+        catch (Exception ex)
+        {
+            try { await SendRawAsync(AcpProtocol.JsonRpcError(id, -32603, ex.Message)).ConfigureAwait(false); } catch { }
+        }
+    }
+
+    void HandleNotification(string method, JsonElement root)
+    {
+        if (method != "session/update" && method != "opencode/session/child_update") return;
+        if (!root.TryGetProperty("params", out var param) || param.ValueKind != JsonValueKind.Object) return;
+        if (_suppressUpdates) return;
+        var clone = param.Clone();
+        var mapper = _mapper;
+        if (mapper is null)
+        {
+            if (method == "session/update")
+            {
+                lock (_pendingUpdateLock) _pendingUpdates.Add(clone);
+            }
+            return;
+        }
+        Touch();
+        if (method == "opencode/session/child_update")
+            Emit(mapper.HandleOpenCodeChildUpdate(clone));
+        else
+            Emit(mapper.HandleUpdate(clone));
+    }
+
+    bool PathAllowed(string path)
+    {
+        try
+        {
+            string full = Path.GetFullPath(path);
+            return full.StartsWith(_rootPath, OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    static int IdOf(JsonElement e) =>
+        e.ValueKind == JsonValueKind.Number && e.TryGetInt32(out int i) ? i : 0;
+
+    static RpcReply ParseReply(JsonElement root)
+    {
+        var reply = new RpcReply();
+        if (root.TryGetProperty("result", out var res))
+        {
+            reply.Result = res.Clone();
+            return reply;
+        }
+        if (root.TryGetProperty("error", out var err) && err.ValueKind == JsonValueKind.Object)
+        {
+            reply.ErrorCode = (int)AcpProtocol.JsonLong(err, "code");
+            reply.ErrorMessage = AcpProtocol.JsonStr(err, "message");
+            if (err.TryGetProperty("data", out var data))
+                reply.ErrorData = data.ValueKind == JsonValueKind.String ? data.GetString() ?? string.Empty : data.GetRawText();
+        }
+        return reply;
+    }
+
+    async Task StderrLoopAsync()
+    {
+        try
+        {
+            while (true)
+            {
+                string? line = await _stderr.ReadLineAsync().ConfigureAwait(false);
+                if (line is null) break;
+                if (line.Length == 0) continue;
+                lock (_stderrTail)
+                {
+                    if (_stderrTail.Length > 3000) _stderrTail.Remove(0, _stderrTail.Length - 2000);
+                    _stderrTail.AppendLine(line);
+                }
+            }
+        }
+        catch
+        {
+        }
+    }
+
+    string StderrTail()
+    {
+        lock (_stderrTail)
+        {
+            string s = _stderrTail.ToString().Trim();
+            return s.Length > 1000 ? s[^1000..] : s;
+        }
+    }
+
+    void FailPending(Exception ex)
+    {
+        foreach (var kv in _pending)
+        {
+            if (_pending.TryRemove(kv.Key, out var tcs))
+                tcs.TrySetException(ex);
+        }
+    }
+
+    void Kill()
+    {
+        try { if (!_process.HasExited) _process.Kill(entireProcessTree: true); } catch { }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
+        try { _stdin.Close(); } catch { }
+        try
+        {
+            if (!_process.HasExited)
+                await _process.WaitForExitAsync().WaitAsync(TimeSpan.FromMilliseconds(600)).ConfigureAwait(false);
+        }
+        catch
+        {
+            Kill();
+        }
+        try { if (!_process.HasExited) Kill(); } catch { }
+        try { _process.Dispose(); } catch { }
+    }
+}

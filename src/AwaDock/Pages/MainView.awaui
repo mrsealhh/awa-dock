@@ -515,8 +515,8 @@
                             <span class="modal-about-mark"><AppIcon Name="dock" Class="ic-lg" /></span>
                             <div class="modal-about-copy">
                                 <text class="modal-about-title">把 AI Coding Agent 装进一张随你摆放的工作台</text>
-                                <text class="modal-about-text">致敬 OMP Studio 的窗口化工作台体验：多会话并排、应用内浮窗、边缘吸附、六种布局模板；同时把真实的本机 Agent CLI（OpenCode / Claude Code / Codex）接进同一个界面，全程本地运行、零数据上传、零第三方运行时依赖。</text>
-                                <text class="modal-about-text">技术：.NET 10 / C# 14，AwAUI 0.3.8（纯 C# 原生 UI、Shadcn + Tailwind v4 设计令牌、DevTools），NativeAOT 单文件桌面端 + WebAssembly 浏览器端，无 WebView 套壳。</text>
+                                <text class="modal-about-text">致敬 OMP Studio 的窗口化工作台体验：多会话并排、应用内浮窗、边缘吸附、六种布局模板；通过 Agent Client Protocol（ACP）直连本机 OpenCode（opencode acp），实时呈现思考、Markdown 回答、工具调用 Diff、权限请求、Token 用量与子 Agent 会话，全程本地运行、零数据上传。</text>
+                                <text class="modal-about-text">技术：.NET 10 / C# 14，AwAUI 0.3.8（纯 C# 原生 UI、Shadcn + Tailwind v4 设计令牌、DevTools），NativeAOT 单文件桌面端 + WebAssembly 浏览器端，无 WebView 套壳。Claude Code / Codex 检测到 ACP 适配器时自动切换协议，否则回退 JSONL 一次性执行。</text>
                                 <text class="modal-about-text modal-about-ai">AI 工具声明：本项目由 AI 编程助手（opencode + DeepSeek V4.1）在 AwAUI 24 小时 AI 造物赛中辅助完成；界面截图使用内置演示数据，不含任何真实账号或密钥。</text>
                             </div>
                         </div>
