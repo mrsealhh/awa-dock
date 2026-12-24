@@ -1,5 +1,31 @@
 ﻿# Changelog
 
+## v1.5.0 — 2026-12-24
+
+### Time Travel 回合快照（补齐 OMP Studio 首位差距）
+- 新增 `AwaDock.Core/TimeTravel.cs`：快照模型 / 捕获策略（300 文件、单文件 256 KB、总量 8 MB）/ 文件差异计算（新增、修改、删除、未变化与行级统计）/ 恢复规则 / AOT 安全 JSON 源生成。
+- 新增 `ITimeTravelHost` 与 `DesktopHostServices.TimeTravel.cs`：按工作区与会话把快照与索引落盘到 `%LOCALAPPDATA%\AwaDock\time-travel\`；恢复代码前强制把受影响文件写入备份，临时文件原子替换，拒绝跨工作区 / 跨会话快照。
+- `AppStore.TimeTravel` 在每轮完成 / 取消后自动捕获快照，`ChatPane` 增加「时间旅行」入口与 `TimeTravelPanel`：快照列表、差异预览、恢复代码 / 恢复对话 / 全部恢复、手动快照、刷新、备份与错误提示；运行中的会话拒绝恢复。
+- 演示宿主提供内存快照与能力说明，浏览器端同样可体验对话恢复与快照列表。
+
+### 工作区文件编辑器与图片预览
+- `WorkspaceFiles` 增加 1 MB 编辑上限、2 MB 图片上限、路径与忽略目录校验、二进制保护、内容版本（FNV-1a 64）与栅格图片检测 / Data URL 辅助。
+- 新增可选 `IWorkspaceWriteHost` / `IWorkspaceMediaHost`：桌面端 UTF-8 无 BOM 原子写入，演示端支持内存内保存并即时更新列表 / 预览；`IHostServices` 接口保持兼容。
+- `FilesPanel` 支持编辑 / 保存 / 取消 / 脏状态 / Ctrl+S / 切换文件未保存确认 / 刷新保留草稿 / 错误横幅，以及 PNG/JPG/GIF/WebP 等图片内联预览。
+
+### Git 进阶：分支、Worktree、提交图
+- `GitCatalog` 探针扩展：采集本地分支（上游、ahead/behind、末次提交）、`git worktree list --porcelain`、带图前缀与 refs 的最近 40 条提交。
+- `GitCommands` 新增分支名校验 / 切换 / 创建、Worktree 创建 / 移除 / 清理建议，全部 PowerShell 单引号转义并拒绝选项注入。
+- `GitPanel` 增加当前分支芯片、分支列表与新建表单、Worktree 列表 / 创建 / 移除 / 切换工作区、提交图图形列与 ref 标签；`AppStore.GitActions` 统一忙碌态与刷新。
+
+### 会话管理与命令面板
+- 新增 `SessionExport`（Markdown / JSON）、`SessionSearch`（跨会话标题 / 消息 / 工具输出检索，标题优先）与 `AppStore.Sessions`：重命名、删除（停止运行并取消权限）、归档 / 取消归档并持久化、导出弹窗与复制。
+- 新增 `CommandPalette` / `SessionDialogs` / `SessionRow`：`Ctrl+K` 搜索、`Ctrl+Shift+P` 命令面板、`Esc` 关闭、会话行 `⋯` 菜单；命令覆盖布局、面板、主题、刷新与当前会话操作。
+
+### 质量与版本
+- 新增 59 个 Git Core 测试 + 9 个 UI 测试、9 个导出/搜索测试 + 13 个会话 UI 测试、34 个编辑 Core 测试 + 14 个编辑 UI 测试、12 个 Time Travel Core 测试 + 13 个 UI 测试。
+- 合计 **320 core + 154 headless UI = 474 条全部通过**，版本号升至 v1.5.0。
+
 ## v1.4.0 — 2026-12-24
 
 ### ACP 会话控制与斜杠命令
