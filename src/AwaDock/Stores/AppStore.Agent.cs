@@ -14,6 +14,8 @@ namespace AwaDock.Stores;
 public sealed partial class AppStore
 {
     readonly ConcurrentDictionary<string, long> _toolStarts = new();
+    readonly ConcurrentDictionary<string, (ChatSession Session, PendingPermission Pending)> _pendingPermissions = new(StringComparer.Ordinal);
+    int _permissionSeq;
 
     /// <summary>无头测试可跳过演示脚本的等待时间。</summary>
     public bool SkipDemoDelay { get; set; }
@@ -99,6 +101,88 @@ public sealed partial class AppStore
     public void Stop(ChatSession s)
     {
         try { s.Cts?.Cancel(); } catch { }
+        CancelPendingPermissions(s);
+    }
+
+    static IReadOnlyList<PendingPermission> AppendPending(IReadOnlyList<PendingPermission> list, PendingPermission pending)
+    {
+        var next = new List<PendingPermission>(list.Count + 1);
+        next.AddRange(list);
+        next.Add(pending);
+        return next;
+    }
+
+    static IReadOnlyList<PendingPermission> RemovePending(IReadOnlyList<PendingPermission> list, string promptId)
+    {
+        int idx = -1;
+        for (int i = 0; i < list.Count; i++)
+        {
+            if (list[i].Id == promptId) { idx = i; break; }
+        }
+        if (idx < 0) return list;
+        var next = new List<PendingPermission>(list.Count - 1);
+        for (int i = 0; i < list.Count; i++)
+        {
+            if (i != idx) next.Add(list[i]);
+        }
+        return next;
+    }
+
+    /// <summary>等待用户在聊天面板中处理 ACP 权限申请；取消时移除卡片并返回 Cancelled。</summary>
+    public async Task<AgentPermissionDecision> RequestPermissionAsync(ChatSession s, AgentPermissionRequest req, CancellationToken ct)
+    {
+        if (ct.IsCancellationRequested) return new AgentPermissionDecision(null, Cancelled: true);
+        string id = "perm" + Interlocked.Increment(ref _permissionSeq).ToString(CultureInfo.InvariantCulture);
+        var tcs = new TaskCompletionSource<AgentPermissionDecision>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var pending = new PendingPermission(
+            id,
+            req.Title ?? string.Empty,
+            req.Kind ?? string.Empty,
+            req.Detail ?? string.Empty,
+            req.Options ?? Array.Empty<AgentPermissionOption>())
+        {
+            Completion = tcs,
+        };
+        _pendingPermissions[id] = (s, pending);
+        s.PendingPermissions.Update(list => AppendPending(list, pending));
+        using var reg = ct.Register(() =>
+        {
+            if (_pendingPermissions.TryRemove(id, out var removed))
+                removed.Session.PendingPermissions.Update(list => RemovePending(list, id));
+            tcs.TrySetResult(new AgentPermissionDecision(null, Cancelled: true));
+        });
+        return await tcs.Task.ConfigureAwait(false);
+    }
+
+    /// <summary>用户点击某个权限选项：移除待处理卡片并把选择回传给 Agent。</summary>
+    public void ResolvePermission(ChatSession s, string promptId, string optionId)
+    {
+        if (!_pendingPermissions.TryRemove(promptId, out var entry)) return;
+        entry.Session.PendingPermissions.Update(list => RemovePending(list, promptId));
+        bool cancelled = string.IsNullOrEmpty(optionId);
+        entry.Pending.Completion.TrySetResult(new AgentPermissionDecision(cancelled ? null : optionId, cancelled));
+    }
+
+    /// <summary>取消会话上所有待处理的权限申请（停止 / 回合结束 / 进程退出时调用）。</summary>
+    public void CancelPendingPermissions(ChatSession s)
+    {
+        var ids = new List<string>();
+        foreach (var kv in _pendingPermissions)
+        {
+            if (ReferenceEquals(kv.Value.Session, s)) ids.Add(kv.Key);
+        }
+        if (ids.Count == 0)
+        {
+            if (s.PendingPermissions.Value.Count > 0)
+                s.PendingPermissions.Update(_ => Array.Empty<PendingPermission>());
+            return;
+        }
+        foreach (var id in ids)
+        {
+            if (_pendingPermissions.TryRemove(id, out var entry))
+                entry.Pending.Completion.TrySetResult(new AgentPermissionDecision(null, Cancelled: true));
+        }
+        s.PendingPermissions.Update(_ => Array.Empty<PendingPermission>());
     }
 
     async Task RunTurnAsync(ChatSession s, string text, CancellationTokenSource cts)
@@ -113,7 +197,8 @@ public sealed partial class AppStore
             {
                 string ws = string.IsNullOrWhiteSpace(s.Workspace.Value) ? Workspace.Value : s.Workspace.Value;
                 var request = new AgentRunRequest(s.BackendId, text, ws,
-                    string.IsNullOrEmpty(s.ExternalSessionId) ? null : s.ExternalSessionId);
+                    string.IsNullOrEmpty(s.ExternalSessionId) ? null : s.ExternalSessionId,
+                    PermissionHandler: (req, token) => RequestPermissionAsync(s, req, token));
                 // 本地 CLI 输出里可能带有上一轮完成的旧 id；每次从状态回读最新值。
                 await _host!.RunAgentAsync(request, ev =>
                 {
@@ -152,6 +237,7 @@ public sealed partial class AppStore
         }
         finally
         {
+            CancelPendingPermissions(s);
             sw.Stop();
             double elapsed = sw.Elapsed.TotalMilliseconds;
             s.Usage.Update(u => u with { DurationMs = u.DurationMs + elapsed });

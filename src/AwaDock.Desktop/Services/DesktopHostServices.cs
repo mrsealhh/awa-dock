@@ -113,7 +113,7 @@ public sealed class DesktopHostServices : IHostServices
     async Task RunAcpTurnAsync(AgentRunRequest request, Action<AgentEvent> onEvent, CancellationToken ct)
     {
         string cwd = Directory.Exists(request.Workspace) ? Path.GetFullPath(request.Workspace) : Environment.CurrentDirectory;
-        await using var client = AcpProcessClient.Start(request.BackendId, cwd, onEvent);
+        await using var client = AcpProcessClient.Start(request.BackendId, cwd, onEvent, request.PermissionHandler);
         var info = await client.InitializeAsync(ct).ConfigureAwait(false);
         var setup = await client.OpenSessionAsync(info, request.ExternalSessionId, ct).ConfigureAwait(false);
         client.AttachSession(setup.SessionId);

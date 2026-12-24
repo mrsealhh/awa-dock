@@ -1,7 +1,9 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Threading;
+using System.Threading.Tasks;
 using AwaDock.Core;
+using AwaDock.Services;
 using AwAUI.UI;
 
 namespace AwaDock.Stores;
@@ -30,11 +32,24 @@ public sealed class ChatSession
     public State<string> Workspace { get; } = new(string.Empty);
     public State<string> Branch { get; } = new(string.Empty);
     public State<string> CreatedLabel { get; } = new("刚刚");
+    public State<IReadOnlyList<PendingPermission>> PendingPermissions { get; } = new(Array.Empty<PendingPermission>());
     public string ExternalSessionId { get; set; } = string.Empty;
     public int Turn { get; set; }
     public CancellationTokenSource? Cts { get; set; }
     public string WindowId => "chat:" + Id;
     public bool IsDemoBackend => BackendId == AgentEventParser.BackendDemo;
+}
+
+/// <summary>等待用户确认的一条 ACP 权限申请（UI 只读取展示字段，Completion 用于回传决定）。</summary>
+public sealed record PendingPermission(
+    string Id,
+    string Title,
+    string Kind,
+    string Detail,
+    IReadOnlyList<AgentPermissionOption> Options)
+{
+    internal TaskCompletionSource<AgentPermissionDecision> Completion { get; init; } =
+        new(TaskCreationOptions.RunContinuationsAsynchronously);
 }
 
 public sealed record TermLine(int Index, string Kind, string Text);

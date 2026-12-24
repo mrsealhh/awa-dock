@@ -7,8 +7,22 @@ using AwAUI.Platform;
 
 namespace AwaDock.Services;
 
+/// <summary>ACP Agent 在 session/request_permission 中提供的单个授权选项。</summary>
+public sealed record AgentPermissionOption(string OptionId, string Name, string Kind);
+
+/// <summary>一次 Agent 权限申请：标题、工具类型、详情摘要与可选项。</summary>
+public sealed record AgentPermissionRequest(string Title, string Kind, string Detail, IReadOnlyList<AgentPermissionOption> Options);
+
+/// <summary>用户的授权决定；Cancelled 为 true 或 OptionId 为空表示拒绝 / 取消。</summary>
+public sealed record AgentPermissionDecision(string? OptionId, bool Cancelled = false);
+
 /// <summary>一次 Agent 调用请求：后端、提示词、工作区，以及用于续聊的外部会话 id。</summary>
-public sealed record AgentRunRequest(string BackendId, string Prompt, string Workspace, string? ExternalSessionId);
+public sealed record AgentRunRequest(
+    string BackendId,
+    string Prompt,
+    string Workspace,
+    string? ExternalSessionId,
+    Func<AgentPermissionRequest, CancellationToken, Task<AgentPermissionDecision>>? PermissionHandler = null);
 
 /// <summary>
 /// 宿主能力抽象：桌面端实现真实的 CLI 进程调用（OpenCode / Claude Code / Codex）、

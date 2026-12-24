@@ -9,6 +9,7 @@ using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using AwaDock.Core;
+using AwaDock.Services;
 
 namespace AwaDock.Desktop.Services;
 
@@ -57,20 +58,28 @@ public sealed class AcpProcessClient : IAsyncDisposable
     readonly object _pendingUpdateLock = new();
     readonly Task _readLoop;
     readonly Task _stderrLoop;
+    readonly Func<AgentPermissionRequest, CancellationToken, Task<AgentPermissionDecision>>? _permissionHandler;
+    readonly CancellationTokenSource _lifetime = new();
     AcpSessionMapper? _mapper;
     string _rootSessionId = string.Empty;
     bool _supportsChildUpdates;
     int _nextId;
     long _lastActivityTicks = DateTime.UtcNow.Ticks;
+    CancellationToken _turnToken;
     volatile bool _suppressUpdates;
     int _disposed;
 
-    AcpProcessClient(Process process, string workspace, Action<AgentEvent> onEvent)
+    AcpProcessClient(
+        Process process,
+        string workspace,
+        Action<AgentEvent> onEvent,
+        Func<AgentPermissionRequest, CancellationToken, Task<AgentPermissionDecision>>? permissionHandler = null)
     {
         _process = process;
         _workspace = workspace;
         _rootPath = NormalizeRoot(workspace);
         _onEvent = onEvent;
+        _permissionHandler = permissionHandler;
         _stdin = new StreamWriter(process.StandardInput.BaseStream, new UTF8Encoding(false)) { AutoFlush = true };
         _stdout = process.StandardOutput;
         _stderr = process.StandardError;
@@ -78,7 +87,11 @@ public sealed class AcpProcessClient : IAsyncDisposable
         _stderrLoop = Task.Run(StderrLoopAsync);
     }
 
-    public static AcpProcessClient Start(string backendId, string workspace, Action<AgentEvent> onEvent)
+    public static AcpProcessClient Start(
+        string backendId,
+        string workspace,
+        Action<AgentEvent> onEvent,
+        Func<AgentPermissionRequest, CancellationToken, Task<AgentPermissionDecision>>? permissionHandler = null)
     {
         string cwd = Directory.Exists(workspace) ? Path.GetFullPath(workspace) : Environment.CurrentDirectory;
         var psi = new ProcessStartInfo
@@ -110,7 +123,7 @@ public sealed class AcpProcessClient : IAsyncDisposable
         psi.Environment["TERM"] = "dumb";
         var process = new Process { StartInfo = psi, EnableRaisingEvents = true };
         if (!process.Start()) throw new InvalidOperationException("无法启动 ACP Agent：" + backendId);
-        return new AcpProcessClient(process, cwd, onEvent);
+        return new AcpProcessClient(process, cwd, onEvent, permissionHandler);
     }
 
     static bool OnPath(string baseName)
@@ -280,6 +293,7 @@ public sealed class AcpProcessClient : IAsyncDisposable
         int id = NextId();
         var tcs = new TaskCompletionSource<RpcReply>(TaskCreationOptions.RunContinuationsAsynchronously);
         _pending[id] = tcs;
+        _turnToken = ct;
         try
         {
             await SendRawAsync(AcpProtocol.PromptRequest(id, sessionId, text)).ConfigureAwait(false);
@@ -316,6 +330,7 @@ public sealed class AcpProcessClient : IAsyncDisposable
         finally
         {
             _pending.TryRemove(id, out _);
+            _turnToken = default;
         }
     }
 
@@ -413,8 +428,28 @@ public sealed class AcpProcessClient : IAsyncDisposable
             {
                 case "session/request_permission":
                 {
-                    string optionId = AcpProtocol.PickPermissionOption(param, out bool allowed);
-                    await SendRawAsync(allowed ? AcpProtocol.PermissionSelected(id, optionId) : AcpProtocol.PermissionCancelled(id)).ConfigureAwait(false);
+                    var handler = _permissionHandler;
+                    var options = ParsePermissionOptions(param);
+                    if (handler is null || options.Count == 0)
+                    {
+                        string optionId = AcpProtocol.PickPermissionOption(param, out bool allowed);
+                        await SendRawAsync(allowed ? AcpProtocol.PermissionSelected(id, optionId) : AcpProtocol.PermissionCancelled(id)).ConfigureAwait(false);
+                        break;
+                    }
+                    AgentPermissionDecision decision;
+                    try
+                    {
+                        var request = BuildPermissionRequest(param, options);
+                        using var linked = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token, _turnToken);
+                        decision = await handler(request, linked.Token).ConfigureAwait(false);
+                    }
+                    catch (Exception)
+                    {
+                        decision = new AgentPermissionDecision(null, Cancelled: true);
+                    }
+                    string chosen = decision.OptionId ?? string.Empty;
+                    bool selected = !decision.Cancelled && chosen.Length > 0;
+                    await SendRawAsync(selected ? AcpProtocol.PermissionSelected(id, chosen) : AcpProtocol.PermissionCancelled(id)).ConfigureAwait(false);
                     break;
                 }
                 case "fs/read_text_file":
@@ -459,6 +494,124 @@ public sealed class AcpProcessClient : IAsyncDisposable
             try { await SendRawAsync(AcpProtocol.JsonRpcError(id, -32603, ex.Message)).ConfigureAwait(false); } catch { }
         }
     }
+
+    static IReadOnlyList<AgentPermissionOption> ParsePermissionOptions(JsonElement param)
+    {
+        var list = new List<AgentPermissionOption>();
+        var options = AcpProtocol.JsonObj(param, "options");
+        if (options.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var opt in options.EnumerateArray())
+            {
+                if (opt.ValueKind != JsonValueKind.Object) continue;
+                string optionId = AcpProtocol.JsonStr(opt, "optionId");
+                if (optionId.Length == 0) continue;
+                string name = AcpProtocol.JsonStr(opt, "name");
+                if (name.Length == 0) name = optionId;
+                string kind = AcpProtocol.JsonStr(opt, "kind");
+                list.Add(new AgentPermissionOption(optionId, name, kind));
+            }
+        }
+        return list;
+    }
+
+    static AgentPermissionRequest BuildPermissionRequest(JsonElement param, IReadOnlyList<AgentPermissionOption> options)
+    {
+        var toolCall = AcpProtocol.JsonObj(param, "toolCall");
+        string title = AcpProtocol.JsonStr(toolCall, "title");
+        string kind = AcpProtocol.JsonStr(toolCall, "kind");
+        if (kind.Length == 0) kind = AcpProtocol.JsonStr(toolCall, "name");
+        if (title.Length == 0) title = kind.Length > 0 ? "工具调用权限：" + kind : "Agent 请求操作权限";
+        string detail = BuildPermissionDetail(toolCall);
+        return new AgentPermissionRequest(title, kind, detail, options);
+    }
+
+    static string BuildPermissionDetail(JsonElement toolCall)
+    {
+        var lines = new List<string>();
+        var rawInput = AcpProtocol.JsonObj(toolCall, "rawInput");
+        string path = string.Empty;
+        if (rawInput.ValueKind == JsonValueKind.Object)
+        {
+            string command = StrAny(rawInput, "command", "cmd", "script", "cmdline", "commandLine");
+            if (command.Length > 0) lines.Add("命令：" + command);
+            path = StrAny(rawInput, "filePath", "file_path", "path", "file", "targetFile", "target_file");
+            if (path.Length > 0) lines.Add("路径：" + path);
+            string query = StrAny(rawInput, "query", "url", "pattern");
+            if (query.Length > 0) lines.Add("目标：" + query);
+            if (lines.Count == 0)
+            {
+                string rawText = rawInput.GetRawText().Trim();
+                if (rawText.Length > 0) lines.Add("参数：" + Clip(rawText, 600));
+            }
+        }
+        else if (rawInput.ValueKind == JsonValueKind.String)
+        {
+            string rawText = (rawInput.GetString() ?? string.Empty).Trim();
+            if (rawText.Length > 0) lines.Add("参数：" + Clip(rawText, 600));
+        }
+
+        var locations = AcpProtocol.JsonObj(toolCall, "locations");
+        if (locations.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var loc in locations.EnumerateArray())
+            {
+                if (loc.ValueKind != JsonValueKind.Object) continue;
+                string locPath = AcpProtocol.JsonStr(loc, "path");
+                if (locPath.Length == 0) continue;
+                long line = AcpProtocol.JsonLong(loc, "line");
+                string display = line > 0 ? locPath + ":" + line.ToString(System.Globalization.CultureInfo.InvariantCulture) : locPath;
+                string entry = "位置：" + display;
+                if (!lines.Contains(entry)) lines.Add(entry);
+                if (path.Length == 0) path = locPath;
+            }
+        }
+
+        var content = AcpProtocol.JsonObj(toolCall, "content");
+        if (content.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var item in content.EnumerateArray())
+            {
+                if (item.ValueKind != JsonValueKind.Object) continue;
+                string type = AcpProtocol.JsonStr(item, "type");
+                if (type == "content")
+                {
+                    var block = AcpProtocol.JsonObj(item, "content");
+                    string text = block.ValueKind == JsonValueKind.Object
+                        ? StrAny(block, "text", "title", "name", "uri")
+                        : string.Empty;
+                    if (text.Length > 0) lines.Add("内容：" + Clip(text.Replace("\r\n", "\n"), 400));
+                }
+                else if (type == "diff")
+                {
+                    string diffPath = AcpProtocol.JsonStr(item, "path");
+                    if (diffPath.Length == 0) diffPath = path;
+                    if (diffPath.Length > 0) lines.Add("变更：" + diffPath);
+                }
+            }
+        }
+
+        string detail = string.Join("\n", lines).Trim();
+        if (detail.Length == 0) detail = "Agent 请求执行该操作，请确认是否允许。";
+        return Clip(detail, 1600);
+    }
+
+    static string StrAny(JsonElement obj, params string[] keys)
+    {
+        if (obj.ValueKind != JsonValueKind.Object) return string.Empty;
+        foreach (var key in keys)
+        {
+            if (!obj.TryGetProperty(key, out var value)) continue;
+            if (value.ValueKind == JsonValueKind.String)
+            {
+                string s = (value.GetString() ?? string.Empty).Trim();
+                if (s.Length > 0) return s;
+            }
+        }
+        return string.Empty;
+    }
+
+    static string Clip(string text, int max) => text.Length <= max ? text : text[..max] + "…";
 
     void HandleNotification(string method, JsonElement root)
     {
@@ -563,6 +716,7 @@ public sealed class AcpProcessClient : IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
+        try { _lifetime.Cancel(); } catch { }
         try { _stdin.Close(); } catch { }
         try
         {

@@ -180,6 +180,41 @@
         }
     </div>
 
+    @if (Session.PendingPermissions.Value.Count > 0)
+    {
+        <div class="perm-stack">
+            @foreach (var p in Session.PendingPermissions.Value)
+            {
+                <div @key="p.Id" class="perm-card">
+                    <div class="perm-head">
+                        <span class="perm-ico"><AppIcon Name="shield" Class="ic-sm" /></span>
+                        <div class="perm-title-wrap">
+                            <text class="perm-kicker">等待你的授权</text>
+                            <text class="perm-title">@p.Title</text>
+                        </div>
+                        @if (p.Kind.Length > 0)
+                        {
+                            <span class="perm-kind"><text>@p.Kind</text></span>
+                        }
+                    </div>
+                    @if (p.Detail.Length > 0)
+                    {
+                        <div class="perm-detail"><text class="perm-detail-text">@p.Detail</text></div>
+                    }
+                    <div class="perm-actions">
+                        @foreach (var opt in p.Options)
+                        {
+                            <div @key="opt.OptionId" class="@PermButtonClass(opt.Kind)" role="button" tabindex="0" title="@opt.Name" @onclick="() => ResolvePermission(p.Id, opt.OptionId)">
+                                <AppIcon Name="@PermIcon(opt.Kind)" Class="ic-xs" />
+                                <text>@opt.Name</text>
+                            </div>
+                        }
+                    </div>
+                </div>
+            }
+        </div>
+    }
+
     <div class="composer">
         <div class="composer-box">
             <textarea class="composer-text" value="@_draft.Value" @oninput="OnDraftInput" @onkeydown="OnKeyDown" placeholder="@Placeholder()"></textarea>
@@ -428,4 +463,23 @@
     };
 
     static string ToolCardClass(ChatItem item) => item.Status == ToolState.Failed ? "tool-card tool-card-failed" : "tool-card";
+
+    void ResolvePermission(string promptId, string optionId) => Store.ResolvePermission(Session, promptId, optionId);
+
+    static string PermButtonClass(string kind)
+    {
+        string k = (kind ?? string.Empty).ToLowerInvariant();
+        if (k.StartsWith("allow_always", StringComparison.Ordinal)) return "perm-btn perm-btn-allow-always";
+        if (k.StartsWith("allow", StringComparison.Ordinal)) return "perm-btn perm-btn-allow";
+        if (k.StartsWith("reject", StringComparison.Ordinal)) return "perm-btn perm-btn-reject";
+        return "perm-btn perm-btn-neutral";
+    }
+
+    static string PermIcon(string kind)
+    {
+        string k = (kind ?? string.Empty).ToLowerInvariant();
+        if (k.StartsWith("allow", StringComparison.Ordinal)) return "check";
+        if (k.StartsWith("reject", StringComparison.Ordinal)) return "x";
+        return "info";
+    }
 }
