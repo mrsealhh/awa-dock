@@ -73,6 +73,20 @@
         }
     </div>
 
+    @if (Store.PendingFilePath.Value.Length > 0)
+    {
+        <div class="files-confirm" role="alert">
+            <div class="files-confirm-copy">
+                <AppIcon Name="alert" Class="ic-xs" />
+                <text class="files-confirm-text">当前文件有未保存修改，放弃后会丢失草稿。打开 @Store.PendingFilePath.Value？</text>
+            </div>
+            <div class="files-confirm-actions">
+                <div class="files-confirm-btn files-confirm-keep" role="button" tabindex="0" title="继续编辑当前文件" aria-label="继续编辑" @onclick="KeepEditing">继续编辑</div>
+                <div class="files-confirm-btn files-confirm-discard" role="button" tabindex="0" title="放弃修改并打开目标文件" aria-label="放弃修改" @onclick="DiscardAndOpen">放弃修改</div>
+            </div>
+        </div>
+    }
+
     @if (Store.FileContentLoading.Value)
     {
         <div class="files-preview files-preview-state">
@@ -88,6 +102,13 @@
                     <text class="files-preview-path" title="@content.RelativePath">@content.RelativePath</text>
                     <text class="files-preview-meta">@MetaLine(content)</text>
                 </div>
+                @if (ShowEditAction(content))
+                {
+                    <div class="files-edit-btn" role="button" tabindex="0" title="编辑文件" aria-label="编辑文件" @onclick="BeginEdit">
+                        <AppIcon Name="pencil" Class="ic-xs" />
+                        <text>编辑</text>
+                    </div>
+                }
                 <div class="files-preview-chips">
                     <span class="files-chip">@content.Language</span>
                     <span class="files-chip files-chip-muted">@WorkspaceFiles.FormatSize(content.SizeBytes)</span>
@@ -98,6 +119,64 @@
                 <div class="files-banner files-banner-err" role="alert">
                     <AppIcon Name="alert" Class="ic-xs" />
                     <text class="files-banner-text">@content.Error</text>
+                </div>
+            }
+            else if (Store.IsEditing.Value && WorkspaceFiles.IsEditableContent(content))
+            {
+                <div class="files-editor">
+                    <div class="files-editor-bar">
+                        <span class="@DraftBadgeClass()"><span class="files-editor-dot"></span><text>@DraftStatusText()</text></span>
+                        <text class="files-editor-hint">Ctrl+S 保存</text>
+                        <span class="panel-grow"></span>
+                        <div class="@CancelButtonClass()" role="button" tabindex="0" title="放弃修改并退出编辑" aria-label="取消编辑" @onclick="CancelEdit">
+                            <text>取消</text>
+                        </div>
+                        <div class="@SaveButtonClass()" role="button" tabindex="0" title="保存文件（Ctrl+S）" aria-label="保存文件" @onclick="SaveEdit">
+                            <AppIcon Name="check" Class="ic-xs" />
+                            <text>@(Store.IsSaving.Value ? "保存中…" : "保存")</text>
+                        </div>
+                    </div>
+                    @if (Store.SaveError.Value.Length > 0)
+                    {
+                        <div class="files-banner files-banner-err" role="alert">
+                            <AppIcon Name="alert" Class="ic-xs" />
+                            <text class="files-banner-text">@Store.SaveError.Value</text>
+                        </div>
+                    }
+                    <textarea class="files-editor-input" value="@Store.EditDraft.Value" @oninput="OnDraftInput" @onkeydown="OnEditorKey" placeholder="输入文件内容…"></textarea>
+                </div>
+            }
+            else if (WorkspaceFiles.IsRasterImagePath(content.RelativePath))
+            {
+                <div class="files-image-preview">
+                    @if (Store.ImagePreviewLoading.Value)
+                    {
+                        <div class="files-image-state">
+                            <AppIcon Name="loader" Class="ic-sm files-spin-ico" />
+                            <text class="files-state-text">正在读取图片…</text>
+                        </div>
+                    }
+                    else if (Store.ImagePreviewError.Value.Length > 0)
+                    {
+                        <div class="files-binary">
+                            <span class="files-binary-ico"><AppIcon Name="files" Class="ic-lg" /></span>
+                            <text class="files-binary-title">图片预览不可用</text>
+                            <text class="files-binary-sub">@Store.ImagePreviewError.Value</text>
+                        </div>
+                    }
+                    else if (Store.PreviewImageDataUrl.Value.Length > 0)
+                    {
+                        <div class="files-image-wrap">
+                            <img class="files-image" src="@ImageSource.FromUri(Store.PreviewImageDataUrl.Value)" alt="@content.RelativePath" />
+                        </div>
+                        <text class="files-image-caption">@ImageCaption(content)</text>
+                    }
+                    else
+                    {
+                        <div class="files-image-state">
+                            <text class="files-state-text">暂无可显示的图片内容</text>
+                        </div>
+                    }
                 </div>
             }
             else if (content.IsBinary)
@@ -210,9 +289,32 @@
     {
         if (Store.FilesLoading.Value) return "刷新中…";
         if (Store.FileContentLoading.Value) return "读取中…";
+        if (Store.IsEditing.Value)
+        {
+            if (Store.IsSaving.Value) return "保存中…";
+            return Store.IsDirty.Value ? "未保存修改" : "编辑中";
+        }
         if (Store.SelectedFilePath.Value.Length > 0) return "只读预览";
         return string.Empty;
     }
+
+    bool ShowEditAction(WorkspaceFileContent c) =>
+        WorkspaceFiles.IsEditableContent(c) && !Store.IsEditing.Value;
+
+    string DraftBadgeClass() => "files-draft-badge" + (Store.IsDirty.Value ? " is-dirty" : " is-clean");
+
+    string DraftStatusText()
+    {
+        if (Store.IsSaving.Value) return "保存中…";
+        return Store.IsDirty.Value ? "未保存修改" : "已保存";
+    }
+
+    string SaveButtonClass() => "files-edit-action files-save-btn" + (Store.IsSaving.Value ? " is-disabled" : "");
+
+    string CancelButtonClass() => "files-edit-action files-cancel-btn" + (Store.IsSaving.Value ? " is-disabled" : "");
+
+    static string ImageCaption(WorkspaceFileContent c) =>
+        "图片 · " + WorkspaceFiles.ImageContentTypeFor(c.RelativePath) + " · " + WorkspaceFiles.FormatSize(c.SizeBytes);
 
     string FileRowClass(WorkspaceFileEntry f)
     {
@@ -248,6 +350,7 @@
     static string MetaLine(WorkspaceFileContent c)
     {
         if (c.Error.Length > 0) return "读取失败";
+        if (WorkspaceFiles.IsRasterImagePath(c.RelativePath)) return "图片文件 · 支持预览";
         if (c.IsBinary) return "二进制内容，不支持预览";
         int lines = 1;
         string text = c.Text ?? string.Empty;
@@ -263,8 +366,8 @@
         "文件较大，仅显示前 " + WorkspaceFiles.FormatSize(WorkspaceFiles.MaxPreviewBytes) + "，完整大小为 " + WorkspaceFiles.FormatSize(c.SizeBytes) + "。";
 
     string FootNote() => Store.CanRunProcesses
-        ? "只读预览：仅读取当前工作区内的文件，自动忽略 bin / obj / node_modules 等目录，单文件最多读取 512 KB。"
-        : "演示工作区：浏览器端展示内置文件树与示例内容；桌面端读取真实工作区文件。";
+        ? "支持文本编辑保存：仅操作当前工作区内的文件，自动忽略 bin / obj / node_modules 等目录；单文件预览上限 512 KB，编辑保存上限 1 MB。"
+        : "演示工作区：浏览器端展示内置文件树与示例内容，修改保存在当前会话内存中；桌面端读写真实工作区文件。";
 
     void OpenFile(string relativePath) => _ = Store.OpenWorkspaceFileAsync(relativePath);
 
@@ -277,4 +380,28 @@
         if (Store.FilesLoading.Value) return;
         _ = Store.RefreshWorkspaceFilesAsync();
     }
+
+    void BeginEdit() => Store.BeginEdit();
+
+    void OnDraftInput(InputEvent e) => Store.UpdateDraft(e.Value ?? string.Empty);
+
+    void OnEditorKey(KeyEvent e)
+    {
+        if (!string.Equals(e.Key, "s", StringComparison.OrdinalIgnoreCase)) return;
+        if ((e.Modifiers & KeyModifiers.Control) == 0 && !e.HasPrimaryModifier) return;
+        e.PreventDefault();
+        SaveEdit();
+    }
+
+    void SaveEdit()
+    {
+        if (Store.IsSaving.Value) return;
+        _ = Store.SaveEditAsync();
+    }
+
+    void CancelEdit() => Store.CancelEdit();
+
+    void KeepEditing() => Store.CancelPendingOpen();
+
+    void DiscardAndOpen() => _ = Store.DiscardPendingAndOpenAsync();
 }

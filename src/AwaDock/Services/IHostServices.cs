@@ -316,13 +316,18 @@ public sealed class TokenGuardConcurrencyTests
     public Task<IReadOnlyList<WorkspaceFileEntry>> ListWorkspaceFilesAsync(string workspace, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
-        var list = new List<WorkspaceFileEntry>(DemoFilePaths.Length);
-        foreach (string path in DemoFilePaths)
+        var paths = DemoAllPaths();
+        var list = new List<WorkspaceFileEntry>(paths.Count);
+        foreach (string path in paths)
         {
-            long size = DemoBytes(path).Length;
+            long size = DemoBytesFor(path).Length;
             list.Add(new WorkspaceFileEntry(path, DemoName(path), false, size, WorkspaceFiles.LanguageFor(path)));
         }
-        list.Sort((a, b) => string.Compare(a.RelativePath, b.RelativePath, StringComparison.OrdinalIgnoreCase));
+        list.Sort((a, b) =>
+        {
+            int c = string.Compare(a.RelativePath, b.RelativePath, StringComparison.OrdinalIgnoreCase);
+            return c != 0 ? c : string.CompareOrdinal(a.RelativePath, b.RelativePath);
+        });
         return Task.FromResult<IReadOnlyList<WorkspaceFileEntry>>(list);
     }
 
@@ -336,8 +341,13 @@ public sealed class TokenGuardConcurrencyTests
             return Task.FromResult(new WorkspaceFileContent(display, string.Empty, language, 0, false, false, "无效的文件路径"));
         string key = DemoBytesPathMatch(display);
         if (key.Length == 0)
+        {
+            string extraKey = CanonicalDemoExtraPath(display);
+            if (TryGetDemoOverride(extraKey, out byte[] overridden))
+                return Task.FromResult(WorkspaceFiles.CreateContent(extraKey, overridden));
             return Task.FromResult(new WorkspaceFileContent(display, string.Empty, language, 0, false, false, "未找到文件：" + display));
-        return Task.FromResult(WorkspaceFiles.CreateContent(key, DemoBytes(key)));
+        }
+        return Task.FromResult(WorkspaceFiles.CreateContent(key, DemoBytesFor(key)));
     }
 
     // 浏览器 / 演示宿主不支持进程内下载替换更新，统一提示前往 GitHub Releases。

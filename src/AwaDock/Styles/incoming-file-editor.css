@@ -1,0 +1,206 @@
+/* ── Workspace Files editor & image preview (incoming for app.css) ─────── */
+
+.dock-root .files-edit-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 6px;
+  border: 1px solid var(--accent-line);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+  flex: 0 0 auto;
+  transition: background 0.12s ease, border-color 0.12s ease;
+}
+.dock-root .files-edit-btn:hover { background: var(--accent-soft); border-color: var(--accent); }
+
+.dock-root .files-confirm {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 8px 9px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: var(--warn-bg);
+  color: var(--warn);
+  font-size: 11px;
+  line-height: 1.55;
+  min-width: 0;
+}
+.dock-root .files-confirm-copy {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  min-width: 0;
+}
+.dock-root .files-confirm-copy .app-ico { flex: 0 0 auto; margin-top: 2px; }
+.dock-root .files-confirm-text { flex: 1; min-width: 0; word-break: break-word; }
+.dock-root .files-confirm-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.dock-root .files-confirm-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--ink-2);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+  transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+}
+.dock-root .files-confirm-btn:hover { background: var(--panel-2); border-color: var(--line-2); color: var(--ink); }
+.dock-root .files-confirm-discard {
+  border-color: transparent;
+  background: var(--err-bg);
+  color: var(--err);
+}
+.dock-root .files-confirm-discard:hover { background: var(--err-bg); border-color: var(--err); color: var(--err); }
+
+.dock-root .files-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  min-width: 0;
+}
+.dock-root .files-editor-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.dock-root .files-draft-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 21px;
+  padding: 0 7px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.dock-root .files-draft-badge.is-dirty { background: var(--warn-bg); color: var(--warn); }
+.dock-root .files-draft-badge.is-clean { background: var(--ok-bg); color: var(--ok); }
+.dock-root .files-editor-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentColor;
+  flex: 0 0 auto;
+}
+.dock-root .files-editor-hint { font-size: 11px; color: var(--muted); white-space: nowrap; }
+.dock-root .files-edit-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--ink-2);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+  transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+}
+.dock-root .files-edit-action:hover { background: var(--panel-2); border-color: var(--line-2); color: var(--ink); }
+.dock-root .files-save-btn {
+  border-color: transparent;
+  background: var(--accent);
+  color: #ffffff;
+}
+.dock-root .files-save-btn:hover { background: var(--accent); border-color: var(--accent); color: #ffffff; filter: brightness(1.04); }
+.dock-root .files-edit-action.is-disabled {
+  opacity: 0.5;
+  cursor: default;
+  pointer-events: none;
+}
+.dock-root .files-editor-input {
+  width: 100%;
+  min-height: 240px;
+  max-height: 460px;
+  padding: 10px 11px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  outline: none;
+  background: var(--code-bg);
+  color: var(--ink);
+  font-family: var(--font-code);
+  font-size: 11.5px;
+  line-height: 1.65;
+  resize: vertical;
+  tab-size: 4;
+  white-space: pre;
+  overflow: auto;
+}
+.dock-root .files-editor-input:focus { border-color: var(--accent-line); box-shadow: 0 0 0 2px var(--accent-soft); }
+.dock-root .files-editor-input::placeholder { color: var(--faint); }
+
+.dock-root .files-image-preview {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+.dock-root .files-image-wrap {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  max-height: 420px;
+  overflow: auto;
+  padding: 10px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--panel-2);
+}
+.dock-root .files-image {
+  display: block;
+  max-width: 100%;
+  max-height: 360px;
+  border-radius: 6px;
+  object-fit: contain;
+}
+.dock-root .files-image-caption { font-size: 11px; color: var(--muted); text-align: center; }
+.dock-root .files-image-state {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  min-height: 96px;
+  padding: 18px 12px;
+  border-radius: 8px;
+  border: 1px dashed var(--line-2);
+  background: var(--panel-2);
+  color: var(--muted);
+  text-align: center;
+}
+
+.dock-root.dark .files-save-btn { color: #08101f; }
+.dock-root.dark .files-edit-btn { background: var(--accent-soft); }
+.dock-root.dark .files-editor-input { background: var(--code-bg); }
+.dock-root.dark .files-image-wrap { background: var(--panel-2); }

@@ -33,11 +33,28 @@ public static class WorkspaceFiles
     /// <summary>单个文件预览读取上限（512 KB），超出部分截断并标记 IsTruncated。</summary>
     public const int MaxPreviewBytes = 512 * 1024;
 
+    /// <summary>单个文件可编辑保存上限（1 MB）；超过后仍可预览（截断），但不允许整文件保存。</summary>
+    public const int MaxEditableBytes = 1024 * 1024;
+
+    /// <summary>图片预览读取上限（2 MB）。</summary>
+    public const int MaxImageBytes = 2 * 1024 * 1024;
+
     /// <summary>一次文件列表最多返回的文件数。</summary>
     public const int MaxFiles = 800;
 
     /// <summary>目录遍历最大深度（相对工作区根目录）。</summary>
     public const int MaxDepth = 8;
+
+    static readonly Dictionary<string, string> RasterImageContentTypes = new(StringComparer.OrdinalIgnoreCase)
+    {
+        [".png"] = "image/png",
+        [".jpg"] = "image/jpeg",
+        [".jpeg"] = "image/jpeg",
+        [".gif"] = "image/gif",
+        [".webp"] = "image/webp",
+        [".ico"] = "image/x-icon",
+        [".bmp"] = "image/bmp",
+    };
 
     static readonly HashSet<string> IgnoredDirectories = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -129,6 +146,31 @@ public static class WorkspaceFiles
             ".editorconfig" => "Config",
             _ => "Text",
         };
+    }
+
+    /// <summary>是否是可内联预览的光栅图片（PNG / JPEG / GIF / WebP / ICO / BMP）。</summary>
+    public static bool IsRasterImagePath(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path)) return false;
+        string ext = Path.GetExtension(path.Replace('\\', '/').Trim());
+        return ext.Length > 0 && RasterImageContentTypes.ContainsKey(ext);
+    }
+
+    /// <summary>图片扩展名对应的 MIME 类型；未知类型回退为 application/octet-stream。</summary>
+    public static string ImageContentTypeFor(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path)) return "application/octet-stream";
+        string ext = Path.GetExtension(path.Replace('\\', '/').Trim());
+        return ext.Length > 0 && RasterImageContentTypes.TryGetValue(ext, out string? mime)
+            ? mime
+            : "application/octet-stream";
+    }
+
+    /// <summary>把图片字节编码为 data URL，供 AwAUI Image 控件直接预览。</summary>
+    public static string BuildImageDataUrl(string? path, byte[]? bytes)
+    {
+        if (bytes is null || bytes.Length == 0) return string.Empty;
+        return "data:" + ImageContentTypeFor(path) + ";base64," + Convert.ToBase64String(bytes);
     }
 
     /// <summary>简单的二进制探测：包含 NUL 字节，或前段样本中不可打印控制字符占比过高。</summary>
@@ -242,6 +284,64 @@ public static class WorkspaceFiles
         if (mb < 1024d) return mb.ToString("0.#", CultureInfo.InvariantCulture) + " MB";
         double gb = mb / 1024d;
         return gb.ToString("0.##", CultureInfo.InvariantCulture) + " GB";
+    }
+
+    /// <summary>判断已读取的文件内容是否允许进入编辑：成功读取、非二进制、未截断、非图片且不超过可编辑上限。</summary>
+    public static bool IsEditableContent(WorkspaceFileContent? content)
+    {
+        if (content is null) return false;
+        if (content.Error.Length > 0) return false;
+        if (content.IsBinary || content.IsTruncated) return false;
+        if (IsRasterImagePath(content.RelativePath) || string.Equals(content.Language, "Image", StringComparison.OrdinalIgnoreCase)) return false;
+        return Encoding.UTF8.GetByteCount(content.Text ?? string.Empty) <= MaxEditableBytes;
+    }
+
+    /// <summary>
+    /// 校验并解析可写入的工作区文件路径：拒绝绝对路径 / 穿越 / 无效路径，拒绝写入被忽略的目录（bin、obj、node_modules 等）。
+    /// 返回空字符串表示通过，否则返回可直接展示的错误信息。
+    /// </summary>
+    public static string ValidateEditablePath(string? workspace, string? relativePath, out string displayPath, out string fullPath)
+    {
+        displayPath = ToDisplayPath(relativePath);
+        fullPath = string.Empty;
+        if (string.IsNullOrWhiteSpace(relativePath)) return "文件路径不能为空";
+        string? resolved = NormalizeWorkspacePath(workspace, relativePath);
+        if (resolved is null) return "无效的文件路径";
+        if (displayPath.Length == 0) return "无效的文件路径";
+        string[] segments = displayPath.Split('/');
+        for (int i = 0; i < segments.Length - 1; i++)
+        {
+            if (IsIgnoredDirectory(segments[i]))
+                return "不允许写入被忽略的目录：" + segments[i];
+        }
+        fullPath = resolved;
+        return string.Empty;
+    }
+
+    /// <summary>校验待保存文本：禁止空引用与 NUL 字符，UTF-8 字节数不得超过 <see cref="MaxEditableBytes"/>。</summary>
+    public static string ValidateWriteText(string? content)
+    {
+        if (content is null) return "写入内容无效";
+        if (content.IndexOf('\0') >= 0) return "文本内容不能包含空字符";
+        int bytes = Encoding.UTF8.GetByteCount(content);
+        if (bytes > MaxEditableBytes)
+            return "文件内容超过 " + FormatSize(MaxEditableBytes) + " 可编辑上限";
+        return string.Empty;
+    }
+
+    /// <summary>计算文本内容的稳定版本号（FNV-1a 64 位，16 位小写十六进制），用于未保存/过期冲突检测。</summary>
+    public static string ComputeContentVersion(string? text)
+    {
+        ReadOnlySpan<byte> bytes = Encoding.UTF8.GetBytes(text ?? string.Empty);
+        const ulong offset = 14695981039346656037UL;
+        const ulong prime = 1099511628211UL;
+        ulong hash = offset;
+        for (int i = 0; i < bytes.Length; i++)
+        {
+            hash ^= bytes[i];
+            hash *= prime;
+        }
+        return hash.ToString("x16", CultureInfo.InvariantCulture);
     }
 
     /// <summary>截断文本到最多 maxBytes 个 UTF-8 字节（按字符边界），用于需要字符串上限的场景。</summary>
