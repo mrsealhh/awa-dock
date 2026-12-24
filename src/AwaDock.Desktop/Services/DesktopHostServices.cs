@@ -15,7 +15,7 @@ namespace AwaDock.Desktop.Services;
 /// 桌面端宿主：真正启动本机 Agent CLI（opencode / claude / codex）与 PowerShell 命令，
 /// 逐行解析 JSONL / stream-json 事件，通过回调实时回流到共享 UI 核心。
 /// </summary>
-public sealed class DesktopHostServices : IHostServices
+public sealed partial class DesktopHostServices : IHostServices
 {
     public string HostName => "Desktop";
     public bool CanRunProcesses => true;

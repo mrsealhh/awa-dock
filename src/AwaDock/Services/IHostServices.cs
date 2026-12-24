@@ -58,7 +58,7 @@ public interface IHostServices
 }
 
 /// <summary>演示 / 浏览器宿主：不启动本地进程，离线演示数据开箱即用。</summary>
-public sealed class DemoHostServices : IHostServices
+public sealed partial class DemoHostServices : IHostServices
 {
     public DemoHostServices(string hostName = "Browser", string? defaultWorkspace = null)
     {
