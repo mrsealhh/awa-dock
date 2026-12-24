@@ -1,0 +1,280 @@
+@namespace AwaDock.Components
+@using AwaDock.Core
+
+<div class="panel-body files-panel">
+    <div class="files-head">
+        <span class="files-head-ico"><AppIcon Name="folder-open" Class="ic-sm" /></span>
+        <div class="files-head-copy">
+            <text class="files-kicker">工作区文件</text>
+            <text class="files-title" title="@Store.Workspace.Value">@FolderName()</text>
+            <text class="files-sub">@FileCountText()</text>
+        </div>
+        <div class="@("icon-btn files-refresh" + (Store.FilesLoading.Value ? " icon-btn-spin" : ""))" role="button" tabindex="0" title="刷新工作区文件" aria-label="刷新工作区文件" @onclick="Refresh">
+            <AppIcon Name="refresh" Class="ic-sm" />
+        </div>
+    </div>
+
+    <div class="files-search">
+        <AppIcon Name="search" Class="ic-xs" />
+        <input class="files-search-input" value="@_filter.Value" @oninput="OnFilter" placeholder="筛选文件路径…" />
+        @if (_filter.Value.Length > 0)
+        {
+            <div class="files-search-clear" role="button" tabindex="0" title="清空筛选" aria-label="清空筛选" @onclick="ClearFilter">
+                <AppIcon Name="x" Class="ic-xs" />
+            </div>
+        }
+    </div>
+
+    @if (Store.FilesError.Value.Length > 0)
+    {
+        <div class="files-banner files-banner-err" role="alert">
+            <AppIcon Name="alert" Class="ic-xs" />
+            <text class="files-banner-text">@Store.FilesError.Value</text>
+        </div>
+    }
+
+    @if (Store.FilesLoading.Value && Store.WorkspaceFiles.Value.Count == 0)
+    {
+        <div class="files-list files-list-state">
+            <AppIcon Name="loader" Class="ic-sm files-spin-ico" />
+            <text class="files-state-text">正在读取工作区文件…</text>
+        </div>
+    }
+    else if (VisibleFiles().Count == 0)
+    {
+        <div class="files-list files-list-state">
+            <AppIcon Name="folder-search" Class="ic-sm" />
+            <text class="files-state-text">@EmptyListText()</text>
+        </div>
+    }
+    else
+    {
+        <div class="files-list" role="list">
+            @foreach (var f in VisibleFiles())
+            {
+                <div @key="f.RelativePath" class="@FileRowClass(f)" role="button" tabindex="0" title="@f.RelativePath" aria-label="@("预览 " + f.RelativePath)" @onclick="() => OpenFile(f.RelativePath)">
+                    <span class="files-row-ico"><AppIcon Name="@FileIcon(f)" Class="ic-sm" /></span>
+                    <div class="files-row-copy">
+                        <text class="files-row-name">@f.Name</text>
+                        <text class="files-row-path">@DirOf(f)</text>
+                    </div>
+                    <text class="files-row-size">@WorkspaceFiles.FormatSize(f.SizeBytes)</text>
+                </div>
+            }
+        </div>
+    }
+
+    <div class="panel-section-head files-preview-head">
+        <text class="panel-section-title">文件预览</text>
+        <span class="panel-grow"></span>
+        @if (HeaderHint().Length > 0)
+        {
+            <text class="panel-subtle">@HeaderHint()</text>
+        }
+    </div>
+
+    @if (Store.FileContentLoading.Value)
+    {
+        <div class="files-preview files-preview-state">
+            <AppIcon Name="loader" Class="ic-sm files-spin-ico" />
+            <text class="files-state-text">正在读取文件内容…</text>
+        </div>
+    }
+    else if (Store.SelectedFileContent.Value is { } content)
+    {
+        <div class="files-preview">
+            <div class="files-preview-bar">
+                <div class="files-preview-copy">
+                    <text class="files-preview-path" title="@content.RelativePath">@content.RelativePath</text>
+                    <text class="files-preview-meta">@MetaLine(content)</text>
+                </div>
+                <div class="files-preview-chips">
+                    <span class="files-chip">@content.Language</span>
+                    <span class="files-chip files-chip-muted">@WorkspaceFiles.FormatSize(content.SizeBytes)</span>
+                </div>
+            </div>
+            @if (content.Error.Length > 0)
+            {
+                <div class="files-banner files-banner-err" role="alert">
+                    <AppIcon Name="alert" Class="ic-xs" />
+                    <text class="files-banner-text">@content.Error</text>
+                </div>
+            }
+            else if (content.IsBinary)
+            {
+                <div class="files-binary">
+                    <span class="files-binary-ico"><AppIcon Name="files" Class="ic-lg" /></span>
+                    <text class="files-binary-title">二进制文件</text>
+                    <text class="files-binary-sub">@BinaryNote(content)</text>
+                </div>
+            }
+            else
+            {
+                @if (content.IsTruncated)
+                {
+                    <div class="files-banner files-banner-warn">
+                        <AppIcon Name="alert" Class="ic-xs" />
+                        <text class="files-banner-text">@TruncatedNote(content)</text>
+                    </div>
+                }
+                @if (IsMarkdown(content))
+                {
+                    <div class="files-md" title="Markdown 预览">
+                        <MarkdownView Text="@content.Text" />
+                    </div>
+                }
+                else
+                {
+                    <div class="files-code-wrap">
+                        <text class="files-code">@content.Text</text>
+                    </div>
+                }
+            }
+        </div>
+    }
+    else
+    {
+        <div class="files-preview files-preview-state">
+            <span class="files-state-ico"><AppIcon Name="file-text" Class="ic-lg" /></span>
+            <text class="files-state-title">选择一个文件预览</text>
+            <text class="files-state-sub">支持文本、代码与 Markdown 渲染；二进制与大文件会给出明确提示。</text>
+        </div>
+    }
+
+    <div class="panel-foot-note">
+        <AppIcon Name="shield" Class="ic-xs" />
+        <text>@FootNote()</text>
+    </div>
+</div>
+
+@code {
+    public AppStore Store { get; set; } = null!;
+
+    readonly State<string> _filter = new(string.Empty);
+
+    protected override void OnMount()
+    {
+        base.OnMount();
+        _ = Store.EnsureWorkspaceFilesLoadedAsync();
+    }
+
+    string FolderName()
+    {
+        string ws = (Store.Workspace.Value ?? string.Empty).TrimEnd('\\', '/');
+        int i = ws.LastIndexOfAny(['\\', '/']);
+        string name = i >= 0 && i < ws.Length - 1 ? ws[(i + 1)..] : ws;
+        return name.Length > 0 ? name : "workspace";
+    }
+
+    IReadOnlyList<WorkspaceFileEntry> VisibleFiles()
+    {
+        var all = Store.WorkspaceFiles.Value;
+        string q = _filter.Value.Trim();
+        var list = new List<WorkspaceFileEntry>(all.Count);
+        for (int i = 0; i < all.Count; i++)
+        {
+            var f = all[i];
+            if (f.IsDirectory) continue;
+            if (q.Length > 0 && f.RelativePath.IndexOf(q, StringComparison.OrdinalIgnoreCase) < 0) continue;
+            list.Add(f);
+        }
+        return list;
+    }
+
+    int TotalFiles()
+    {
+        var all = Store.WorkspaceFiles.Value;
+        int n = 0;
+        for (int i = 0; i < all.Count; i++)
+            if (!all[i].IsDirectory) n++;
+        return n;
+    }
+
+    string FileCountText()
+    {
+        if (Store.FilesLoading.Value && Store.WorkspaceFiles.Value.Count == 0) return "正在加载…";
+        int total = TotalFiles();
+        string q = _filter.Value.Trim();
+        if (q.Length > 0) return VisibleFiles().Count + " / " + total + " 个文件";
+        return total + " 个文件";
+    }
+
+    string EmptyListText()
+    {
+        if (_filter.Value.Trim().Length > 0) return "没有匹配的文件，试试更短的关键词";
+        if (Store.FilesError.Value.Length > 0) return "工作区文件读取失败";
+        return "工作区里还没有可预览的文件";
+    }
+
+    string HeaderHint()
+    {
+        if (Store.FilesLoading.Value) return "刷新中…";
+        if (Store.FileContentLoading.Value) return "读取中…";
+        if (Store.SelectedFilePath.Value.Length > 0) return "只读预览";
+        return string.Empty;
+    }
+
+    string FileRowClass(WorkspaceFileEntry f)
+    {
+        bool active = Store.SelectedFilePath.Value.Length > 0
+            && string.Equals(Store.SelectedFilePath.Value, f.RelativePath, StringComparison.OrdinalIgnoreCase);
+        return "files-row" + (active ? " is-active" : "");
+    }
+
+    static string FileIcon(WorkspaceFileEntry f)
+    {
+        string lang = f.Language ?? string.Empty;
+        if (lang is "C#" or "C# Script" or "TypeScript" or "JavaScript" or "TSX" or "JSX" or "Python" or "Go" or "Rust" or "Java" or "C/C++" or "C++" or "SQL" or "PowerShell" or "Shell" or "CSS" or "SCSS" or "HTML" or "Vue")
+            return "code";
+        return "file-text";
+    }
+
+    static string DirOf(WorkspaceFileEntry f)
+    {
+        int i = f.RelativePath.LastIndexOf('/');
+        return i > 0 ? f.RelativePath[..i] : "工作区根目录";
+    }
+
+    static bool IsMarkdown(WorkspaceFileContent c)
+    {
+        if (c.IsBinary || c.Error.Length > 0) return false;
+        string path = c.RelativePath.ToLowerInvariant();
+        return path.EndsWith(".md", StringComparison.Ordinal)
+            || path.EndsWith(".markdown", StringComparison.Ordinal)
+            || path.EndsWith(".mdx", StringComparison.Ordinal)
+            || c.Language == "Markdown";
+    }
+
+    static string MetaLine(WorkspaceFileContent c)
+    {
+        if (c.Error.Length > 0) return "读取失败";
+        if (c.IsBinary) return "二进制内容，不支持预览";
+        int lines = 1;
+        string text = c.Text ?? string.Empty;
+        for (int i = 0; i < text.Length; i++)
+            if (text[i] == '\n') lines++;
+        return lines + " 行" + (c.IsTruncated ? " · 已截断" : string.Empty);
+    }
+
+    static string BinaryNote(WorkspaceFileContent c) =>
+        "该文件大小为 " + WorkspaceFiles.FormatSize(c.SizeBytes) + "，内容不是纯文本（" + c.Language + "），暂不支持在面板内预览。";
+
+    static string TruncatedNote(WorkspaceFileContent c) =>
+        "文件较大，仅显示前 " + WorkspaceFiles.FormatSize(WorkspaceFiles.MaxPreviewBytes) + "，完整大小为 " + WorkspaceFiles.FormatSize(c.SizeBytes) + "。";
+
+    string FootNote() => Store.CanRunProcesses
+        ? "只读预览：仅读取当前工作区内的文件，自动忽略 bin / obj / node_modules 等目录，单文件最多读取 512 KB。"
+        : "演示工作区：浏览器端展示内置文件树与示例内容；桌面端读取真实工作区文件。";
+
+    void OpenFile(string relativePath) => _ = Store.OpenWorkspaceFileAsync(relativePath);
+
+    void OnFilter(InputEvent e) => _filter.Value = e.Value ?? string.Empty;
+
+    void ClearFilter() => _filter.Value = string.Empty;
+
+    void Refresh()
+    {
+        if (Store.FilesLoading.Value) return;
+        _ = Store.RefreshWorkspaceFilesAsync();
+    }
+}

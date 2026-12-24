@@ -349,9 +349,12 @@
                                 <span class="dock-ico"><AppIcon Name="@RightToolIcon()" Class="ic-sm" /></span>
                                 <text class="dock-title">@RightToolTitle()</text>
                                 <span class="dock-grow"></span>
-                                <div class="dock-btn" role="button" tabindex="0" title="弹出为浮窗（可再吸附 / 分屏）" @onclick="() => Store.PopOutTool(Store.RightTool.Value)">
-                                    <AppIcon Name="external" Class="ic-xs" />
-                                </div>
+                                @if (Store.RightTool.Value != "files")
+                                {
+                                    <div class="dock-btn" role="button" tabindex="0" title="弹出为浮窗（可再吸附 / 分屏）" @onclick="() => Store.PopOutTool(Store.RightTool.Value)">
+                                        <AppIcon Name="external" Class="ic-xs" />
+                                    </div>
+                                }
                                 <div class="dock-btn" role="button" tabindex="0" title="收起面板" @onclick="Store.ToggleRight">
                                     <AppIcon Name="x" Class="ic-xs" />
                                 </div>
@@ -368,6 +371,10 @@
                                 else if (Store.RightTool.Value == "agents")
                                 {
                                     <AgentsPanel Store="Store" />
+                                }
+                                else if (Store.RightTool.Value == "files")
+                                {
+                                    <FilesPanel Store="Store" />
                                 }
                                 else
                                 {

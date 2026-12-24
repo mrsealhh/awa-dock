@@ -262,14 +262,14 @@ public sealed class MainViewTests
     {
         var (root, store, _) = Mount();
         var rails = ByClass(root, "rail-btn");
-        Assert.Equal(5, rails.Count);
-        // 第 5 个是终端
-        Assert.True(Click(root, rails[4]));
+        Assert.Equal(6, rails.Count);
+        // 最后一个是终端
+        Assert.True(Click(root, rails[5]));
         Assert.True(store.BottomOpen.Value);
         Frames(root);
         Assert.Contains("命令面板", TreeText(root));
         // 再点一次关闭
-        Assert.True(Click(root, ByClass(root, "rail-btn")[4]));
+        Assert.True(Click(root, ByClass(root, "rail-btn")[5]));
         Assert.False(store.BottomOpen.Value);
     }
 

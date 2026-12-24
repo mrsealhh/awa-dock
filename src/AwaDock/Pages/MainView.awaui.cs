@@ -476,6 +476,7 @@ public partial class MainView
         [
             new("changes", "改动 Changes", "file-diff", changes),
             new("git", "Git 工作区", "git-branch", Store.Git.Value.Files.Count),
+            new("files", "工作区文件", "folder", 0),
             new("agents", "Agent Hub", "bot", agents),
             new("usage", "Token 用量", "bar-chart", 0),
             new("terminal", "命令面板", "terminal", 0),
@@ -497,13 +498,18 @@ public partial class MainView
     void OnRailClick(RailItem r)
     {
         if (r.Tool == "terminal") Store.ToggleBottom();
-        else Store.ToggleTool(r.Tool);
+        else
+        {
+            Store.ToggleTool(r.Tool);
+            if (r.Tool == "files") _ = Store.EnsureWorkspaceFilesLoadedAsync();
+        }
     }
 
     string RightToolTitle() => Store.RightTool.Value switch
     {
         "git" => "Git 工作区",
         "changes" => "文件改动",
+        "files" => "工作区文件",
         "agents" => "Agent Hub",
         "usage" => "Token 用量",
         _ => "工具",
@@ -513,6 +519,7 @@ public partial class MainView
     {
         "git" => "git-branch",
         "changes" => "file-diff",
+        "files" => "folder",
         "agents" => "bot",
         "usage" => "bar-chart",
         _ => "wrench",

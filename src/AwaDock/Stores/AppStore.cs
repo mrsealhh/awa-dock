@@ -578,6 +578,7 @@ public sealed partial class AppStore : IDisposable
             SavePrefs();
             ShowToast("工作区已切换到 " + folder, "ok");
             _ = RefreshGitAsync();
+            ResetWorkspaceFiles();
         }
         catch (Exception ex)
         {
@@ -590,6 +591,7 @@ public sealed partial class AppStore : IDisposable
         Workspace.Value = @"F:\gitlab\awa-dock";
         SavePrefs();
         _ = RefreshGitAsync();
+        ResetWorkspaceFiles();
         ShowToast("已切回演示工作区", "ok");
     }
 

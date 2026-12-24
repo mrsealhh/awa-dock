@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using AwaDock.Core;
@@ -43,6 +44,10 @@ public interface IHostServices
     Task<string?> PickFolderAsync();
     Task OpenUrlAsync(string url);
     void AttachPlatform(PlatformServices platform);
+
+    // ---------------------------------------------------------------- 工作区文件
+    Task<IReadOnlyList<WorkspaceFileEntry>> ListWorkspaceFilesAsync(string workspace, CancellationToken ct);
+    Task<WorkspaceFileContent> ReadWorkspaceFileAsync(string workspace, string relativePath, CancellationToken ct);
 
     // ---------------------------------------------------------------- 应用内更新
     bool SupportsAutoUpdate { get; }
@@ -111,6 +116,228 @@ public sealed class DemoHostServices : IHostServices
 
     public void AttachPlatform(PlatformServices platform)
     {
+    }
+
+    // ---------------------------------------------------------------- 工作区文件（演示树）
+
+    static readonly string[] DemoFilePaths =
+    [
+        "assets/demo.bin",
+        "docs/design.md",
+        "README.md",
+        "src/Auth/TokenClient.cs",
+        "src/Auth/TokenGuard.cs",
+        "tests/Auth.Tests/TokenGuardConcurrencyTests.cs",
+    ];
+
+    static readonly byte[] DemoBinary =
+    [
+        0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,
+        0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52,
+        0x00, 0x00, 0x00, 0x10, 0x00, 0x00, 0x00, 0x10,
+        0x08, 0x06, 0x00, 0x00, 0x00, 0x1F, 0xF3, 0xFF,
+        0x61, 0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4E,
+        0x44, 0xAE, 0x42, 0x60, 0x82,
+    ];
+
+    const string DemoReadme = """
+# AwaDock 演示工作区
+
+AwaDock 是一个基于 **AwAUI** 的本地优先 AI Coding 工作台：多会话并排、浮窗吸附分屏，
+并通过 ACP 直连本机 Agent CLI。
+
+## 目录结构
+
+- `src/Auth/`：登录态与 Token 刷新保护
+- `tests/Auth.Tests/`：并发刷新回归测试
+- `docs/design.md`：工作区文件面板设计说明
+
+## 快速开始
+
+```bash
+dotnet build AwaDock.slnx
+dotnet test AwaDock.slnx
+```
+
+## 当前状态
+
+| 模块 | 状态 |
+| --- | --- |
+| 工作区文件浏览 | 演示可用 |
+| Markdown 预览 | 演示可用 |
+| 二进制 / 大文件保护 | 演示可用 |
+
+> 浏览器端使用内置演示文件树；桌面端直接读取当前工作区的真实文件。
+""";
+
+    const string DemoDesign = """
+# 工作区文件面板设计
+
+## 目标
+
+在不离开工作台的情况下浏览当前工作区的文件，并快速预览文本、Markdown 与代码。
+
+## 交互
+
+1. 右侧工具栏新增「文件」入口，打开工作区文件面板。
+2. 顶部显示工作区名称与文件数量，支持按路径筛选与手动刷新。
+3. 点击文件行后在下方预览：Markdown 渲染排版，其余文本以等宽字体展示。
+
+## 安全与边界
+
+- 仅允许工作区内相对路径，拒绝 `..` 穿越与绝对路径。
+- 自动忽略 `.git`、`bin`、`obj`、`node_modules` 等目录。
+- 单文件预览最多读取前 512 KB，超出时标记为截断。
+- 包含 NUL 字节或不可打印控制字符的文件按二进制处理。
+""";
+
+    const string DemoTokenGuard = """
+using System;
+using System.Threading;
+using System.Threading.Tasks;
+
+namespace Auth;
+
+/// <summary>刷新令牌时的并发保护：同一时刻只允许一个刷新在途，其余调用复用结果。</summary>
+public sealed class TokenGuard
+{
+    private readonly SemaphoreSlim _gate = new(1, 1);
+    private string? _token;
+
+    public TokenGuard(string? initialToken = null) => _token = initialToken;
+
+    public async Task<string> RefreshAsync(Func<CancellationToken, Task<string>> factory, CancellationToken ct)
+    {
+        if (!string.IsNullOrEmpty(_token)) return _token;
+        await _gate.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            if (!string.IsNullOrEmpty(_token)) return _token;
+            _token = await factory(ct).ConfigureAwait(false);
+            return _token;
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    public void Invalidate() => _token = null;
+}
+""";
+
+    const string DemoTokenClient = """
+using System;
+using System.Net.Http;
+using System.Net.Http.Json;
+using System.Threading;
+using System.Threading.Tasks;
+
+namespace Auth;
+
+public sealed class TokenClient
+{
+    private readonly HttpClient _http;
+    private readonly TokenGuard _guard = new();
+
+    public TokenClient(HttpClient http) => _http = http;
+
+    public async Task<string> GetTokenAsync(string clientId, CancellationToken ct)
+    {
+        return await _guard.RefreshAsync(async token =>
+        {
+            var response = await _http.PostAsJsonAsync("/oauth/token", new { clientId, grantType = "refresh_token" }, token).ConfigureAwait(false);
+            response.EnsureSuccessStatusCode();
+            var payload = await response.Content.ReadFromJsonAsync<TokenPayload>(cancellationToken: token).ConfigureAwait(false);
+            return payload?.AccessToken ?? throw new InvalidOperationException("token endpoint returned empty access_token");
+        }, ct).ConfigureAwait(false);
+    }
+
+    private sealed record TokenPayload(string AccessToken, int ExpiresIn);
+}
+""";
+
+    const string DemoConcurrencyTests = """
+using System;
+using System.Threading;
+using System.Threading.Tasks;
+using Auth;
+using Xunit;
+
+namespace Auth.Tests;
+
+public sealed class TokenGuardConcurrencyTests
+{
+    [Fact]
+    public async Task ConcurrentRefresh_CallsFactoryOnce()
+    {
+        var guard = new TokenGuard();
+        int calls = 0;
+
+        Task<string> Call(CancellationToken ct) => guard.RefreshAsync(async token =>
+        {
+            Interlocked.Increment(ref calls);
+            await Task.Delay(40, token);
+            return "token-abc";
+        }, ct);
+
+        var results = await Task.WhenAll(Enumerable.Range(0, 16).Select(i => Call(CancellationToken.None)));
+
+        Assert.Equal(1, calls);
+        Assert.All(results, r => Assert.Equal("token-abc", r));
+    }
+}
+""";
+
+    static string DemoBytesPathMatch(string path)
+    {
+        foreach (string p in DemoFilePaths)
+            if (string.Equals(p, path, StringComparison.OrdinalIgnoreCase)) return p;
+        return string.Empty;
+    }
+
+    static byte[] DemoBytes(string path) => path switch
+    {
+        "README.md" => Encoding.UTF8.GetBytes(DemoReadme),
+        "docs/design.md" => Encoding.UTF8.GetBytes(DemoDesign),
+        "src/Auth/TokenGuard.cs" => Encoding.UTF8.GetBytes(DemoTokenGuard),
+        "src/Auth/TokenClient.cs" => Encoding.UTF8.GetBytes(DemoTokenClient),
+        "tests/Auth.Tests/TokenGuardConcurrencyTests.cs" => Encoding.UTF8.GetBytes(DemoConcurrencyTests),
+        "assets/demo.bin" => DemoBinary,
+        _ => Array.Empty<byte>(),
+    };
+
+    static string DemoName(string path)
+    {
+        int i = path.LastIndexOf('/');
+        return i >= 0 && i < path.Length - 1 ? path[(i + 1)..] : path;
+    }
+
+    public Task<IReadOnlyList<WorkspaceFileEntry>> ListWorkspaceFilesAsync(string workspace, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        var list = new List<WorkspaceFileEntry>(DemoFilePaths.Length);
+        foreach (string path in DemoFilePaths)
+        {
+            long size = DemoBytes(path).Length;
+            list.Add(new WorkspaceFileEntry(path, DemoName(path), false, size, WorkspaceFiles.LanguageFor(path)));
+        }
+        list.Sort((a, b) => string.Compare(a.RelativePath, b.RelativePath, StringComparison.OrdinalIgnoreCase));
+        return Task.FromResult<IReadOnlyList<WorkspaceFileEntry>>(list);
+    }
+
+    public Task<WorkspaceFileContent> ReadWorkspaceFileAsync(string workspace, string relativePath, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        string root = string.IsNullOrWhiteSpace(workspace) ? DefaultWorkspace : workspace;
+        string display = WorkspaceFiles.ToDisplayPath(relativePath);
+        string language = WorkspaceFiles.LanguageFor(display);
+        if (WorkspaceFiles.NormalizeWorkspacePath(root, relativePath) is null)
+            return Task.FromResult(new WorkspaceFileContent(display, string.Empty, language, 0, false, false, "无效的文件路径"));
+        string key = DemoBytesPathMatch(display);
+        if (key.Length == 0)
+            return Task.FromResult(new WorkspaceFileContent(display, string.Empty, language, 0, false, false, "未找到文件：" + display));
+        return Task.FromResult(WorkspaceFiles.CreateContent(key, DemoBytes(key)));
     }
 
     // 浏览器 / 演示宿主不支持进程内下载替换更新，统一提示前往 GitHub Releases。

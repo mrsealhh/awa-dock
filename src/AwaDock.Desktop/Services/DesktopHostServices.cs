@@ -360,6 +360,138 @@ public sealed class DesktopHostServices : IHostServices
 
     public void AttachPlatform(PlatformServices platform) => _platform = platform;
 
+    // ---------------------------------------------------------------- 工作区文件
+
+    public Task<IReadOnlyList<WorkspaceFileEntry>> ListWorkspaceFilesAsync(string workspace, CancellationToken ct) =>
+        Task.Run<IReadOnlyList<WorkspaceFileEntry>>(() => ListWorkspaceFilesCore(workspace, ct), ct);
+
+    public Task<WorkspaceFileContent> ReadWorkspaceFileAsync(string workspace, string relativePath, CancellationToken ct) =>
+        Task.Run(() => ReadWorkspaceFileCore(workspace, relativePath, ct), ct);
+
+    static IReadOnlyList<WorkspaceFileEntry> ListWorkspaceFilesCore(string workspace, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(workspace)) return Array.Empty<WorkspaceFileEntry>();
+        string root;
+        try
+        {
+            root = Path.GetFullPath(workspace);
+        }
+        catch
+        {
+            return Array.Empty<WorkspaceFileEntry>();
+        }
+        if (!Directory.Exists(root)) return Array.Empty<WorkspaceFileEntry>();
+
+        var files = new List<WorkspaceFileEntry>();
+        var stack = new Stack<(string Dir, int Depth)>();
+        stack.Push((root, 0));
+        while (stack.Count > 0 && files.Count < WorkspaceFiles.MaxFiles)
+        {
+            ct.ThrowIfCancellationRequested();
+            var (dir, depth) = stack.Pop();
+            IEnumerable<string> entries;
+            try
+            {
+                entries = Directory.EnumerateFileSystemEntries(dir);
+            }
+            catch (Exception ex) when (ex is UnauthorizedAccessException or DirectoryNotFoundException or IOException or PathTooLongException or System.Security.SecurityException)
+            {
+                continue;
+            }
+            try
+            {
+                foreach (string path in entries)
+                {
+                    if (files.Count >= WorkspaceFiles.MaxFiles) break;
+                    ct.ThrowIfCancellationRequested();
+                    string name = Path.GetFileName(path);
+                    if (name.Length == 0) continue;
+                    FileAttributes attrs;
+                    try
+                    {
+                        attrs = File.GetAttributes(path);
+                    }
+                    catch
+                    {
+                        continue;
+                    }
+                    if ((attrs & FileAttributes.Directory) != 0)
+                    {
+                        if (WorkspaceFiles.IsIgnoredDirectory(name)) continue;
+                        if ((attrs & FileAttributes.ReparsePoint) != 0) continue;
+                        if (depth >= WorkspaceFiles.MaxDepth) continue;
+                        stack.Push((path, depth + 1));
+                        continue;
+                    }
+                    // 符号链接可能指向工作区外部，直接跳过。
+                    if ((attrs & FileAttributes.ReparsePoint) != 0) continue;
+                    long size = 0;
+                    try
+                    {
+                        size = new FileInfo(path).Length;
+                    }
+                    catch
+                    {
+                    }
+                    string rel = Path.GetRelativePath(root, path).Replace('\\', '/');
+                    files.Add(new WorkspaceFileEntry(rel, name, false, size, WorkspaceFiles.LanguageFor(rel)));
+                }
+            }
+            catch (Exception ex) when (ex is UnauthorizedAccessException or DirectoryNotFoundException or IOException or PathTooLongException or System.Security.SecurityException)
+            {
+            }
+        }
+        files.Sort((a, b) =>
+        {
+            int c = string.Compare(a.RelativePath, b.RelativePath, StringComparison.OrdinalIgnoreCase);
+            return c != 0 ? c : string.CompareOrdinal(a.RelativePath, b.RelativePath);
+        });
+        return files;
+    }
+
+    static WorkspaceFileContent ReadWorkspaceFileCore(string workspace, string relativePath, CancellationToken ct)
+    {
+        string display = WorkspaceFiles.ToDisplayPath(relativePath);
+        string language = WorkspaceFiles.LanguageFor(display);
+        string? full = WorkspaceFiles.NormalizeWorkspacePath(workspace, relativePath);
+        if (full is null)
+            return new WorkspaceFileContent(display, string.Empty, language, 0, false, false, "无效的文件路径");
+        try
+        {
+            if (!File.Exists(full))
+            {
+                string msg = Directory.Exists(full) ? "这是一个文件夹，无法预览" : "文件不存在或已被移除";
+                return new WorkspaceFileContent(display, string.Empty, language, 0, false, false, msg);
+            }
+            var info = new FileInfo(full);
+            long size = info.Length;
+            bool truncated = size > WorkspaceFiles.MaxPreviewBytes;
+            int want = (int)Math.Min(size, WorkspaceFiles.MaxPreviewBytes);
+            byte[] buffer = new byte[want];
+            int total = 0;
+            using (var fs = new FileStream(full, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 4096, FileOptions.SequentialScan))
+            {
+                while (total < buffer.Length)
+                {
+                    ct.ThrowIfCancellationRequested();
+                    int n = fs.Read(buffer, total, buffer.Length - total);
+                    if (n <= 0) break;
+                    total += n;
+                }
+            }
+            if (total != buffer.Length) Array.Resize(ref buffer, total);
+            return WorkspaceFiles.CreateContent(display, buffer, truncated, Math.Max(size, total));
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            return new WorkspaceFileContent(display, string.Empty, language, 0, false, false, ex.Message);
+        }
+    }
+
     public async Task<string?> PickFolderAsync()
     {
         try
