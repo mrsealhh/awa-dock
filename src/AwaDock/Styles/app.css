@@ -2250,3 +2250,56 @@ html, body { background: #101211; }
 .dock-root .perm-btn-allow-always:hover { background: var(--accent-btn-hover); border-color: transparent; color: var(--accent-btn-ink); }
 .dock-root .perm-btn-reject { background: var(--panel); border-color: var(--line-2); color: var(--ink-2); }
 .dock-root .perm-btn-reject:hover { background: var(--panel-2); border-color: var(--line-2); color: var(--ink); }
+/* ACP transport + setup */
+.modal-backend-head { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.modal-backend-head .modal-backend-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.acp-badge {
+  flex: 0 0 auto;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.5;
+  padding: 0 5px;
+  border-radius: 4px;
+  color: var(--accent);
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-line);
+}
+.modal-backend-note { font-size: 10.5px; line-height: 1.5; color: var(--muted); margin-top: 2px; }
+.acp-info-card {
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--panel-2);
+  padding: 0 11px;
+}
+.acp-info-row {
+  display: grid;
+  grid-template-columns: 112px minmax(0, 1fr);
+  gap: 12px;
+  padding: 9px 0;
+  border-top: 1px solid var(--line);
+}
+.acp-info-row:first-child { border-top: 0; }
+.acp-info-label { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding-top: 1px; }
+.acp-info-name { font-size: 12px; font-weight: 600; color: var(--ink); line-height: 1.5; }
+.acp-info-body { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.acp-cmd-line { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 8px; }
+.acp-cmd {
+  display: inline-block;
+  font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+  font-size: 10.5px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+.acp-meta { font-size: 11px; color: var(--muted); }
+.acp-cap-grid { display: flex; flex-wrap: wrap; gap: 3px 14px; }
+.acp-cap { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; color: var(--ink-2); line-height: 1.6; }
+.acp-cap-mark { width: 6px; height: 1px; background: var(--line-2); flex: 0 0 auto; }
+.acp-note { font-size: 11px; line-height: 1.65; color: var(--muted); }
+.dock-root .modal-backend-note { font-size: 10.5px; }
+.dock-root .acp-info-row { padding: 8px 0; }
+.dock-root .acp-info-name { font-size: 12px; }
+.dock-root .acp-note { font-size: 11.5px; }

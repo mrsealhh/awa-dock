@@ -474,8 +474,18 @@
                                 <div @key="b.Id" class="modal-backend-row">
                                     <span class="@("backend-dot " + (b.Id == AgentEventParser.BackendClaude ? "bd-amber" : b.Id == AgentEventParser.BackendOpenCode ? "bd-blue" : b.Id == AgentEventParser.BackendCodex ? "bd-emerald" : "bd-violet"))"></span>
                                     <div class="modal-backend-copy">
-                                        <text class="modal-backend-name">@b.Name</text>
+                                        <div class="modal-backend-head">
+                                            <text class="modal-backend-name">@b.Name</text>
+                                            @if (b.Vendor == "ACP Agent" || b.Tagline.Contains("ACP"))
+                                            {
+                                                <span class="acp-badge" title="Agent Client Protocol">ACP</span>
+                                            }
+                                        </div>
                                         <text class="modal-backend-tag">@b.Tagline</text>
+                                        @if (b.Id != AgentEventParser.BackendDemo && b.Id != AgentEventParser.BackendOpenCode && b.Installed && !(b.Vendor == "ACP Agent" || b.Tagline.Contains("ACP")))
+                                        {
+                                            <text class="modal-backend-note">可安装 ACP 适配器（claude-agent-acp / codex-acp），否则走 JSONL 回退</text>
+                                        }
                                     </div>
                                     @if (b.Installed || b.IsDemo)
                                     {
@@ -495,6 +505,47 @@
                                     }
                                 </div>
                             }
+                        </div>
+                    </div>
+
+                    <div class="modal-section">
+                        <text class="modal-section-title">ACP 协议连接</text>
+                        <div class="acp-info-card">
+                            <div class="acp-info-row">
+                                <div class="acp-info-label">
+                                    <text class="acp-info-name">OpenCode</text>
+                                </div>
+                                <div class="acp-info-body">
+                                    <div class="acp-cmd-line">
+                                        <span class="acp-cmd">opencode acp</span>
+                                        <span class="acp-meta">JSON-RPC 2.0 over stdio</span>
+                                        <span class="acp-badge">ACP v1</span>
+                                    </div>
+                                    <div class="acp-cap-grid">
+                                        <span class="acp-cap"><span class="acp-cap-mark"></span><text>流式文本与思考</text></span>
+                                        <span class="acp-cap"><span class="acp-cap-mark"></span><text>工具调用与 Diff</text></span>
+                                        <span class="acp-cap"><span class="acp-cap-mark"></span><text>权限审批</text></span>
+                                        <span class="acp-cap"><span class="acp-cap-mark"></span><text>多轮 session 与 resume</text></span>
+                                        <span class="acp-cap"><span class="acp-cap-mark"></span><text>子 Agent 子会话事件</text></span>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="acp-info-row">
+                                <div class="acp-info-label">
+                                    <text class="acp-info-name">Claude Code / Codex</text>
+                                </div>
+                                <div class="acp-info-body">
+                                    <text class="acp-note">可选 ACP 适配器 claude-agent-acp、claude-code-acp、codex-acp；检测到即自动切到 ACP，否则回退 JSONL 一次性执行（AWADOCK_LEGACY_CLI=1 可强制回退 OpenCode）。</text>
+                                </div>
+                            </div>
+                            <div class="acp-info-row">
+                                <div class="acp-info-label">
+                                    <text class="acp-info-name">运行边界</text>
+                                </div>
+                                <div class="acp-info-body">
+                                    <text class="acp-note">浏览器端为离线演示；桌面端 ACP 进程只在本机运行，密钥沿用各 CLI 登录态。</text>
+                                </div>
+                            </div>
                         </div>
                     </div>
 
