@@ -1,0 +1,367 @@
+@namespace AwaDock.Components
+@using AwaDock.Core
+
+<div class="tt-panel" role="region" aria-label="时间旅行">
+    <div class="tt-head">
+        <span class="tt-head-ico"><AppIcon Name="clock" Class="ic-sm" /></span>
+        <div class="tt-head-copy">
+            <text class="tt-title">时间旅行</text>
+            <text class="tt-sub">@HeadSub()</text>
+        </div>
+        <span class="tt-grow"></span>
+        <div class="@("tt-head-btn tt-capture" + (Store.TimeTravelRestoring.Value || Store.TimeTravelBusy.Value ? " is-disabled" : ""))" role="button" tabindex="0" title="立即为当前工作区和对话创建快照" aria-label="创建快照" @onclick="CaptureNow">
+            <AppIcon Name="plus" Class="ic-xs" />
+            <text>快照</text>
+        </div>
+        <div class="@("tt-head-btn tt-refresh" + (Store.SnapshotsLoading.Value ? " is-spin" : ""))" role="button" tabindex="0" title="刷新快照列表" aria-label="刷新快照" @onclick="Refresh">
+            <AppIcon Name="refresh" Class="ic-xs" />
+        </div>
+        <div class="tt-head-btn tt-close" role="button" tabindex="0" title="关闭时间旅行面板" aria-label="关闭时间旅行" @onclick="Close">
+            <AppIcon Name="x" Class="ic-xs" />
+        </div>
+    </div>
+
+    @if (Store.TimeTravelNote.Value.Length > 0)
+    {
+        <div class="tt-note">
+            <AppIcon Name="info" Class="ic-xs" />
+            <text class="tt-note-text">@Store.TimeTravelNote.Value</text>
+        </div>
+    }
+
+    @if (Store.TimeTravelError.Value.Length > 0)
+    {
+        <div class="tt-banner tt-banner-err" role="alert">
+            <AppIcon Name="alert" Class="ic-xs" />
+            <text class="tt-banner-text">@Store.TimeTravelError.Value</text>
+        </div>
+    }
+
+    @if (Store.TimeTravelBackupNote.Value.Length > 0)
+    {
+        <div class="tt-banner tt-banner-ok" title="@Store.TimeTravelBackupNote.Value">
+            <AppIcon Name="shield" Class="ic-xs" />
+            <text class="tt-banner-text">@Store.TimeTravelBackupNote.Value</text>
+        </div>
+    }
+
+    <div class="tt-body">
+        <div class="tt-list">
+            <div class="tt-list-head">
+                <text class="tt-section-title">回合快照</text>
+                <span class="tt-grow"></span>
+                <text class="tt-count">@Snapshots().Count 个</text>
+            </div>
+            @if (Store.SnapshotsLoading.Value && Snapshots().Count == 0)
+            {
+                <div class="tt-list-state">
+                    <AppIcon Name="loader" Class="ic-sm tt-spin" />
+                    <text class="tt-state-text">正在读取快照…</text>
+                </div>
+            }
+            else if (Snapshots().Count == 0)
+            {
+                <div class="tt-list-state">
+                    <AppIcon Name="clock" Class="ic-lg" />
+                    <text class="tt-state-title">还没有快照</text>
+                    <text class="tt-state-text">每完成一轮对话会自动记录工作区与对话边界，也可以点上方「快照」立即创建。</text>
+                </div>
+            }
+            else
+            {
+                @foreach (var snap in Snapshots())
+                {
+                    <div @key="snap.SnapshotId" class="@RowClass(snap)">
+                        <div class="tt-row-main" role="button" tabindex="0" title="@RowTitle(snap)" aria-label="@("查看快照 " + snap.DisplayLabel)" @onclick="() => Select(snap)">
+                            <span class="tt-row-dot"></span>
+                            <div class="tt-row-copy">
+                                <div class="tt-row-top">
+                                    <text class="tt-row-label">@snap.DisplayLabel</text>
+                                    @if (snap.SkippedCount > 0)
+                                    {
+                                        <span class="tt-row-chip"><text>跳过 @snap.SkippedCount</text></span>
+                                    }
+                                </div>
+                                <text class="tt-row-sub">@RowSub(snap)</text>
+                            </div>
+                        </div>
+                        <div class="tt-row-del" role="button" tabindex="0" title="删除该快照" aria-label="@("删除快照 " + snap.DisplayLabel)" @onclick="() => Delete(snap)">
+                            <AppIcon Name="trash" Class="ic-xs" />
+                        </div>
+                    </div>
+                }
+            }
+        </div>
+
+        <div class="tt-preview">
+            @if (Store.TimeTravelBusy.Value && Store.SnapshotPreview.Value is null)
+            {
+                <div class="tt-preview-state">
+                    <AppIcon Name="loader" Class="ic-sm tt-spin" />
+                    <text class="tt-state-text">正在计算与当前工作区的差异…</text>
+                </div>
+            }
+            else if (ShowPreview() is { } preview)
+            {
+                <div class="tt-preview-head">
+                    <div class="tt-preview-copy">
+                        <text class="tt-preview-title">@preview.Meta.DisplayLabel</text>
+                        <text class="tt-preview-sub">@PreviewSub(preview)</text>
+                    </div>
+                    <div class="tt-preview-chips">
+                        <span class="tt-chip tt-chip-add"><text>+@preview.Diff.AddedLines</text></span>
+                        <span class="tt-chip tt-chip-del"><text>−@preview.Diff.RemovedLines</text></span>
+                    </div>
+                </div>
+                <div class="tt-summary">
+                    <span class="tt-summary-item tt-sum-add"><text>新增 @preview.Diff.AddedCount</text></span>
+                    <span class="tt-summary-item tt-sum-mod"><text>修改 @preview.Diff.ModifiedCount</text></span>
+                    <span class="tt-summary-item tt-sum-del"><text>删除 @preview.Diff.DeletedCount</text></span>
+                    <span class="tt-summary-item"><text>未变 @preview.Diff.UnchangedCount</text></span>
+                </div>
+                <div class="tt-files">
+                    @if (!preview.Diff.HasChanges)
+                    {
+                        <div class="tt-same">
+                            <AppIcon Name="check-circle" Class="ic-sm" />
+                            <text class="tt-state-text">工作区当前内容与该快照一致；仍可把对话回退到该回合边界。</text>
+                        </div>
+                    }
+                    else
+                    {
+                        @foreach (var file in VisibleChanged(preview.Diff))
+                        {
+                            <div @key="file.RelativePath" class="tt-file">
+                                <div class="tt-file-head">
+                                    <span class="@KindClass(file.Kind)"><text>@KindLabel(file.Kind)</text></span>
+                                    <text class="tt-file-path" title="@file.RelativePath">@file.RelativePath</text>
+                                    <span class="tt-grow"></span>
+                                    @if (file.IsBinary)
+                                    {
+                                        <span class="tt-file-stat"><text>二进制</text></span>
+                                    }
+                                    else
+                                    {
+                                        <span class="tt-file-stat tt-file-add"><text>+@file.AddedLines</text></span>
+                                        <span class="tt-file-stat tt-file-del"><text>−@file.RemovedLines</text></span>
+                                    }
+                                </div>
+                                @if (file.Preview.Length > 0)
+                                {
+                                    <div class="@("tt-diff" + (file.IsBinary ? " tt-diff-binary" : ""))">
+                                        @foreach (var line in PreviewLines(file.Preview))
+                                        {
+                                            <text class="@DiffLineClass(line)">@line</text>
+                                        }
+                                    </div>
+                                }
+                            </div>
+                        }
+                        @if (HiddenFileCount(preview.Diff) > 0)
+                        {
+                            <text class="tt-more">还有 @HiddenFileCount(preview.Diff) 个改动文件未在列表中展开</text>
+                        }
+                    }
+                </div>
+            }
+            else
+            {
+                <div class="tt-preview-state">
+                    <AppIcon Name="file-diff" Class="ic-lg" />
+                    <text class="tt-state-title">选择一个快照查看差异</text>
+                    <text class="tt-state-text">预览会列出相对快照新增、修改与删除的文件及逐行差异；恢复代码前会自动备份当前受影响的文件。</text>
+                </div>
+            }
+        </div>
+    </div>
+
+    <div class="tt-actions">
+        <div class="tt-actions-copy">
+            <text class="tt-actions-title">恢复到「@SelectedLabel()」</text>
+            <text class="tt-actions-sub">@ActionNote()</text>
+        </div>
+        <span class="tt-grow"></span>
+        <div class="@ActionClass("tt-btn-code")" role="button" tabindex="0" title="只恢复工作区文件（恢复前自动备份）" aria-label="恢复代码" @onclick="RestoreCode">
+            <AppIcon Name="file-diff" Class="ic-xs" />
+            <text>恢复代码</text>
+        </div>
+        <div class="@ActionClass("tt-btn-conv")" role="button" tabindex="0" title="只回退对话到该快照的条目边界" aria-label="恢复对话" @onclick="RestoreConversation">
+            <AppIcon Name="restore" Class="ic-xs" />
+            <text>恢复对话</text>
+        </div>
+        <div class="@ActionClass("tt-btn-both")" role="button" tabindex="0" title="同时恢复工作区代码并回退对话" aria-label="全部恢复" @onclick="RestoreBoth">
+            <AppIcon Name="layers" Class="ic-xs" />
+            <text>全部恢复</text>
+        </div>
+    </div>
+    <div class="tt-foot">
+        <AppIcon Name="shield" Class="ic-xs" />
+        <text>快照只捕获 300 个文件以内、单文件 256 KB、总计 8 MB 内的内容；超出上限的文件会被跳过且恢复时不会触碰。</text>
+    </div>
+</div>
+
+@code {
+    public AppStore Store { get; set; } = null!;
+    public ChatSession Session { get; set; } = null!;
+
+    const int MaxVisibleFiles = 12;
+
+    IReadOnlyList<TimeTravelSnapshotMeta> Snapshots()
+    {
+        var all = Store.Snapshots.Value;
+        if (all.Count == 0) return Array.Empty<TimeTravelSnapshotMeta>();
+        var list = new List<TimeTravelSnapshotMeta>(all.Count);
+        for (int i = 0; i < all.Count; i++)
+        {
+            var m = all[i];
+            if (m is null) continue;
+            if (m.SessionId.Length > 0 && !string.Equals(m.SessionId, Session.Id, StringComparison.Ordinal)) continue;
+            list.Add(m);
+        }
+        return list;
+    }
+
+    TimeTravelSnapshotMeta? SelectedMeta()
+    {
+        string id = Store.SelectedSnapshotId.Value;
+        if (id.Length == 0) return null;
+        foreach (var m in Snapshots())
+            if (string.Equals(m.SnapshotId, id, StringComparison.Ordinal)) return m;
+        return null;
+    }
+
+    TimeTravelPreview? ShowPreview() =>
+        Store.SelectedSnapshotId.Value.Length > 0 ? Store.SnapshotPreview.Value : null;
+
+    string HeadSub()
+    {
+        int count = Snapshots().Count;
+        if (Store.SnapshotsLoading.Value && count == 0) return "正在读取快照…";
+        if (Store.TimeTravelRestoring.Value) return "正在恢复…";
+        return "每回合自动快照 · 共 " + count + " 个 · 选择快照查看差异";
+    }
+
+    string RowClass(TimeTravelSnapshotMeta snap) =>
+        "tt-row" + (string.Equals(snap.SnapshotId, Store.SelectedSnapshotId.Value, StringComparison.Ordinal) ? " is-active" : "");
+
+    string RowTitle(TimeTravelSnapshotMeta snap)
+    {
+        string title = string.IsNullOrWhiteSpace(snap.Title) ? "未命名会话" : snap.Title;
+        return title + " · " + snap.Workspace;
+    }
+
+    static string RowSub(TimeTravelSnapshotMeta snap)
+    {
+        string sub = snap.FileSummary + " · 对话 " + snap.ItemCount + " 条";
+        if (!string.IsNullOrWhiteSpace(snap.Title)) sub += " · " + snap.Title;
+        return sub;
+    }
+
+    static string PreviewSub(TimeTravelPreview preview) =>
+        "快照 " + preview.Meta.FileCount + " 个文件（" + preview.Meta.SizeLabel + "） · 当前工作区 "
+        + preview.CurrentFileCount + " 个文件（" + WorkspaceFiles.FormatSize(preview.CurrentTotalBytes) + "）";
+
+    static IReadOnlyList<TimeTravelFileDiff> VisibleChanged(TimeTravelDiff diff)
+    {
+        var list = new List<TimeTravelFileDiff>(Math.Min(diff.ChangedCount, MaxVisibleFiles));
+        foreach (var f in diff.Files)
+        {
+            if (f.Kind == TimeTravelChangeKind.Unchanged) continue;
+            list.Add(f);
+            if (list.Count >= MaxVisibleFiles) break;
+        }
+        return list;
+    }
+
+    static int HiddenFileCount(TimeTravelDiff diff) => Math.Max(0, diff.ChangedCount - MaxVisibleFiles);
+
+    static string KindLabel(TimeTravelChangeKind kind) => kind switch
+    {
+        TimeTravelChangeKind.Added => "新增",
+        TimeTravelChangeKind.Modified => "修改",
+        TimeTravelChangeKind.Deleted => "删除",
+        _ => "未变",
+    };
+
+    static string KindClass(TimeTravelChangeKind kind) => kind switch
+    {
+        TimeTravelChangeKind.Added => "tt-kind tt-kind-add",
+        TimeTravelChangeKind.Modified => "tt-kind tt-kind-mod",
+        TimeTravelChangeKind.Deleted => "tt-kind tt-kind-del",
+        _ => "tt-kind",
+    };
+
+    static IReadOnlyList<string> PreviewLines(string? preview)
+    {
+        if (string.IsNullOrEmpty(preview)) return Array.Empty<string>();
+        return preview.Replace("\r\n", "\n").Split('\n');
+    }
+
+    static string DiffLineClass(string line)
+    {
+        if (line.StartsWith("+", StringComparison.Ordinal)) return "tt-dline tt-dline-add";
+        if (line.StartsWith("-", StringComparison.Ordinal)) return "tt-dline tt-dline-del";
+        if (line.StartsWith("…", StringComparison.Ordinal) || line.StartsWith("@@", StringComparison.Ordinal)) return "tt-dline tt-dline-meta";
+        return "tt-dline tt-dline-ctx";
+    }
+
+    string SelectedLabel()
+    {
+        var meta = SelectedMeta();
+        return meta is null ? "未选择快照" : meta.DisplayLabel;
+    }
+
+    string ActionNote()
+    {
+        if (Session.Status.Value == SessionStatus.Running) return TimeTravelRules.RunningSessionMessage;
+        if (Store.TimeTravelRestoring.Value) return "正在恢复，请稍候…";
+        var meta = SelectedMeta();
+        if (meta is null) return "先选择一个快照；恢复代码前会自动备份受影响文件";
+        string conv = "对话边界 " + meta.ItemCount + " 条（当前 " + Session.Items.Value.Count + " 条）";
+        return conv + "；恢复代码前自动备份受影响文件";
+    }
+
+    bool CanRestore() =>
+        !Store.TimeTravelRestoring.Value
+        && !Store.TimeTravelBusy.Value
+        && Session.Status.Value != SessionStatus.Running
+        && SelectedMeta() is not null;
+
+    string ActionClass(string cls) => cls + (CanRestore() ? string.Empty : " is-disabled");
+
+    void Close() => Store.ToggleTimeTravel(Session);
+
+    void Refresh()
+    {
+        if (Store.SnapshotsLoading.Value) return;
+        _ = Store.RefreshSnapshotsAsync(Session);
+    }
+
+    void CaptureNow()
+    {
+        if (Store.TimeTravelRestoring.Value || Store.TimeTravelBusy.Value) return;
+        _ = Store.CaptureSnapshotAsync(Session);
+    }
+
+    void Select(TimeTravelSnapshotMeta snap) => _ = Store.SelectSnapshotAsync(snap.SnapshotId);
+
+    void Delete(TimeTravelSnapshotMeta snap) => _ = Store.DeleteSnapshotAsync(snap.SnapshotId);
+
+    void RestoreCode()
+    {
+        if (!CanRestore()) return;
+        _ = Store.RestoreCodeAsync(Store.SelectedSnapshotId.Value);
+    }
+
+    void RestoreConversation()
+    {
+        if (!CanRestore()) return;
+        _ = Store.RestoreConversationAsync(Store.SelectedSnapshotId.Value);
+    }
+
+    void RestoreBoth()
+    {
+        if (!CanRestore()) return;
+        _ = Store.RestoreBothAsync(Store.SelectedSnapshotId.Value);
+    }
+}

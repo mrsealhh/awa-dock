@@ -249,6 +249,7 @@ public sealed partial class AppStore
                 s.Cts = null;
             }
             ScheduleSaveSessions();
+            if (_host is ITimeTravelHost) _ = CaptureTurnSnapshotAsync(s);
         }
     }
 

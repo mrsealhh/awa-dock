@@ -10,7 +10,21 @@
         <span class="@StatusPillClass()"><span class="@StatusDotClass()"></span><text>@StatusText()</text></span>
         <span class="chat-meta-stat" title="本轮会话累计 Token"><AppIcon Name="zap" Class="ic-xs" /><text>@Tok(Session.Usage.Value.TotalTokens)</text></span>
         <span class="chat-meta-stat" title="按后端上报的调用成本"><text>@Cost(Session.Usage.Value.CostUsd)</text></span>
+        <span class="chat-meta-sep"></span>
+        <div class="@TimeTravelToggleClass()" role="button" tabindex="0" title="时间旅行：查看每回合快照并恢复工作区或对话" aria-label="打开时间旅行" @onclick="() => Store.ToggleTimeTravel(Session)">
+            <AppIcon Name="clock" Class="ic-xs" />
+            <text>时间旅行</text>
+            @if (SnapshotCount() > 0)
+            {
+                <span class="tt-toggle-count"><text>@SnapshotCount()</text></span>
+            }
+        </div>
     </div>
+
+    @if (Store.TimeTravelOpen.Value && Store.TimeTravelSessionId.Value == Session.Id)
+    {
+        <TimeTravelPanel Store="Store" Session="Session" />
+    }
 
     <div class="chat-transcript" @ref="_scrollRef">
         @if (Session.Items.Value.Count == 0)
@@ -337,6 +351,7 @@
             Root?.RequestAfterLayout(ScrollToEnd);
         });
         Root?.RequestAfterLayout(ScrollToEnd);
+        if (Store.SupportsTimeTravel) _ = Store.EnsureSnapshotsLoadedAsync(Session);
     }
 
     protected override void OnUnmount()
@@ -582,6 +597,14 @@
     static string Tok(long n) => AppStore.FmtTokens(n);
     static string Cost(decimal c) => AppStore.FmtCost(c);
     static string Dur(double ms) => AppStore.FmtDuration(ms);
+
+    int SnapshotCount() => Store.SnapshotCountFor(Session);
+
+    string TimeTravelToggleClass()
+    {
+        bool open = Store.TimeTravelOpen.Value && Store.TimeTravelSessionId.Value == Session.Id;
+        return "tt-toggle" + (open ? " is-on" : "");
+    }
 
     static string FormatMs(long ms) => ms < 1000
         ? ms.ToString(CultureInfo.InvariantCulture) + " ms"
