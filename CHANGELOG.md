@@ -1,5 +1,29 @@
 ﻿# Changelog
 
+## v1.6.0 — 2026-12-24
+
+### 统一模型与账户中心
+- 新增 `AwaDock.Core/ModelProfiles.cs`：供应商预设（OpenCode / Claude Code / Codex / Anthropic / OpenAI / DeepSeek / Ollama / 自定义）、账户（CLI 登录 / OAuth / 环境变量引用，只存变量名不存明文密钥）、按角色（主对话 / 规划 / 子 Agent / 提交）的模型档案与 ACP 配置映射；AOT 源生成 JSON。
+- 新增 `AppStore.Profiles` 与设置弹窗「模型与账户」区：账户 / 档案增删改、角色默认、重置默认、应用到当前会话；真实 ACP 会话复用 `session/set_config_option`，演示会话更新模型显示并提示。
+- 账户引用守卫：仍被档案引用的账户禁止删除 / 变更供应商。
+
+### 扩展中心（MCP / Skills / Plugins）
+- 新增 `AwaDock.Core/ExtensionsCatalog.cs`、`IExtensionsHost` 与桌面 / 演示宿主实现：安全读写工作区 `opencode.json`（保留 `$schema` 与未知字段，原子写回、损坏 JSON 不覆盖），MCP 本地 / 远程增删启停，Plugins 增删启停，Skills 从 `.opencode/skills`、`.opencode/commands` 与全局目录发现并解析 frontmatter 与正文预览。
+- 右侧栏新增「扩展」面板（栏位顺序：改动 / Git / 文件 / 扩展 / Agent Hub / Token / 终端）：MCP / Skills / Plugins 三个页签、计数、校验与错误提示、重载配置提示新会话生效；演示端提供完整内存样例。该面板仅右侧停靠，不改变 `DockEngine` 的窗口枚举。
+
+### 诊断日志中心与系统通知
+- 新增 `AwaDock.Core/DiagnosticsLog.cs`：500 条环形缓冲、单调 ID、级别 / 来源 / 关键词过滤、统计与 Markdown / JSON 导出。
+- 底部面板新增「终端 / 诊断日志」页签与 `DiagnosticsPanel`：自动捕获 Toast、Agent 回合 / 权限等待、文件保存事件；支持过滤、搜索、清空、导出预览与复制、通知开关。
+- 新增 `INotificationHost`：桌面端通过隐藏 PowerShell `NotifyIcon` 气泡通知（环境变量传参防注入、4 秒超时、失败安全降级），演示端记录内存通知；Agent 回合完成 / 失败触发通知，开关持久化到 `awadock.notify.enabled.v1`。
+
+### Git 部分暂存与提交详情
+- 新增 `AwaDock.Core/GitPatch.cs`：解析 unified diff（多文件 / 多 hunk / 重命名 / 二进制 / 无尾换行），重建单 hunk 补丁并限制 1 MB；PowerShell 安全 Base64 临时文件 + `git apply --cached --whitespace=nowarn`（取消暂存 `--reverse`）。
+- GitPanel 文件行新增「差异 / 已暂存差异」抽屉，hunk 卡片支持「暂存此块 / 取消暂存此块」并刷新状态；提交图行可点击展开提交详情（元信息、文件统计、patch 预览）。
+
+### 质量与版本
+- 新增 49 个 Git 部分暂存 Core 测试 + 9 个 UI 测试、13 个诊断 Core 测试 + 8 个 UI 测试、12 个扩展 Core 测试 + 11 个 UI 测试、28 个模型档案 Core 测试 + 10 个 UI 测试。
+- 合计 **422 core + 192 headless UI = 614 条全部通过**，版本号升至 v1.6.0。
+
 ## v1.5.0 — 2026-12-24
 
 ### Time Travel 回合快照（补齐 OMP Studio 首位差距）

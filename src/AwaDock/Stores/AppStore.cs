@@ -19,7 +19,7 @@ namespace AwaDock.Stores;
 /// </summary>
 public sealed partial class AppStore : IDisposable
 {
-    public const string AppVersion = "1.5.0";
+    public const string AppVersion = "1.6.0";
     public const string RepoUrl = "https://github.com/mrsealhh/awa-dock";
     public const string PagesUrl = "https://mrsealhh.github.io/awa-dock/";
     public const string AwaUiUrl = "https://awaui.com";

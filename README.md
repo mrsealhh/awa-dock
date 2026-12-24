@@ -14,16 +14,16 @@
   <img alt=".NET" src="https://img.shields.io/badge/.NET-10%20%2F%20C%2314-512bd4?style=flat-square" />
   <img alt="AwAUI" src="https://img.shields.io/badge/AwAUI-0.3.8-1b6fc9?style=flat-square" />
   <img alt="platform" src="https://img.shields.io/badge/platform-Desktop%20%7C%20WebAssembly-0f766e?style=flat-square" />
-  <img alt="tests" src="https://img.shields.io/badge/tests-320%20core%20%2B%20154%20headless%20UI-22a06b?style=flat-square" />
+  <img alt="tests" src="https://img.shields.io/badge/tests-422%20core%20%2B%20192%20headless%20UI-22a06b?style=flat-square" />
   <img alt="ACP" src="https://img.shields.io/badge/ACP-v1%20stdio%20JSON--RPC-1f6b52?style=flat-square" />
-  <img alt="NativeAOT" src="https://img.shields.io/badge/NativeAOT-~19%20MB-d97706?style=flat-square" />
+  <img alt="NativeAOT" src="https://img.shields.io/badge/NativeAOT-~21%20MB-d97706?style=flat-square" />
   <img alt="license" src="https://img.shields.io/badge/license-MIT-f0a24a?style=flat-square" />
 </p>
 
 > 🎮 **在线试玩（免安装，浏览器 WebAssembly 离线演示）**：<https://mrsealhh.github.io/awa-dock/>
 > ✨ **直达 Agent Hub（深色）**：<https://mrsealhh.github.io/awa-dock/?dark=1&tool=agents&fresh=1>
-> ⬇️ **Windows 便携版（NativeAOT 单文件，约 19 MB，免安装）**：<https://github.com/mrsealhh/awa-dock/releases/latest/download/AwaDock.exe>
-> 🏆 参赛作品：**AwAUI 24 小时 AI 造物赛**（2026-12-23 ~ 12-24），当前 **v1.5.0**
+> ⬇️ **Windows 便携版（NativeAOT 单文件，约 21 MB，免安装）**：<https://github.com/mrsealhh/awa-dock/releases/latest/download/AwaDock.exe>
+> 🏆 参赛作品：**AwAUI 24 小时 AI 造物赛**（2026-12-23 ~ 12-24），当前 **v1.6.0**
 
 ![AwaDock 桌面端 · 浅色主界面](docs/assets/screenshot-light-main.png)
 
@@ -51,7 +51,10 @@
 | 想确认工作区里有什么文件、快速预览或直接改两行 | **工作区文件面板 + 文本编辑器**：右侧栏「工作区文件」列出项目文件（忽略 `.git/bin/obj/node_modules` 等），支持路径筛选、文本 / Markdown 预览、Ctrl+S 编辑保存、脏状态与切换确认、语言与大小标识、二进制 / 截断保护，并支持栅格图片内联预览 |
 | 改坏了代码 / 对话跑偏了，想回退到某一回合之前 | **Time Travel 回合快照**：每轮结束自动保存工作区快照与对话边界，按文件展示新增 / 修改 / 删除与行级差异预览；可选「恢复代码 / 恢复对话 / 全部恢复」，恢复前自动写出备份，运行中的会话拒绝恢复 |
 | 会话越开越多，找不到上次的讨论，改个名、删掉或归档要翻配置 | **会话管理与命令面板**：会话重命名 / 删除 / 归档 / 取消归档、Markdown 与 JSON 导出、跨会话全局搜索（标题 / 消息 / 工具输出 / Diff）、`Ctrl+K` 搜索与 `Ctrl+Shift+P` 命令面板（布局、面板、主题、新建会话等一键盘执行） |
-| Git 只能提交，切分支 / 开 worktree / 看提交历史还得切终端 | **Git 进阶面板**：本地分支列表与切换 / 新建、Worktree 列表 / 创建 / 移除 / 一键切换工作区、带图形前缀与 ref 标签的提交图；与暂存 / 提交 / Fetch / Pull / Push 共用同一面板 |
+| Git 只能提交，切分支 / 开 worktree / 看提交历史还得切终端 | **Git 进阶面板**：本地分支列表与切换 / 新建、Worktree 列表 / 创建 / 移除 / 一键切换工作区、带图形前缀与 ref 标签的提交图；文件级 hunk 差异查看与「暂存此块 / 取消暂存此块」，提交详情（文件统计 + patch 预览）；与暂存 / 提交 / Fetch / Pull / Push 共用同一面板 |
+| 模型、账户和不同角色的模型偏好只能记在脑子里，切模型要手改 CLI 配置 | **模型与账户中心**：内置 OpenCode / Claude Code / Codex / Anthropic / OpenAI / DeepSeek / Ollama / 自定义供应商预设；账户支持 CLI 登录 / OAuth / 环境变量引用（只存变量名不存明文密钥）；按主对话 / 规划 / 子 Agent / 提交 角色维护模型配置（模型 / 思考强度 / 模式），一键应用到当前 ACP 会话并持久化 |
+| MCP、Skills、Plugins 散落在配置文件里，增删启停要手改 JSON | **扩展中心**：右侧「扩展」面板管理 MCP 服务器（本地 / 远程、启停、增删）、Skills（自动发现工作区与全局技能、正文预览）、Plugins（增删启停）；保留 `opencode.json` 未知字段与 `$schema`，原子写回，重载提示新会话生效；不启动任何 MCP 进程，配置交由 CLI 读取 |
+| 出了问题只能翻终端，Agent 跑完 / 出错时切走就错过 | **诊断日志中心 + 系统通知**：底部面板新增「诊断日志」页签，自动记录 Toast、Agent 回合 / 权限等待、文件保存等事件；级别 / 来源 / 关键词过滤、Markdown / JSON 导出、清空；Agent 完成 / 失败触发桌面系统通知并可持久化开关 |
 
 ### 真实能力，不是静态效果图
 
@@ -63,6 +66,10 @@
 - **工作区文件编辑与图片预览**：桌面端通过 `IWorkspaceWriteHost` 原子写回 UTF-8 无 BOM 文本，路径复用工作区越界校验（拒绝 `..` 与绝对路径），1 MB 编辑上限与 2 MB 图片上限保护；浏览器演示端支持内存内保存并即时反映到文件列表与预览。
 - **Git 进阶操作**：Core 侧纯函数构造并校验分支名 / worktree 路径（拒绝对选项与 shell 注入的非法输入），解析 `git for-each-ref` 分支、`git worktree list --porcelain`、`git log --graph` 提交图；GitPanel 支持分支切换 / 新建、Worktree 创建 / 移除 / 切换为当前工作区、ref 标签与图前缀渲染。
 - **会话管理 / 搜索 / 命令面板**：`SessionExport` 输出 AOT 安全的 Markdown / JSON，`SessionSearch` 做跨会话检索并按标题命中优先排序；`AppStore.Sessions` 统一处理重命名、删除、归档、导出与命令分发，`Ctrl+K` / `Ctrl+Shift+P` / `Esc` 全局快捷键在 `MainView` 绑定。
+- **模型与账户中心**：`ModelProfiles` 纯模型 + 源生成 JSON 持久化到 `awadock.profiles.v1`；应用配置时把档案映射到当前会话的 ACP `configOptions` 并复用 `session/set_config_option`，演示会话回退为更新模型显示并提示；账户引用守卫防止删除仍被档案引用的账户。
+- **扩展中心**：`ExtensionsCatalog` 解析 / 修改 `opencode.json` 的 `mcp` 与 `plugin`，保留未知字段；Skills 从 `.opencode/skills/*/SKILL.md`、`.opencode/commands/*.md` 与全局配置目录发现并解析 frontmatter；桌面宿主原子写回，演示宿主提供完整内存样例，右上角「扩展」入口（右侧栏第 4 项）打开面板。
+- **诊断日志与通知**：`DiagnosticsLog` 提供 500 条环形缓冲、级别 / 来源 / 搜索过滤与 Markdown / JSON 导出；`ShowToast` 与 Agent 回合事件自动入日志；通知开关持久化到 `awadock.notify.enabled.v1`，桌面端通过 PowerShell 隐藏窗口调用 `NotifyIcon.ShowBalloonTip`，非 Windows / 失败时安全降级。
+- **Git 部分暂存与提交详情**：`GitPatch` 解析 unified diff 并重建单 hunk 补丁，PowerShell 安全的 Base64 临时文件 + `git apply --cached --whitespace=nowarn`（取消暂存用 `--reverse`）；`git show` 详情解析为文件统计与 patch 预览；全流程有 1 MB 补丁上限与 SHA / 路径注入校验。
 - **ACP 设置可视化**：设置与关于弹窗展示 ACP 传输（`opencode acp` / JSON-RPC 2.0 over stdio / ACP v1）、支持能力、子 Agent 会话以及 Claude Code / Codex 适配器配置说明。
 - **Claude Code / Codex**：两者当前版本没有原生 ACP 入口；桌面端会自动探测 `claude-agent-acp` / `claude-code-acp` / `codex-acp` 适配器，存在即按 ACP 启动，否则回退已实测的 `claude -p stream-json` / `codex exec --json` 一次性 JSONL 通道。设置环境变量 `AWADOCK_LEGACY_CLI=1` 可强制 OpenCode 也走旧 JSONL 通道。
 - **离线演示后端（全平台）**：没有配置任何 CLI 也能完整体验「思考 → 读取 → 编辑 Diff → 运行测试 → 总结 + 用量」的流式工作流；浏览器端与桌面端共用同一套 UI 与状态。
@@ -116,7 +123,7 @@ cd awa-dock
 # 2. 运行桌面端（Debug，默认带 F12 DevTools）
 dotnet run --project src\AwaDock.Desktop\AwaDock.Desktop.csproj
 
-# 3. 全部测试（320 条核心 + 154 条无头 UI 集成 = 474 条）
+# 3. 全部测试（422 条核心 + 192 条无头 UI 集成 = 614 条）
 dotnet test AwaDock.slnx
 
 # 4. 发布 NativeAOT 单文件（Windows x64，输出 artifacts\AwaDock.exe）
@@ -188,18 +195,20 @@ python -m http.server 8080 --directory artifacts\browser\wwwroot
 | 面板 | 内容 | 数据来源 |
 | --- | --- | --- |
 | **文件改动 Changes** | 按文件聚合当前会话所有 `edit/write` 工具卡片：文件路径、增删行数、编辑次数、完整 Diff（点卡片折叠 / 展开，默认展开第一个） | `AppStore.CurrentChanges()` 从会话条目计算 |
-| **Git 工作区 Git** | 当前分支与本地分支列表（切换 / 新建 / 过滤）、Worktree 列表（创建 / 移除 / 切换工作区）、porcelain v2 文件列表与工作区 Diff、带图前缀与 ref 标签的最近 40 条提交图、提交 / 暂存 / Fetch / Pull / Push | 桌面端真实 `git` 命令；浏览器显示演示快照 |
+| **Git 工作区 Git** | 当前分支与本地分支列表（切换 / 新建 / 过滤）、Worktree 列表（创建 / 移除 / 切换工作区）、porcelain v2 文件列表与 Diff 抽屉（hunk 级暂存 / 取消暂存）、带图前缀与 ref 标签的最近 40 条提交图（点击查看提交详情：文件统计 + patch）、提交 / 暂存 / Fetch / Pull / Push | 桌面端真实 `git` 命令；浏览器显示演示快照 |
+| **扩展 Extensions** | MCP 服务器（本地 / 远程、启停、增删）、Skills（发现 / 说明 / 正文预览）、Plugins（增删启停）；配置路径、重载、错误与空状态 | `IExtensionsHost`：桌面端原子读写工作区 `opencode.json` + 技能目录扫描；演示端内存样例 |
 | **工作区文件 Files** | 文件列表与路径筛选、文本 / Markdown 预览、文本编辑（编辑 / 保存 / 脏状态 / 切换确认 / Ctrl+S）、栅格图片预览、二进制与 512 KB 预览截断 / 1 MB 编辑上限保护 | `IHostServices` 文件读取 + `IWorkspaceWriteHost` / `IWorkspaceMediaHost` 写入与图片读取 |
 | **Time Travel** | 每回合快照（文件数 / 体积 / 时间）、选择快照看文件级差异预览、恢复代码 / 恢复对话 / 全部恢复、恢复前自动备份、手动快照与刷新 | `ITimeTravelHost`：桌面端落盘快照与备份，演示端内存快照 |
 | **Agent Hub** | 主 Agent 卡片（生命周期状态、模型、工具次数、请求数、输入 / 输出 Token、耗时）+ 子 Agent 卡片 + 本机后端可用性与「设为默认」 | 会话状态 + `IHostServices.DetectBackends()` |
 | **Token 用量** | 当前会话总览（Token / 请求 / 耗时 / 成本）、五类 Token 占比堆叠条与列表、全部会话 Token 排行 | 事件累计的 `SessionUsage` |
-| **命令面板 Terminal** | 暗色终端风格输出、快捷命令芯片、历史命令、实时执行状态；`git` 命令完成后自动刷新 Git 面板 | 桌面端 PowerShell；浏览器返回演示说明 |
+| **终端 / 诊断日志** | 终端：暗色输出、快捷命令、历史、实时执行；诊断日志：级别 / 来源 / 搜索过滤、通知开关、清空、Markdown / JSON 导出预览 | 桌面端 PowerShell；诊断日志来自 `AppStore.Diagnostics` 事件记录 |
 
 ### 4. 其它产品细节
 
 - **后端探测**：桌面端扫描 `PATH` 中的 `opencode / claude / codex`（`.exe/.cmd/.bat/.ps1`）；不可用的后端起会话时自动回退 Demo 并明确提示。
 - **工作区**：顶栏卡片 / 设置弹窗切换；桌面端调用 `Platform.Files.PickFolderAsync` 原生对话框，浏览器提示使用演示工作区。
-- **设置与关于**：双主题预览卡、布局模板网格、恢复默认布局、工作区、后端列表、快捷键说明、GitHub / 在线试玩 / AwAUI 官网链接、AI 工具声明。
+- **设置与关于**：双主题预览卡、布局模板网格、恢复默认布局、工作区、后端列表、「模型与账户」区（供应商预设、账户管理、按角色默认模型、应用到当前会话）、快捷键说明、GitHub / 在线试玩 / AwAUI 官网链接、AI 工具声明。
+- **系统通知**：Agent 回合完成 / 出错时触发桌面气泡通知（Windows PowerShell `NotifyIcon`，隐藏窗口、4 秒超时、失败安全降级），通知开关写入 `awadock.notify.enabled.v1`；演示宿主记录内存通知。
 - **会话操作与全局搜索**：侧栏会话行 `⋯` 菜单与命令面板可重命名 / 归档 / 导出 / 删除；导出弹窗支持 Markdown / JSON 切换与复制；`Ctrl+K` 全局搜索会同时检索标题、消息与工具输出并跳转到命中会话；命令面板覆盖全部布局、面板、主题、刷新与当前会话操作。
 - **Toast 轻提示与自动消失**；`Dispose` 时取消所有运行中的 CLI 进程并持久化偏好。
 - **头等无障碍基础**：所有可点击 `role="button" tabindex="0"` + `aria-label` / `title`，便于后续键盘与读屏扩展。
@@ -209,17 +218,17 @@ python -m http.server 8080 --directory artifacts\browser\wwwroot
 ## 架构
 
 ```
-┌────────────────────────────── AwaDock.Core（纯 C#，无 UI / 无第三方依赖，320 单测）──────────────────────────────┐
-│ DockEngine / DockState / DockJson      MarkdownLite       DiffUtil       GitCatalog      GitCommands            │
+┌────────────────────────────── AwaDock.Core（纯 C#，无 UI / 无第三方依赖，422 单测）──────────────────────────────┐
+│ DockEngine / DockState / DockJson      MarkdownLite       DiffUtil       GitCatalog / GitCommands / GitPatch      │
 │ AgentEventParser（OpenCode · Claude · Codex）              ToolPresenter  DemoCatalog（3 场演示会话 + 流式脚本）  │
-│ SessionExport / SessionSearch   TimeTravel（快照模型 + 差异 + JSON 源生成）   WorkspaceFiles（读写校验 / 图片）  │
+│ SessionExport / SessionSearch   TimeTravel   WorkspaceFiles   ModelProfiles   ExtensionsCatalog   DiagnosticsLog   │
 └───────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
                     ▲ 被 UI 与宿主共同引用
 ┌────────────────────────────── AwaDock（共享 UI 核心，.awaui + CSS，AOT 安全）──────────────────────────────┐
-│ AppStore（State<T> 响应式仓库：Dock / Sessions / Git / Terminal / Time Travel / 文件 / 偏好）  IHostServices（宿主抽象）│
-│ MainView.awaui（顶栏·侧栏·标签·舞台·浮窗·吸附预览·分屏线·右栏·终端·设置·命令面板）  MainView.awaui.cs（拖拽/吸附/分栏）│
-│ ChatPane · TimeTravelPanel · MarkdownView · DiffView · GitPanel · ChangesPanel · AgentsPanel · FilesPanel · UsagePanel │
-│ TerminalPanel · CommandPalette · SessionDialogs · SessionRow · AppIcon   Styles/app.css（设计令牌 + 双主题 + 组件样式）│
+│ AppStore（State<T> 响应式仓库：Dock / Sessions / Git / Terminal / Time Travel / 文件 / 模型与账户 / 扩展 / 诊断 / 偏好） IHostServices │
+│ MainView.awaui（顶栏·侧栏·标签·舞台·浮窗·吸附预览·分屏线·右栏·终端·设置·命令面板）  MainView.awaui.cs（拖拽/吸附/分栏/快捷键）│
+│ ChatPane · TimeTravelPanel · MarkdownView · DiffView · GitPanel · ChangesPanel · AgentsPanel · FilesPanel · ExtensionsPanel        │
+│ ProfilesPanel · DiagnosticsPanel · TerminalPanel · CommandPalette · SessionDialogs · SessionRow · AppIcon   Styles/app.css        │
 └───────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
         ▲                                                    ▲
 ┌───────┴──────────────────────┐              ┌───────────────┴─────────────────────────┐
@@ -236,13 +245,13 @@ python -m http.server 8080 --directory artifacts\browser\wwwroot
 ```
 awa-dock/
 ├─ src/
-│  ├─ AwaDock.Core/        DockEngine · AgentModels · AgentParsers · DiffUtil · MarkdownLite · GitCatalog/GitCommands · SessionExport/SessionSearch · TimeTravel · WorkspaceFiles · DemoCatalog
+│  ├─ AwaDock.Core/        DockEngine · AgentModels · AgentParsers · DiffUtil · MarkdownLite · GitCatalog/GitCommands/GitPatch · SessionExport/SessionSearch · TimeTravel · WorkspaceFiles · ModelProfiles · ExtensionsCatalog · DiagnosticsLog · DemoCatalog
 │  ├─ AwaDock/             共享 UI：Pages / Components / Stores / Services / Styles（AwaDock.csproj）
-│  ├─ AwaDock.Desktop/     桌面宿主：Program（含 --agent-check 自检）+ DesktopHostServices（编辑器/Time Travel partial）+ 内嵌中文字体
+│  ├─ AwaDock.Desktop/     桌面宿主：Program（含 --agent-check 自检）+ DesktopHostServices（编辑器/Time Travel/扩展/通知 partial）+ 内嵌中文字体
 │  └─ AwaDock.Browser/     WebAssembly 宿主：Program + wwwroot（index.html / main.js / 图标 / 字体）
 ├─ tests/
-│  ├─ AwaDock.CoreTests/   320 条：布局 / 解析 / 导出搜索 / Git 进阶 / 文件读写 / Time Travel 等纯逻辑
-│  └─ AwaDock.Tests/       154 条 AwAUI.Headless 集成测试（真实挂载 MainView，模拟点击与输入）
+│  ├─ AwaDock.CoreTests/   422 条：布局 / 解析 / 导出搜索 / Git 进阶与部分暂存 / 文件读写 / Time Travel / 模型账户 / 扩展 / 诊断日志
+│  └─ AwaDock.Tests/       192 条 AwAUI.Headless 集成测试（真实挂载 MainView，模拟点击与输入）
 ├─ scripts/                release-desktop.ps1（NativeAOT）· deploy-browser.ps1（gh-pages）
 ├─ tools/                  make_icon.py · screenshot-desktop.ps1 · ui-drag-test.ps1
 ├─ docs/assets/            界面截图与图标
@@ -257,8 +266,8 @@ awa-dock/
 - **细粒度响应式**：`State<T>` / `State<T>.Update` 承载布局、逐会话条目流、用量、Git、终端输出与偏好；`Reactive.Effect` 驱动对话自动滚底；`Ref<Element>` + `GetBoundingClientRect` 完成指针坐标 → 归一化布局换算。
 - **原生指针交互**：`@onpointerdown/@onpointermove/@onpointerup/@onpointercancel`、`PointerId` 指针捕获、`KeyEvent`（Enter / Shift+Enter 发送与换行）、`InputEvent`。
 - **平台服务**：`Platform.Preferences` 持久化、`Platform.Files.PickFolderAsync`、`Platform.Launcher.LaunchUriAsync`；桌面 / 浏览器仅在宿主层注入差异。
-- **AwAUI.Headless 集成测试**：`UIRoot.Mount(MainView)` + `Input.DispatchClick` 覆盖 154 个真实交互场景（含编辑保存、Time Travel 恢复、Git 分支 / Worktree / 提交图、会话操作与命令面板）；`AwAUI.DevTools` 仅在 Debug 引用，AOT Release 自动裁剪。
-- **NativeAOT + WASM 双头**：同一 UI 核心，桌面端 NativeAOT 单文件（大小见 Release 资产，约 19 MB）；浏览器端 WebAssembly 离线运行（含完整中文字体）。
+- **AwAUI.Headless 集成测试**：`UIRoot.Mount(MainView)` + `Input.DispatchClick` 覆盖 192 个真实交互场景（含编辑保存、Time Travel 恢复、Git 分支 / Worktree / 提交图 / hunk 暂存 / 提交详情、会话操作与命令面板、模型与账户中心、扩展中心、诊断日志与通知）；`AwAUI.DevTools` 仅在 Debug 引用，AOT Release 自动裁剪。
+- **NativeAOT + WASM 双头**：同一 UI 核心，桌面端 NativeAOT 单文件（大小见 Release 资产，约 21 MB）；浏览器端 WebAssembly 离线运行（含完整中文字体）。
 
 ---
 
@@ -268,23 +277,25 @@ awa-dock/
 dotnet test AwaDock.slnx
 ```
 
-- `AwaDock.CoreTests`：**320 passed** — 布局 / 吸附 / 浮窗 / JSON 持久化；OpenCode / Claude / Codex 事件解析与 `ToolPresenter`；`DiffUtil` / `MarkdownLite` / `GitCatalog` / `DemoCatalog`；Git 分支 / Worktree / 提交图命令与解析；会话导出与搜索；文件读写校验与图片检测；Time Travel 快照模型 / 差异 / JSON 往返。
-- `AwaDock.Tests`：**154 passed** — 真实挂载 `MainView` 的 AwAUI.Headless 交互测试：原有工作台、ACP 配置、权限审批、持久化、Git 操作、文件面板外，新增会话重命名 / 删除 / 归档 / 导出 / 搜索 / 命令面板（13）、文件编辑保存 / 脏确认 / 图片预览（14）、分支切换创建 / Worktree / 提交图（9）、Time Travel 快照 / 差异预览 / 恢复与备份（13）。
+- `AwaDock.CoreTests`：**422 passed** — 布局 / 吸附 / 浮窗 / JSON 持久化；OpenCode / Claude / Codex 事件解析与 `ToolPresenter`；`DiffUtil` / `MarkdownLite` / `GitCatalog` / `DemoCatalog`；Git 分支 / Worktree / 提交图与 hunk 补丁构造、提交详情解析；会话导出与搜索；文件读写校验与图片检测；Time Travel 快照模型 / 差异 / JSON 往返；模型与账户档案 / ACP 映射 / 持久化；扩展配置解析与 `opencode.json` 读写、技能解析；诊断日志过滤 / 导出。
+- `AwaDock.Tests`：**192 passed** — 真实挂载 `MainView` 的 AwAUI.Headless 交互测试：原有工作台、ACP 配置、权限审批、持久化、Git 操作、文件面板外，涵盖会话管理 / 搜索 / 命令面板（13）、文件编辑保存 / 脏确认 / 图片预览（14）、分支 / Worktree / 提交图（9）、hunk 级暂存与提交详情（9）、Time Travel 快照 / 差异预览 / 恢复与备份（13）、模型与账户中心（10）、扩展中心（11）、诊断日志与通知（8）。
 - 实机验证：桌面 Debug / NativeAOT Release 启动截图；真实 `opencode` CLI 流式调用（见上）；浏览器 WebAssembly 无头 Chrome 截图；真实鼠标点击 + 拖拽吸附（`tools/ui-drag-test.ps1`）。
 
 **已知限制**
 
 - Codex 的 `file_change` / Claude 的 `Edit` 等没有内联 Diff 文本的后端：`ToolPresenter` 会从 `old_string/new_string` 或补丁文本合成展示用 Diff；对特殊工具的字段映射可能需按实际版本微调。
 - Claude Code / Codex 的可用性取决于本机 CLI 登录与配额；演示环境仅在 OpenCode 上完成了端到端实测。
-- 文件预览支持文本 / Markdown 与常见栅格图片；PDF / Office / 音视频查看与完整编辑器能力仍待补齐；Time Travel 对超大 / 超过 256 KB 的单文件只跳过不捕获（不会误覆盖未能捕获的文件）。
-- 尚未内置 MCP / Skills / Plugins 挂载管理、统一模型与账户 / OAuth 面板、多语言与系统原生多窗口；浏览器端仍为离线演示模式，不连接本地 CLI。
-- 不提供终端 PTY 全交互（vim / top 等），命令面板是「执行并收集输出」模式。
+- 文件预览支持文本 / Markdown 与常见栅格图片；PDF / Office / 音视频查看仍待补齐；Time Travel 对超大 / 超过 256 KB 的单文件只跳过不捕获（不会误覆盖未能捕获的文件）。
+- 模型账户中心不保存 OAuth 令牌或明文 API Key，OAuth / CLI 登录仍沿用本机 CLI 自身凭据；应用模型配置到真实 ACP 会话依赖该会话已返回匹配的 `configOptions`，否则只更新会话显示并提示。
+- 扩展中心只编辑工作区 `opencode.json` 与展示 Skills，不自行启动 / 停止 MCP 进程，配置由 CLI 在下次会话或重启时读取；远程 MCP 的 headers / 环境变量目前仅在配置中保留，尚未在表单内编辑。
+- 桌面系统通知仅实现 Windows 气泡通知（依赖 PowerShell + WinForms）；非 Windows 平台会安全跳过并记录日志。
+- 不提供终端 PTY 全交互（vim / top 等），命令面板是「执行并收集输出」模式；浏览器端仍为离线演示模式，不连接本地 CLI。
 
 **路线图（下一阶段）**
 
-- 统一模型与账户管理（供应商 / OAuth / 按角色指定模型与思考强度）、MCP / Skills / Plugins 动态挂载与配置编辑。
-- 完整编辑器（更多格式预览 / 大文件与冲突合并）、Git 部分暂存与提交详情、内置浏览器与远程工作区（SSH / WSL）。
-- 系统通知、诊断日志中心、多语言与操作系统原生独立多窗口。
+- 完整编辑器增强（PDF / Office / 音视频预览、冲突合并）、内置浏览器、SSH / WSL 远程工作区。
+- 多语言、操作系统原生独立多窗口、移动端访问、更多 Agent 后端适配器。
+- OAuth 账户流程与密钥安全存储、MCP 远程连接真实探测。
 
 ---
 
