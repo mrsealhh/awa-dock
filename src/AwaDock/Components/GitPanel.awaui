@@ -9,7 +9,7 @@
                 <text class="panel-hero-title">@Git().ProjectName</text>
                 <text class="panel-hero-sub">@SubTitle()</text>
             </div>
-            <div class="@("icon-btn" + (Store.GitLoading.Value ? " icon-btn-spin" : ""))" role="button" tabindex="0" title="刷新 git 状态" aria-label="刷新 Git" @onclick="Store.RefreshGit">
+            <div class="@("icon-btn" + (Store.GitLoading.Value ? " icon-btn-spin" : "") + (Store.GitBusy.Value ? " is-disabled" : ""))" role="button" tabindex="0" title="刷新 git 状态" aria-label="刷新 Git" @onclick="Refresh">
                 <AppIcon Name="refresh" Class="ic-sm" />
             </div>
         </div>
@@ -44,6 +44,41 @@
     }
     else
     {
+        <div class="git-actions" role="toolbar" aria-label="Git 远程操作">
+            <div class="@("git-action git-action-pull" + WriteClass())" role="button" tabindex="0" title="git pull --ff-only（仅快进）" aria-label="拉取" @onclick="Pull">
+                <AppIcon Name="corner-down-left" Class="ic-xs" />
+                <text>拉取</text>
+            </div>
+            <div class="@("git-action git-action-push" + WriteClass())" role="button" tabindex="0" title="git push" aria-label="推送" @onclick="Push">
+                <AppIcon Name="arrow-up-right" Class="ic-xs" />
+                <text>推送</text>
+            </div>
+            <div class="@("git-action git-action-fetch" + WriteClass())" role="button" tabindex="0" title="git fetch --prune" aria-label="抓取" @onclick="Fetch">
+                <AppIcon Name="globe" Class="ic-xs" />
+                <text>抓取</text>
+            </div>
+            <div class="@("git-action git-action-refresh" + (Store.GitBusy.Value ? " is-disabled" : ""))" role="button" tabindex="0" title="刷新 git 状态" aria-label="刷新" @onclick="Refresh">
+                <AppIcon Name="refresh" Class="ic-xs" />
+                <text>刷新</text>
+            </div>
+        </div>
+
+        @if (!Store.CanRunProcesses)
+        {
+            <div class="git-readonly-note">
+                <AppIcon Name="info" Class="ic-xs" />
+                <text>浏览器演示只读</text>
+            </div>
+        }
+
+        @if (Store.GitBusy.Value)
+        {
+            <div class="git-busy" role="status" aria-live="polite">
+                <span class="run-dots"><span class="run-dot"></span><span class="run-dot"></span><span class="run-dot"></span></span>
+                <text>@BusyText()</text>
+            </div>
+        }
+
         <div class="panel-section-head">
             <text class="panel-section-title">工作区改动</text>
             <span class="panel-count">@Git().Files.Count</span>
@@ -73,8 +108,63 @@
                             }
                         </div>
                         <text class="git-file-label">@f.Label</text>
+                        @if (Store.CanRunProcesses && !IsConflict(f))
+                        {
+                            <div class="git-file-actions">
+                                @if (IsUnstaged(f))
+                                {
+                                    <div class="@("git-file-btn git-file-stage" + WriteClass())" role="button" tabindex="0" title="git add -- 暂存此文件" aria-label="暂存" @onclick="() => StageFile(f.Path)">
+                                        <text>暂存</text>
+                                    </div>
+                                }
+                                @if (IsStaged(f))
+                                {
+                                    <div class="@("git-file-btn git-file-unstage" + WriteClass())" role="button" tabindex="0" title="git restore --staged -- 取消暂存此文件" aria-label="取消暂存" @onclick="() => UnstageFile(f.Path)">
+                                        <text>取消暂存</text>
+                                    </div>
+                                }
+                            </div>
+                        }
                     </div>
                 }
+            </div>
+        }
+
+        <div class="git-commit">
+            <div class="git-commit-head">
+                <text class="panel-section-title">提交</text>
+                <span class="panel-grow"></span>
+                @if (StagedCount() > 0)
+                {
+                    <span class="git-commit-hint git-commit-staged"><text>已暂存 @StagedCount() 项</text></span>
+                }
+                else
+                {
+                    <span class="git-commit-hint"><text>尚未暂存任何改动</text></span>
+                }
+            </div>
+            <textarea class="git-commit-input" value="@Store.GitCommitDraft.Value" @oninput="OnCommitInput" @onkeydown="OnCommitKey" placeholder="提交说明（Enter 提交，Shift+Enter 换行）"></textarea>
+            <div class="git-commit-actions">
+                <div class="@("git-action git-commit-bulk git-stage-all" + WriteClass())" role="button" tabindex="0" title="git add -A" aria-label="全部暂存" @onclick="StageAll">
+                    <AppIcon Name="plus" Class="ic-xs" />
+                    <text>全部暂存</text>
+                </div>
+                <div class="@("git-action git-commit-bulk git-unstage-all" + WriteClass())" role="button" tabindex="0" title="git restore --staged ." aria-label="全部取消暂存" @onclick="UnstageAll">
+                    <AppIcon Name="minus" Class="ic-xs" />
+                    <text>全部取消暂存</text>
+                </div>
+                <span class="panel-grow"></span>
+                <div class="@("git-action git-btn-primary git-commit-send" + WriteClass())" role="button" tabindex="0" title="git commit -m 提交暂存改动" aria-label="提交" @onclick="Commit">
+                    <AppIcon Name="check" Class="ic-xs" />
+                    <text>提交</text>
+                </div>
+            </div>
+        </div>
+
+        @if (Store.GitActionOutput.Value.Length > 0)
+        {
+            <div class="git-output" role="status" aria-live="polite">
+                <text class="git-output-text">@Store.GitActionOutput.Value</text>
             </div>
         }
 
@@ -121,6 +211,16 @@
 
     GitSnapshot Git() => Store.Git.Value;
 
+    bool CanWrite => Store.CanRunProcesses && !Store.GitBusy.Value;
+
+    string WriteClass() => CanWrite ? string.Empty : " is-disabled";
+
+    string BusyText()
+    {
+        string label = Store.GitActionLabel.Value;
+        return label.Length > 0 ? label : "正在执行…";
+    }
+
     string SubTitle() => Git().Root;
 
     string ShortPath(string path) => ToolPresenter.ShortPath(path);
@@ -135,7 +235,105 @@
         return "git-code git-code-mod";
     }
 
-    string FootNote() => Git().IsDemo
-        ? "演示快照：桌面端会读取真实工作区的 git 状态、Diff 与提交记录。"
-        : "只读预览：不会自动暂存或提交。可在终端面板运行 git add / commit。";
+    bool IsConflict(GitFile f) =>
+        f.Code.Length >= 2 && (f.Code[0] == 'U' || f.Code[1] == 'U');
+
+    bool IsStaged(GitFile f)
+    {
+        if (f.Code.Length < 2 || IsConflict(f)) return false;
+        char x = f.Code[0];
+        return x != '.' && x != ' ' && x != '?';
+    }
+
+    bool IsUnstaged(GitFile f)
+    {
+        if (IsConflict(f)) return false;
+        if (f.Code == "??") return true;
+        if (f.Code.Length < 2) return false;
+        char y = f.Code[1];
+        return y != '.' && y != ' ';
+    }
+
+    int StagedCount()
+    {
+        int n = 0;
+        foreach (var f in Git().Files)
+        {
+            if (IsStaged(f)) n++;
+        }
+        return n;
+    }
+
+    void OnCommitInput(InputEvent e) => Store.SetGitCommitDraft(e.Value ?? string.Empty);
+
+    void OnCommitKey(KeyEvent e)
+    {
+        if (e.Key != "Enter") return;
+        if ((e.Modifiers & KeyModifiers.Shift) != 0) return;
+        if (e.IsComposing) return;
+        Commit();
+    }
+
+    void Refresh()
+    {
+        if (Store.GitBusy.Value) return;
+        Store.RefreshGit();
+    }
+
+    void Pull()
+    {
+        if (Store.GitBusy.Value) return;
+        _ = Store.PullGitAsync();
+    }
+
+    void Push()
+    {
+        if (Store.GitBusy.Value) return;
+        _ = Store.PushGitAsync();
+    }
+
+    void Fetch()
+    {
+        if (Store.GitBusy.Value) return;
+        _ = Store.FetchGitAsync();
+    }
+
+    void StageAll()
+    {
+        if (Store.GitBusy.Value) return;
+        _ = Store.StageAllGitAsync();
+    }
+
+    void UnstageAll()
+    {
+        if (Store.GitBusy.Value) return;
+        _ = Store.UnstageAllGitAsync();
+    }
+
+    void StageFile(string path)
+    {
+        if (Store.GitBusy.Value) return;
+        _ = Store.StageGitFileAsync(path);
+    }
+
+    void UnstageFile(string path)
+    {
+        if (Store.GitBusy.Value) return;
+        _ = Store.UnstageGitFileAsync(path);
+    }
+
+    void Commit()
+    {
+        if (Store.GitBusy.Value) return;
+        _ = Store.CommitGitAsync(Store.GitCommitDraft.Value);
+    }
+
+    string FootNote()
+    {
+        if (!Store.CanRunProcesses)
+            return "浏览器演示只读：暂存、提交、拉取与推送仅在桌面端可用。";
+        if (Git().IsDemo)
+            return "演示快照：桌面端会读取真实工作区的 git 状态、Diff 与提交记录。";
+        return "写入仅作用于当前工作区；拉取使用 --ff-only 快进，不会自动合并或丢弃改动。";
+    }
 }
