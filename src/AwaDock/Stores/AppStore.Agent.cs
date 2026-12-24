@@ -72,6 +72,7 @@ public sealed partial class AppStore
         s.CreatedLabel.Value = "刚刚";
         Sessions.Value = [.. Sessions.Value, s];
         OpenChat(s.Id);
+        ScheduleSaveSessions();
         ShowToast("已新建会话：" + s.BackendLabel.Value, "ok");
         return s;
     }
@@ -95,6 +96,7 @@ public sealed partial class AppStore
         var cts = new CancellationTokenSource();
         s.Cts = cts;
         s.Status.Value = SessionStatus.Running;
+        ScheduleSaveSessions();
         _ = RunTurnAsync(s, text, cts);
     }
 
@@ -246,6 +248,7 @@ public sealed partial class AppStore
                 try { cts.Dispose(); } catch { }
                 s.Cts = null;
             }
+            ScheduleSaveSessions();
         }
     }
 
@@ -281,6 +284,7 @@ public sealed partial class AppStore
             case AgentEventKind.SessionInit:
                 if (!string.IsNullOrEmpty(ev.ExternalSessionId)) s.ExternalSessionId = ev.ExternalSessionId;
                 if (!string.IsNullOrWhiteSpace(ev.Model)) s.Model.Value = ShortModelName(ev.Model);
+                ScheduleSaveSessions();
                 break;
 
             case AgentEventKind.SessionTitle:
@@ -292,6 +296,7 @@ public sealed partial class AppStore
                         Dock.Value = DockEngine.SetTitle(Dock.Value, s.WindowId, ev.Text);
                         SavePrefs();
                     }
+                    ScheduleSaveSessions();
                 }
                 break;
 

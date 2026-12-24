@@ -115,6 +115,10 @@ public sealed partial class AppStore : IDisposable
             Backends.Value.Any(b => b.Id == AgentEventParser.BackendOpenCode && b.Installed))
             ActiveBackendId.Value = AgentEventParser.BackendOpenCode;
 
+        // 先恢复会话，再恢复 / 裁剪 Dock 布局，保证布局里的 chat 窗口能匹配到恢复后的会话。
+        if (prefs is not null)
+            RestoreSessionsFromJson(prefs.GetString(SessionsPreferenceKey, string.Empty) ?? string.Empty);
+
         // 首次启动给出「左右并排两场对话 + 右侧面板」的完整工作台首屏。
         DockState? restored = prefs is null ? null : DockJson.Deserialize(prefs.GetString(PrefDock, string.Empty));
         if (restored is not null)
@@ -122,14 +126,22 @@ public sealed partial class AppStore : IDisposable
             restored = DockEngine.Prune(restored, w => w.Kind != WindowKind.Chat || Session(w.RefId) is not null);
             if (restored.Windows.Length == 0) restored = null;
         }
-        Dock.Value = restored ?? DockEngine.CreateDemoLayout("demo-auth", "demo-worktree");
+        if (restored is null)
+        {
+            if (Session("demo-auth") is not null && Session("demo-worktree") is not null)
+                restored = DockEngine.CreateDemoLayout("demo-auth", "demo-worktree");
+            else if (Session(ActiveChatId.Value) is { } activeSession)
+                restored = DockEngine.Open(DockState.Empty, activeSession.WindowId, WindowKind.Chat, activeSession.Title.Value, activeSession.Accent, activeSession.Id);
+        }
+        Dock.Value = restored ?? DockState.Empty;
         string activeChat = prefs?.GetString(PrefActiveChat, string.Empty) ?? string.Empty;
         if (Session(activeChat) is not null) ActiveChatId.Value = activeChat;
         else if (Dock.Value.Active is { Kind: WindowKind.Chat } aw && Session(aw.RefId) is not null) ActiveChatId.Value = aw.RefId;
         else if (Session("demo-auth") is not null) ActiveChatId.Value = "demo-auth";
+        else if (Sessions.Value.Count > 0) ActiveChatId.Value = Sessions.Value[0].Id;
 
-        // 最小化 / 关闭后首次打开：确保首屏工作台里至少有一个对话窗口可见。
-        if (Dock.Value.VisibleWindows().All(w => w.Kind != WindowKind.Chat) && Session(ActiveChatId.Value) is not null)
+        // 最小化 / 关闭后首次打开：确保首屏工作台里至少有一个可见且有效的对话窗口。
+        if (Dock.Value.VisibleWindows().All(w => w.Kind != WindowKind.Chat || Session(w.RefId) is null) && Session(ActiveChatId.Value) is not null)
             OpenChat(ActiveChatId.Value);
 
         _ = RefreshGitAsync();
@@ -161,7 +173,7 @@ public sealed partial class AppStore : IDisposable
     public void Dispose()
     {
         if (_disposed) return;
-        _disposed = true;
+        FlushPersistenceAndMarkDisposed();
         SavePrefs();
         foreach (var s in Sessions.Value)
         {
@@ -534,6 +546,7 @@ public sealed partial class AppStore : IDisposable
         int idx = available.FindIndex(b => b.Id == s.BackendId);
         var next = available[(idx + 1) % available.Count];
         ApplyBackendToSession(s, next);
+        ScheduleSaveSessions();
         ShowToast("本会话后端：" + next.Name, "ok");
     }
 
