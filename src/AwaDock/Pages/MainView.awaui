@@ -574,6 +574,11 @@
                         </div>
                     </div>
 
+                    <div class="modal-section modal-section-profiles">
+                        <text class="modal-section-title">模型与账户</text>
+                        <ProfilesPanel Store="Store" />
+                    </div>
+
                     <div class="modal-section">
                         <text class="modal-section-title">软件更新</text>
                         <div class="update-card">

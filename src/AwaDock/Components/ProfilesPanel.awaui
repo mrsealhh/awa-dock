@@ -1,0 +1,747 @@
+@namespace AwaDock.Components
+@using AwaDock.Core
+
+<div class="profiles-panel">
+    <div class="profiles-intro">
+        <span class="profiles-intro-ico"><AppIcon Name="settings" Class="ic-sm" /></span>
+        <div class="profiles-intro-copy">
+            <div class="profiles-intro-head">
+                <text class="profiles-title">统一模型与账户中心</text>
+                <span class="profiles-security-badge"><AppIcon Name="shield" Class="ic-xs" /><text>不保存密钥</text></span>
+            </div>
+            <text class="profiles-sub">CLI 账户复用本机登录态，API 账户只记录环境变量名称；AwaDock 不保存任何密钥明文。</text>
+        </div>
+    </div>
+
+    @if (Store.ProfilePanelError.Value.Length > 0)
+    {
+        <div class="profiles-alert" role="alert">
+            <AppIcon Name="alert" Class="ic-xs" />
+            <text class="profiles-alert-text">@Store.ProfilePanelError.Value</text>
+        </div>
+    }
+
+    @if (Store.LastApplyNote.Value.Length > 0)
+    {
+        <div class="profiles-apply-note">
+            <AppIcon Name="check-circle" Class="ic-xs" />
+            <text class="profiles-apply-note-text">@Store.LastApplyNote.Value</text>
+        </div>
+    }
+
+    @* ───────────── 角色默认配置 ───────────── *@
+    <div class="profiles-block profiles-defaults">
+        <div class="profiles-block-head">
+            <text class="profiles-block-title">角色默认配置</text>
+            <text class="profiles-block-hint">点击配置切换该角色默认项，或直接应用到当前会话</text>
+        </div>
+        @foreach (var role in ModelProfiles.Roles)
+        {
+            <div @key="@("role-" + ModelProfiles.RoleKey(role))" class="profiles-default-row">
+                <span class="profiles-default-role"><text>@ModelProfiles.RoleLabel(role)</text></span>
+                <div class="profiles-default-options">
+                    @if (ProfilesForRole(role).Count == 0)
+                    {
+                        <text class="profiles-default-empty">暂无该角色配置</text>
+                    }
+                    else
+                    {
+                        @foreach (var p in ProfilesForRole(role))
+                        {
+                            <div @key="@("def-" + p.Id)" class="@DefaultChipClass(role, p)" role="button" tabindex="0" title="@(p.Name + " · " + p.Model)" @onclick="() => SetDefault(role, p.Id)">
+                                <text class="profile-default-chip-name">@p.Name</text>
+                            </div>
+                        }
+                    }
+                </div>
+                <div class="@DefaultApplyClass(role)" role="button" tabindex="0" title="@("将" + ModelProfiles.RoleLabel(role) + "默认配置应用到当前会话")" @onclick="() => ApplyDefault(role)">
+                    <AppIcon Name="play" Class="ic-xs" /><text>应用</text>
+                </div>
+            </div>
+        }
+    </div>
+
+    @* ───────────── 账户 ───────────── *@
+    <div class="profiles-block profiles-accounts">
+        <div class="profiles-block-head">
+            <text class="profiles-block-title">账户</text>
+            <span class="profiles-block-grow"></span>
+            <text class="profiles-block-meta">@Store.Profiles.Value.Accounts.Count 个账户</text>
+            <div class="mini-btn account-add" role="button" tabindex="0" title="新增账户" @onclick="OpenAddAccount">
+                <AppIcon Name="plus" Class="ic-xs" /><text>新增账户</text>
+            </div>
+        </div>
+
+        @if (Store.AccountFormOpen.Value)
+        {
+            <div class="profiles-form account-form">
+                <div class="profiles-form-head">
+                    <text class="profiles-form-title">@AccountFormTitle()</text>
+                    <span class="profiles-block-grow"></span>
+                    <div class="profiles-form-close account-form-x" role="button" tabindex="0" title="取消" @onclick="CloseAccountForm">
+                        <AppIcon Name="x" Class="ic-xs" />
+                    </div>
+                </div>
+                <div class="profiles-field">
+                    <text class="profiles-field-label">账户名称</text>
+                    <input class="profiles-input account-label-input" value="@Store.AccountDraftLabel.Value" @oninput="OnAccountLabelInput" placeholder="例如：OpenCode 本机账号 / 团队 DeepSeek Key" />
+                </div>
+                <div class="profiles-field">
+                    <text class="profiles-field-label">模型提供方</text>
+                    <div class="profiles-chip-row">
+                        @foreach (var preset in ModelProfiles.Providers)
+                        {
+                            <div @key="@("acc-prov-" + preset.Id)" class="@AccountProviderClass(preset.Id)" role="button" tabindex="0" title="@preset.AuthHint" @onclick="() => SelectAccountProvider(preset.Id)">
+                                <text>@preset.Name</text>
+                            </div>
+                        }
+                    </div>
+                </div>
+                <div class="profiles-field">
+                    <text class="profiles-field-label">认证方式</text>
+                    <div class="profiles-chip-row">
+                        @foreach (var auth in ModelProfiles.AuthTypes)
+                        {
+                            <div @key="@("acc-auth-" + auth.ToString())" class="@AccountAuthClass(auth)" role="button" tabindex="0" @onclick="() => SelectAccountAuth(auth)">
+                                <text>@ModelProfiles.AuthLabel(auth)</text>
+                            </div>
+                        }
+                    </div>
+                    <text class="profiles-field-hint">@AccountProviderHint()</text>
+                </div>
+                <div class="profiles-field">
+                    <text class="profiles-field-label">环境变量名（仅名称，不保存密钥）</text>
+                    <input class="profiles-input account-env-input" value="@Store.AccountDraftEnvVar.Value" @oninput="OnAccountEnvInput" placeholder="@AccountEnvPlaceholder()" />
+                </div>
+                <div class="profiles-field">
+                    <text class="profiles-field-label">备注（可选）</text>
+                    <input class="profiles-input account-note-input" value="@Store.AccountDraftNote.Value" @oninput="OnAccountNoteInput" placeholder="例如：个人账号 / 仅供规划会话使用" />
+                </div>
+                @if (Store.AccountFormError.Value.Length > 0)
+                {
+                    <div class="profiles-form-error account-form-error" role="alert">
+                        <AppIcon Name="alert" Class="ic-xs" /><text>@Store.AccountFormError.Value</text>
+                    </div>
+                }
+                <div class="profiles-form-actions">
+                    <div class="mini-btn account-cancel" role="button" tabindex="0" @onclick="CloseAccountForm"><text>取消</text></div>
+                    <div class="mini-btn mini-btn-on account-save" role="button" tabindex="0" title="保存账户" @onclick="SaveAccount">
+                        <AppIcon Name="check" Class="ic-xs" /><text>保存账户</text>
+                    </div>
+                </div>
+            </div>
+        }
+
+        @if (Store.Profiles.Value.Accounts.Count == 0)
+        {
+            <div class="profiles-empty">
+                <AppIcon Name="shield" Class="ic-sm" />
+                <text class="profiles-empty-text">还没有账户。添加本机 CLI 登录态或环境变量引用即可复用模型。</text>
+            </div>
+        }
+        else
+        {
+            <div class="profiles-list account-list">
+                @foreach (var acc in Store.Profiles.Value.Accounts)
+                {
+                    <div @key="acc.Id" class="@AccountRowClass(acc.Id)">
+                        <span class="account-dot"></span>
+                        <div class="account-main">
+                            <div class="account-head">
+                                <text class="account-label">@acc.Label</text>
+                                <span class="account-provider">@ModelProfiles.ProviderName(acc.ProviderId)</span>
+                                <span class="account-auth">@ModelProfiles.AuthLabel(acc.AuthType)</span>
+                            </div>
+                            <text class="account-meta">@AccountMeta(acc)</text>
+                            @if (acc.Note.Length > 0)
+                            {
+                                <text class="account-note">@acc.Note</text>
+                            }
+                        </div>
+                        <div class="account-actions">
+                            <div class="mini-btn account-edit" role="button" tabindex="0" title="编辑账户" aria-label="编辑账户" @onclick="() => BeginEditAccount(acc)">
+                                <AppIcon Name="pencil" Class="ic-xs" />
+                            </div>
+                            <div class="mini-btn account-delete" role="button" tabindex="0" title="删除账户" aria-label="删除账户" @onclick="() => DeleteAccount(acc.Id)">
+                                <AppIcon Name="trash" Class="ic-xs" />
+                            </div>
+                        </div>
+                    </div>
+                }
+            </div>
+        }
+    </div>
+
+    @* ───────────── 模型配置 ───────────── *@
+    <div class="profiles-block profiles-models">
+        <div class="profiles-block-head">
+            <text class="profiles-block-title">模型配置</text>
+            <span class="profiles-block-grow"></span>
+            <text class="profiles-block-meta">@Store.Profiles.Value.Profiles.Count 个配置</text>
+            <div class="mini-btn profile-add" role="button" tabindex="0" title="新增模型配置" @onclick="OpenAddProfile">
+                <AppIcon Name="plus" Class="ic-xs" /><text>新增配置</text>
+            </div>
+        </div>
+
+        @if (Store.ProfileFormOpen.Value)
+        {
+            <div class="profiles-form profile-form">
+                <div class="profiles-form-head">
+                    <text class="profiles-form-title">@ProfileFormTitle()</text>
+                    <span class="profiles-block-grow"></span>
+                    <div class="profiles-form-close profile-form-x" role="button" tabindex="0" title="取消" @onclick="CloseProfileForm">
+                        <AppIcon Name="x" Class="ic-xs" />
+                    </div>
+                </div>
+                <div class="profiles-field">
+                    <text class="profiles-field-label">配置名称</text>
+                    <input class="profiles-input profile-name-input" value="@Store.ProfileDraftName.Value" @oninput="OnProfileNameInput" placeholder="例如：主力编码 / 规划审阅" />
+                </div>
+                <div class="profiles-field">
+                    <text class="profiles-field-label">角色</text>
+                    <div class="profiles-chip-row">
+                        @foreach (var role in ModelProfiles.Roles)
+                        {
+                            <div @key="@("prof-role-" + ModelProfiles.RoleKey(role))" class="@ProfileRoleClass(role)" role="button" tabindex="0" @onclick="() => SelectProfileRole(role)">
+                                <text>@ModelProfiles.RoleLabel(role)</text>
+                            </div>
+                        }
+                    </div>
+                </div>
+                <div class="profiles-field">
+                    <text class="profiles-field-label">模型提供方</text>
+                    <div class="profiles-chip-row">
+                        @foreach (var preset in ModelProfiles.Providers)
+                        {
+                            <div @key="@("prof-prov-" + preset.Id)" class="@ProfileProviderClass(preset.Id)" role="button" tabindex="0" title="@preset.AuthHint" @onclick="() => SelectProfileProvider(preset.Id)">
+                                <text>@preset.Name</text>
+                            </div>
+                        }
+                    </div>
+                </div>
+                <div class="profiles-field">
+                    <text class="profiles-field-label">账户</text>
+                    <div class="profiles-chip-row">
+                        <div class="@ProfileAccountClass(string.Empty)" role="button" tabindex="0" @onclick="() => SelectProfileAccount(string.Empty)">
+                            <text>不绑定账户</text>
+                        </div>
+                        @foreach (var acc in AccountsForSelectedProvider())
+                        {
+                            <div @key="@("prof-acc-" + acc.Id)" class="@ProfileAccountClass(acc.Id)" role="button" tabindex="0" title="@ModelProfiles.AuthLabel(acc.AuthType)" @onclick="() => SelectProfileAccount(acc.Id)">
+                                <text>@acc.Label</text>
+                            </div>
+                        }
+                    </div>
+                    @if (AccountsForSelectedProvider().Count == 0)
+                    {
+                        <text class="profiles-field-hint">当前提供方还没有账户，可在上方新增账户后绑定。</text>
+                    }
+                </div>
+                <div class="profiles-field">
+                    <text class="profiles-field-label">模型名称</text>
+                    <input class="profiles-input profile-model-input" value="@Store.ProfileDraftModel.Value" @oninput="OnProfileModelInput" placeholder="例如：deepseek/deepseek-v4-pro 或 claude-sonnet-4" />
+                </div>
+                <div class="profiles-field">
+                    <text class="profiles-field-label">思考强度</text>
+                    <div class="profiles-chip-row">
+                        @foreach (var effort in ModelProfiles.EffortOptions)
+                        {
+                            <div @key="@("prof-effort-" + effort)" class="@ProfileEffortClass(effort)" role="button" tabindex="0" @onclick="() => SelectProfileEffort(effort)">
+                                <text>@ModelProfiles.EffortLabel(effort)</text>
+                            </div>
+                        }
+                    </div>
+                </div>
+                <div class="profiles-field">
+                    <text class="profiles-field-label">会话模式</text>
+                    <div class="profiles-chip-row">
+                        @foreach (var mode in ModelProfiles.ModeOptions)
+                        {
+                            <div @key="@("prof-mode-" + mode)" class="@ProfileModeClass(mode)" role="button" tabindex="0" @onclick="() => SelectProfileMode(mode)">
+                                <text>@ModelProfiles.ModeLabel(mode)</text>
+                            </div>
+                        }
+                    </div>
+                </div>
+                @if (Store.ProfileFormError.Value.Length > 0)
+                {
+                    <div class="profiles-form-error profile-form-error" role="alert">
+                        <AppIcon Name="alert" Class="ic-xs" /><text>@Store.ProfileFormError.Value</text>
+                    </div>
+                }
+                <div class="profiles-form-actions">
+                    <div class="mini-btn profile-cancel" role="button" tabindex="0" @onclick="CloseProfileForm"><text>取消</text></div>
+                    <div class="mini-btn mini-btn-on profile-save" role="button" tabindex="0" title="保存模型配置" @onclick="SaveProfile">
+                        <AppIcon Name="check" Class="ic-xs" /><text>保存配置</text>
+                    </div>
+                </div>
+            </div>
+        }
+
+        @if (Store.Profiles.Value.Profiles.Count == 0)
+        {
+            <div class="profiles-empty">
+                <AppIcon Name="sparkles" Class="ic-sm" />
+                <text class="profiles-empty-text">还没有模型配置。新增一条配置并绑定账户，即可一键应用到当前会话。</text>
+            </div>
+        }
+        else
+        {
+            <div class="profiles-list profile-list">
+                @foreach (var p in Store.Profiles.Value.Profiles)
+                {
+                    <div @key="p.Id" class="@ProfileRowClass(p)">
+                        <div class="profile-main">
+                            <div class="profile-head">
+                                <text class="profile-name">@p.Name</text>
+                                <span class="profile-role-chip">@ModelProfiles.RoleLabel(p.Role)</span>
+                                @if (IsDefaultForRole(p))
+                                {
+                                    <span class="profile-default-badge"><AppIcon Name="star-fill" Class="ic-xs" /><text>默认</text></span>
+                                }
+                            </div>
+                            <div class="profile-meta">
+                                <span class="profile-model">@p.Model</span>
+                                <span class="profile-provider">@ModelProfiles.ProviderName(p.ProviderId)</span>
+                                <span class="profile-account">@AccountSummary(p.AccountId)</span>
+                            </div>
+                            <div class="profile-tags">
+                                @if (p.Effort.Length > 0)
+                                {
+                                    <span class="profile-tag">思考 @ModelProfiles.EffortLabel(p.Effort)</span>
+                                }
+                                @if (p.Mode.Length > 0)
+                                {
+                                    <span class="profile-tag">模式 @ModelProfiles.ModeLabel(p.Mode)</span>
+                                }
+                            </div>
+                        </div>
+                        <div class="profile-actions">
+                            <div class="mini-btn profile-apply" role="button" tabindex="0" title="应用此配置到当前会话" @onclick="() => ApplyProfile(p.Id)">
+                                <AppIcon Name="play" Class="ic-xs" /><text>应用</text>
+                            </div>
+                            <div class="mini-btn profile-edit" role="button" tabindex="0" title="编辑配置" aria-label="编辑配置" @onclick="() => BeginEditProfile(p)">
+                                <AppIcon Name="pencil" Class="ic-xs" />
+                            </div>
+                            <div class="mini-btn profile-delete" role="button" tabindex="0" title="删除配置" aria-label="删除配置" @onclick="() => DeleteProfile(p.Id)">
+                                <AppIcon Name="trash" Class="ic-xs" />
+                            </div>
+                        </div>
+                    </div>
+                }
+            </div>
+        }
+    </div>
+
+    <div class="profiles-foot">
+        <text class="profiles-foot-note">应用到真实 ACP 会话时会同步切换模型 / 思考强度 / 模式；演示或无配置项会话只更新显示模型。</text>
+        <div class="mini-btn profiles-reset" role="button" tabindex="0" title="恢复默认账户与模型配置" @onclick="ResetDefaults">
+            <AppIcon Name="refresh" Class="ic-xs" /><text>恢复默认</text>
+        </div>
+    </div>
+</div>
+
+@code {
+    public AppStore Store { get; set; } = null!;
+
+
+    protected override void OnMount()
+    {
+        base.OnMount();
+        Store.EnsureProfilesLoaded();
+    }
+
+    // ---------------------------------------------------------------- helpers
+
+    List<ModelProfile> ProfilesForRole(ModelRole role)
+    {
+        var list = new List<ModelProfile>();
+        var all = Store.Profiles.Value.Profiles;
+        for (int i = 0; i < all.Count; i++)
+            if (all[i].Role == role) list.Add(all[i]);
+        return list;
+    }
+
+    bool IsDefaultProfile(ModelRole role, string id)
+    {
+        var defaults = Store.Profiles.Value.DefaultProfiles;
+        return defaults.TryGetValue(ModelProfiles.RoleKey(role), out var defId)
+            && string.Equals(defId, id, StringComparison.OrdinalIgnoreCase);
+    }
+
+    bool IsDefaultForRole(ModelProfile p) => IsDefaultProfile(p.Role, p.Id);
+
+    string DefaultChipClass(ModelRole role, ModelProfile p) =>
+        "profile-default-chip" + (IsDefaultProfile(role, p.Id) ? " is-on" : "");
+
+    string DefaultApplyClass(ModelRole role) =>
+        "mini-btn profile-default-apply" + (DefaultProfileForRole(role) is null ? " is-disabled" : "");
+
+    ModelProfile? DefaultProfileForRole(ModelRole role)
+    {
+        var defaults = Store.Profiles.Value.DefaultProfiles;
+        if (!defaults.TryGetValue(ModelProfiles.RoleKey(role), out var id)) return null;
+        var all = Store.Profiles.Value.Profiles;
+        for (int i = 0; i < all.Count; i++)
+            if (string.Equals(all[i].Id, id, StringComparison.OrdinalIgnoreCase)) return all[i];
+        return null;
+    }
+
+    ModelProfile? ProfileOf(string? id)
+    {
+        if (string.IsNullOrEmpty(id)) return null;
+        var all = Store.Profiles.Value.Profiles;
+        for (int i = 0; i < all.Count; i++)
+            if (string.Equals(all[i].Id, id, StringComparison.OrdinalIgnoreCase)) return all[i];
+        return null;
+    }
+
+    string AccountSummary(string? accountId)
+    {
+        if (string.IsNullOrWhiteSpace(accountId)) return "未绑定账户";
+        var accounts = Store.Profiles.Value.Accounts;
+        for (int i = 0; i < accounts.Count; i++)
+            if (string.Equals(accounts[i].Id, accountId, StringComparison.OrdinalIgnoreCase)) return accounts[i].Label;
+        return "账户已移除";
+    }
+
+    static string AccountMeta(AccountEntry acc)
+    {
+        string baseText = acc.AuthType switch
+        {
+            AccountAuthType.CliLogin => "复用本机 CLI 登录态（no secret stored）",
+            AccountAuthType.OAuth => "OAuth 登录态由本机 CLI 维护，不保存令牌",
+            AccountAuthType.EnvKey => "从环境变量读取 API Key，不保存密钥",
+            _ => "无需认证",
+        };
+        if (acc.AuthType == AccountAuthType.EnvKey)
+            return acc.EnvVar.Length > 0 ? "环境变量：" + acc.EnvVar + "（仅记录名称，不保存密钥）" : "未指定环境变量名";
+        return acc.EnvVar.Length > 0 ? baseText + " · 环境变量 " + acc.EnvVar : baseText;
+    }
+
+    List<AccountEntry> AccountsForSelectedProvider()
+    {
+        var list = new List<AccountEntry>();
+        var accounts = Store.Profiles.Value.Accounts;
+        for (int i = 0; i < accounts.Count; i++)
+            if (string.Equals(accounts[i].ProviderId, Store.ProfileDraftProvider.Value, StringComparison.OrdinalIgnoreCase))
+                list.Add(accounts[i]);
+        return list;
+    }
+
+    // ---------------------------------------------------------------- account form
+
+    string AccountFormTitle() => Store.AccountEditingId.Value.Length > 0 ? "编辑账户" : "新增账户";
+
+    string AccountProviderClass(string id) =>
+        "profiles-chip account-provider-option account-provider-" + id +
+        (string.Equals(Store.AccountDraftProvider.Value, id, StringComparison.OrdinalIgnoreCase) ? " is-on" : "");
+
+    string AccountAuthClass(AccountAuthType auth) =>
+        "profiles-chip account-auth-option account-auth-" + auth.ToString().ToLowerInvariant() +
+        (Store.AccountDraftAuth.Value == auth ? " is-on" : "");
+
+    ProviderPreset SelectedAccountProvider() =>
+        ModelProfiles.Provider(Store.AccountDraftProvider.Value) ?? ModelProfiles.CustomProvider;
+
+    string AccountProviderHint()
+    {
+        var preset = SelectedAccountProvider();
+        string hint = preset.AuthHint;
+        if (preset.DefaultBaseUrl.Length > 0) hint += " · 默认端点 " + preset.DefaultBaseUrl;
+        if (preset.EnvVarHint.Length > 0) hint += " · 建议变量名 " + preset.EnvVarHint;
+        return hint;
+    }
+
+    string AccountEnvPlaceholder()
+    {
+        var preset = SelectedAccountProvider();
+        if (Store.AccountDraftAuth.Value == AccountAuthType.EnvKey)
+            return preset.EnvVarHint.Length > 0 ? "变量名，例如 " + preset.EnvVarHint : "只填写环境变量名，不要填写密钥";
+        return "可选：只填写环境变量名，不要填写密钥";
+    }
+
+    string AccountRowClass(string id) =>
+        "account-row" + (Store.AccountEditingId.Value.Length > 0 && string.Equals(Store.AccountEditingId.Value, id, StringComparison.OrdinalIgnoreCase) && Store.AccountFormOpen.Value ? " is-editing" : "");
+
+    void OpenAddAccount()
+    {
+        Store.AccountEditingId.Value = string.Empty;
+        Store.AccountDraftLabel.Value = string.Empty;
+        Store.AccountDraftProvider.Value = "opencode";
+        Store.AccountDraftAuth.Value = AccountAuthType.CliLogin;
+        Store.AccountDraftEnvVar.Value = string.Empty;
+        Store.AccountDraftNote.Value = string.Empty;
+        Store.AccountFormError.Value = string.Empty;
+        Store.ProfilePanelError.Value = string.Empty;
+        Store.AccountFormOpen.Value = true;
+    }
+
+    void BeginEditAccount(AccountEntry acc)
+    {
+        Store.AccountEditingId.Value = acc.Id;
+        Store.AccountDraftLabel.Value = acc.Label;
+        Store.AccountDraftProvider.Value = acc.ProviderId;
+        Store.AccountDraftAuth.Value = acc.AuthType;
+        Store.AccountDraftEnvVar.Value = acc.EnvVar;
+        Store.AccountDraftNote.Value = acc.Note;
+        Store.AccountFormError.Value = string.Empty;
+        Store.ProfilePanelError.Value = string.Empty;
+        Store.AccountFormOpen.Value = true;
+    }
+
+    void CloseAccountForm()
+    {
+        Store.AccountFormOpen.Value = false;
+        Store.AccountEditingId.Value = string.Empty;
+        Store.AccountFormError.Value = string.Empty;
+    }
+
+    void SelectAccountProvider(string id)
+    {
+        Store.AccountDraftProvider.Value = id;
+        Store.ProfilePanelError.Value = string.Empty;
+    }
+
+    void SelectAccountAuth(AccountAuthType auth)
+    {
+        Store.AccountDraftAuth.Value = auth;
+        Store.ProfilePanelError.Value = string.Empty;
+    }
+
+    void OnAccountLabelInput(InputEvent e) => Store.AccountDraftLabel.Value = e.Value ?? string.Empty;
+    void OnAccountEnvInput(InputEvent e) => Store.AccountDraftEnvVar.Value = e.Value ?? string.Empty;
+    void OnAccountNoteInput(InputEvent e) => Store.AccountDraftNote.Value = e.Value ?? string.Empty;
+
+    void SaveAccount()
+    {
+        ProfileOpResult result;
+        if (Store.AccountEditingId.Value.Length > 0)
+        {
+            result = Store.UpdateAccount(Store.AccountEditingId.Value, Store.AccountDraftLabel.Value, Store.AccountDraftProvider.Value, Store.AccountDraftAuth.Value, Store.AccountDraftEnvVar.Value, Store.AccountDraftNote.Value);
+        }
+        else
+        {
+            result = Store.AddAccount(Store.AccountDraftLabel.Value, Store.AccountDraftProvider.Value, Store.AccountDraftAuth.Value, Store.AccountDraftEnvVar.Value, Store.AccountDraftNote.Value);
+        }
+        if (!result.Ok)
+        {
+            Store.AccountFormError.Value = result.Message;
+            return;
+        }
+        if (Store.ProfileFormOpen.Value && string.Equals(Store.ProfileDraftProvider.Value, Store.AccountDraftProvider.Value, StringComparison.OrdinalIgnoreCase) && Store.ProfileDraftAccount.Value.Length == 0)
+            Store.ProfileDraftAccount.Value = result.Id ?? string.Empty;
+        Store.AccountFormError.Value = string.Empty;
+        Store.AccountFormOpen.Value = false;
+        Store.AccountEditingId.Value = string.Empty;
+    }
+
+    void DeleteAccount(string id)
+    {
+        Store.ProfilePanelError.Value = string.Empty;
+        var result = Store.RemoveAccount(id);
+        if (!result.Ok)
+        {
+            Store.ProfilePanelError.Value = result.Message;
+            return;
+        }
+        if (string.Equals(Store.AccountEditingId.Value, id, StringComparison.OrdinalIgnoreCase))
+        {
+            Store.AccountFormOpen.Value = false;
+            Store.AccountEditingId.Value = string.Empty;
+        }
+    }
+
+    // ---------------------------------------------------------------- profile form
+
+    string ProfileFormTitle() => Store.ProfileEditingId.Value.Length > 0 ? "编辑模型配置" : "新增模型配置";
+
+    string ProfileRowClass(ModelProfile p)
+    {
+        string cls = "profile-row";
+        if (IsDefaultForRole(p)) cls += " is-default";
+        if (Store.ProfileFormOpen.Value && string.Equals(Store.ProfileEditingId.Value, p.Id, StringComparison.OrdinalIgnoreCase)) cls += " is-editing";
+        return cls;
+    }
+
+    string ProfileRoleClass(ModelRole role) =>
+        "profiles-chip profile-role-option profile-role-" + ModelProfiles.RoleKey(role) +
+        (Store.ProfileDraftRole.Value == role ? " is-on" : "");
+
+    string ProfileProviderClass(string id) =>
+        "profiles-chip profile-provider-option profile-provider-" + id +
+        (string.Equals(Store.ProfileDraftProvider.Value, id, StringComparison.OrdinalIgnoreCase) ? " is-on" : "");
+
+    static string CssToken(string? value)
+    {
+        string raw = (value ?? string.Empty).Trim();
+        var sb = new StringBuilder();
+        for (int i = 0; i < raw.Length; i++)
+        {
+            char c = raw[i];
+            if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-')
+                sb.Append(char.ToLowerInvariant(c));
+        }
+        return sb.Length > 0 ? sb.ToString() : "item";
+    }
+
+    string ProfileAccountClass(string id)
+    {
+        bool on = id.Length == 0
+            ? Store.ProfileDraftAccount.Value.Length == 0
+            : string.Equals(Store.ProfileDraftAccount.Value, id, StringComparison.OrdinalIgnoreCase);
+        return "profiles-chip profile-account-option profile-account-" + (id.Length == 0 ? "none" : CssToken(id)) + (on ? " is-on" : "");
+    }
+
+    string ProfileEffortClass(string effort) =>
+        "profiles-chip profile-effort-option profile-effort-" + (effort.Length == 0 ? "default" : CssToken(effort)) +
+        (string.Equals(Store.ProfileDraftEffort.Value, effort, StringComparison.OrdinalIgnoreCase) ? " is-on" : "");
+
+    string ProfileModeClass(string mode) =>
+        "profiles-chip profile-mode-option profile-mode-" + (mode.Length == 0 ? "default" : CssToken(mode)) +
+        (string.Equals(Store.ProfileDraftMode.Value, mode, StringComparison.OrdinalIgnoreCase) ? " is-on" : "");
+
+    void OpenAddProfile()
+    {
+        Store.ProfileEditingId.Value = string.Empty;
+        Store.ProfileDraftName.Value = string.Empty;
+        Store.ProfileDraftRole.Value = ModelRole.Main;
+        Store.ProfileDraftProvider.Value = "opencode";
+        Store.ProfileDraftAccount.Value = FirstAccountForProvider("opencode");
+        Store.ProfileDraftModel.Value = string.Empty;
+        Store.ProfileDraftEffort.Value = string.Empty;
+        Store.ProfileDraftMode.Value = string.Empty;
+        Store.ProfileFormError.Value = string.Empty;
+        Store.ProfilePanelError.Value = string.Empty;
+        Store.ProfileFormOpen.Value = true;
+    }
+
+    string FirstAccountForProvider(string providerId)
+    {
+        var accounts = Store.Profiles.Value.Accounts;
+        for (int i = 0; i < accounts.Count; i++)
+            if (string.Equals(accounts[i].ProviderId, providerId, StringComparison.OrdinalIgnoreCase)) return accounts[i].Id;
+        return string.Empty;
+    }
+
+    void BeginEditProfile(ModelProfile p)
+    {
+        Store.ProfileEditingId.Value = p.Id;
+        Store.ProfileDraftName.Value = p.Name;
+        Store.ProfileDraftRole.Value = p.Role;
+        Store.ProfileDraftProvider.Value = p.ProviderId;
+        Store.ProfileDraftAccount.Value = p.AccountId;
+        Store.ProfileDraftModel.Value = p.Model;
+        Store.ProfileDraftEffort.Value = p.Effort;
+        Store.ProfileDraftMode.Value = p.Mode;
+        Store.ProfileFormError.Value = string.Empty;
+        Store.ProfilePanelError.Value = string.Empty;
+        Store.ProfileFormOpen.Value = true;
+    }
+
+    void CloseProfileForm()
+    {
+        Store.ProfileFormOpen.Value = false;
+        Store.ProfileEditingId.Value = string.Empty;
+        Store.ProfileFormError.Value = string.Empty;
+    }
+
+    void OnProfileNameInput(InputEvent e) => Store.ProfileDraftName.Value = e.Value ?? string.Empty;
+    void OnProfileModelInput(InputEvent e) => Store.ProfileDraftModel.Value = e.Value ?? string.Empty;
+
+    void SelectProfileRole(ModelRole role) => Store.ProfileDraftRole.Value = role;
+
+    void SelectProfileProvider(string id)
+    {
+        Store.ProfileDraftProvider.Value = id;
+        bool accountMatches = false;
+        var accounts = Store.Profiles.Value.Accounts;
+        for (int i = 0; i < accounts.Count; i++)
+        {
+            if (!string.Equals(accounts[i].Id, Store.ProfileDraftAccount.Value, StringComparison.OrdinalIgnoreCase)) continue;
+            if (string.Equals(accounts[i].ProviderId, id, StringComparison.OrdinalIgnoreCase)) accountMatches = true;
+            break;
+        }
+        if (!accountMatches) Store.ProfileDraftAccount.Value = FirstAccountForProvider(id);
+        Store.ProfilePanelError.Value = string.Empty;
+    }
+
+    void SelectProfileAccount(string id) => Store.ProfileDraftAccount.Value = id;
+    void SelectProfileEffort(string effort) => Store.ProfileDraftEffort.Value = effort;
+    void SelectProfileMode(string mode) => Store.ProfileDraftMode.Value = mode;
+
+    void SaveProfile()
+    {
+        ProfileOpResult result;
+        if (Store.ProfileEditingId.Value.Length > 0)
+        {
+            result = Store.UpdateProfile(Store.ProfileEditingId.Value, Store.ProfileDraftName.Value, Store.ProfileDraftRole.Value, Store.ProfileDraftProvider.Value, Store.ProfileDraftAccount.Value, Store.ProfileDraftModel.Value, Store.ProfileDraftEffort.Value, Store.ProfileDraftMode.Value);
+        }
+        else
+        {
+            result = Store.AddProfile(Store.ProfileDraftName.Value, Store.ProfileDraftRole.Value, Store.ProfileDraftProvider.Value, Store.ProfileDraftAccount.Value, Store.ProfileDraftModel.Value, Store.ProfileDraftEffort.Value, Store.ProfileDraftMode.Value);
+        }
+        if (!result.Ok)
+        {
+            Store.ProfileFormError.Value = result.Message;
+            return;
+        }
+        Store.ProfileFormError.Value = string.Empty;
+        Store.ProfileFormOpen.Value = false;
+        Store.ProfileEditingId.Value = string.Empty;
+    }
+
+    void DeleteProfile(string id)
+    {
+        Store.ProfilePanelError.Value = string.Empty;
+        var result = Store.RemoveProfile(id);
+        if (!result.Ok)
+        {
+            Store.ProfilePanelError.Value = result.Message;
+            return;
+        }
+        if (string.Equals(Store.ProfileEditingId.Value, id, StringComparison.OrdinalIgnoreCase))
+        {
+            Store.ProfileFormOpen.Value = false;
+            Store.ProfileEditingId.Value = string.Empty;
+        }
+    }
+
+    // ---------------------------------------------------------------- actions
+
+    void SetDefault(ModelRole role, string profileId)
+    {
+        Store.ProfilePanelError.Value = string.Empty;
+        var result = Store.SetDefaultProfile(role, profileId);
+        if (!result.Ok) Store.ProfilePanelError.Value = result.Message;
+    }
+
+    void ApplyProfile(string profileId)
+    {
+        Store.ProfilePanelError.Value = string.Empty;
+        _ = Store.ApplyProfileToSessionAsync(Store.ActiveChat, profileId);
+    }
+
+    void ApplyDefault(ModelRole role)
+    {
+        Store.ProfilePanelError.Value = string.Empty;
+        if (DefaultProfileForRole(role) is null)
+        {
+            Store.ProfilePanelError.Value = "请先为「" + ModelProfiles.RoleLabel(role) + "」选择默认模型配置";
+            return;
+        }
+        _ = Store.ApplyProfileToSessionAsync(Store.ActiveChat, null, role);
+    }
+
+    void ResetDefaults()
+    {
+        Store.ProfilePanelError.Value = string.Empty;
+        Store.AccountFormError.Value = string.Empty;
+        Store.ProfileFormError.Value = string.Empty;
+        Store.AccountFormOpen.Value = false;
+        Store.ProfileFormOpen.Value = false;
+        Store.AccountEditingId.Value = string.Empty;
+        Store.ProfileEditingId.Value = string.Empty;
+        Store.ResetProfilesToDefaults();
+    }
+}

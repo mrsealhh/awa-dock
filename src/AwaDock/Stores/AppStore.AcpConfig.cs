@@ -55,23 +55,22 @@ public sealed partial class AppStore
     public async Task SetAcpConfigOptionAsync(ChatSession s, string configId, string value)
     {
         if (s is null || string.IsNullOrWhiteSpace(configId)) return;
+        var outcome = await SetAcpConfigOptionCoreAsync(s, configId, value).ConfigureAwait(true);
+        if (outcome.Message.Length > 0) ShowToast(outcome.Message, outcome.Kind);
+    }
+
+    /// <summary>供统一模型配置应用复用：返回切换结果而不直接弹 Toast，便于按顺序应用多项配置。</summary>
+    internal async Task<AcpConfigSetOutcome> SetAcpConfigOptionCoreAsync(ChatSession s, string configId, string value)
+    {
+        if (s is null || string.IsNullOrWhiteSpace(configId)) return new AcpConfigSetOutcome(false, string.Empty, "warn");
         configId = configId.Trim();
         value = value ?? string.Empty;
         if (s.Status.Value == SessionStatus.Running)
-        {
-            ShowToast("请等待本轮完成后切换配置", "warn");
-            return;
-        }
+            return new AcpConfigSetOutcome(false, "请等待本轮完成后切换配置", "warn");
         if (s.IsSeed || s.IsDemoBackend || !CanRunProcesses || _host is null)
-        {
-            ShowToast("当前会话不支持 ACP 配置调整", "info");
-            return;
-        }
+            return new AcpConfigSetOutcome(false, "当前会话不支持 ACP 配置调整", "info");
         if (string.IsNullOrWhiteSpace(s.ExternalSessionId))
-        {
-            ShowToast("请先发送一条消息建立 ACP 会话后再调整配置", "info");
-            return;
-        }
+            return new AcpConfigSetOutcome(false, "请先发送一条消息建立 ACP 会话后再调整配置", "info");
         string ws = string.IsNullOrWhiteSpace(s.Workspace.Value) ? Workspace.Value : s.Workspace.Value;
         AcpConfigChangeResult result;
         try
@@ -81,15 +80,11 @@ public sealed partial class AppStore
         }
         catch (Exception ex)
         {
-            ShowToast("切换配置失败：" + ex.Message, "warn");
-            return;
+            return new AcpConfigSetOutcome(false, "切换配置失败：" + ex.Message, "warn");
         }
 
         if (!result.Ok)
-        {
-            ShowToast(string.IsNullOrWhiteSpace(result.Message) ? "切换配置失败" : result.Message, "warn");
-            return;
-        }
+            return new AcpConfigSetOutcome(false, string.IsNullOrWhiteSpace(result.Message) ? "切换配置失败" : result.Message, "warn");
 
         var options = result.ConfigOptions is { Count: > 0 }
             ? result.ConfigOptions
@@ -102,6 +97,9 @@ public sealed partial class AppStore
             if (string.Equals(options[i].Id, configId, StringComparison.Ordinal)) { changed = options[i]; break; }
         }
         string label = changed is not null && changed.Name.Length > 0 ? changed.Name : configId;
-        ShowToast("已切换 " + label + "：" + ConfigValueDisplay(changed, value), "ok");
+        return new AcpConfigSetOutcome(true, "已切换 " + label + "：" + ConfigValueDisplay(changed, value), "ok");
     }
 }
+
+/// <summary>一次 ACP 配置项切换的内部结果（Ok / 提示文案 / Toast 类型）。</summary>
+internal readonly record struct AcpConfigSetOutcome(bool Ok, string Message, string Kind);
