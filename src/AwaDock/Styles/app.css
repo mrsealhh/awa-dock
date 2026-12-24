@@ -1,5 +1,5 @@
-/* Hallmark · v2.0.0 · scope: app screen (AwaDock workbench) · genre: modern-minimal · theme: custom · idea: "A quiet drafting-table workbench: paper grounds, hairline rules, one pine signal, no glow" · vibe: "calm studio instrument" · paper: #eef0ed light / #101211 dark · accent: pine #1f6b52 · faces: Noto Sans SC (UI), Cascadia/Consolas (code only) · hero: n/a app screen · posture: Restrained · surfaces: solid, no glass */
-/* Hallmark · pre-emit critique: P4 H4 E4 S4 R5 V4 — weakest: E, legacy radii and glow leaked across every panel; one override layer flattens surfaces, collapses eleven accents to one pine signal, and raises helper text off 9px */
+/* Hallmark · v2.0.0 · scope: app screen (AwaDock workbench) · genre: modern-minimal · theme: custom · idea: "An Apple-clean workbench: cool porcelain grounds, hairline rules, one system-blue signal, no glow" · vibe: "calm studio instrument" · paper: #f5f5f7 light / #111112 dark · accent: system blue #0071e3 / #0a84ff · faces: SF Pro / PingFang SC / Noto Sans SC (UI), Cascadia/Consolas (code only) · hero: n/a app screen · posture: Restrained · surfaces: solid, no glass */
+/* Hallmark · pre-emit critique: P4 H4 E4 S4 R5 V4 — weakest: E, legacy radii and glow leaked across every panel; one override layer flattens surfaces, collapses eleven accents to one system-blue signal, and raises helper text off 9px */
 /* Hallmark · answered F15 — app screen: one filled primary per context, 8px card radius, 6px control radius, one hairline */
 
 @import "tailwindcss";
@@ -1163,139 +1163,140 @@ body {
 }
 
 /* ═══════════════════════════════════════════════════════════════════════
-   Hallmark restyle · "Drafting table"
-   Paper grounds, hairline rules, one pine signal. Legibility first:
-   helper text >= 11px, display weights <= 700, no gradients or glows.
+   Hallmark restyle · "Clear sky"
+   Apple-inspired clean system: cool porcelain grounds, hairline rules,
+   one system-blue signal. Legibility first: helper text >= 11px,
+   display weights <= 700, no gradients or glows.
    ═══════════════════════════════════════════════════════════════════════ */
 
 .dock-root {
-  --bg: #eef0ed;
-  --bg-grad-a: #eef0ed;
-  --bg-grad-b: #eef0ed;
-  --surface: #f6f7f5;
-  --panel: #fdfefd;
-  --panel-2: #f0f2ef;
-  --panel-3: #e3e7e3;
-  --ink: #161a17;
-  --ink-2: #3b423d;
-  --muted: #68706a;
-  --faint: #8f9790;
-  --line: rgba(22, 30, 25, 0.11);
-  --line-2: rgba(22, 30, 25, 0.20);
-  --shadow-1: 0 1px 2px rgba(18, 26, 21, 0.04);
-  --shadow-2: 0 10px 28px -14px rgba(18, 26, 21, 0.24), 0 1px 3px rgba(18, 26, 21, 0.06);
-  --shadow-3: 0 20px 52px -18px rgba(18, 26, 21, 0.30);
-  --stage: #e9ece8;
+  --bg: #f5f5f7;
+  --bg-grad-a: #f5f5f7;
+  --bg-grad-b: #f5f5f7;
+  --surface: #f5f5f7;
+  --panel: #ffffff;
+  --panel-2: #f5f5f7;
+  --panel-3: #e8e8ed;
+  --ink: #1d1d1f;
+  --ink-2: #424245;
+  --muted: #6e6e73;
+  --faint: #86868b;
+  --line: rgba(0, 0, 0, 0.08);
+  --line-2: rgba(0, 0, 0, 0.16);
+  --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.04);
+  --shadow-2: 0 10px 28px -14px rgba(0, 0, 0, 0.18), 0 1px 3px rgba(0, 0, 0, 0.05);
+  --shadow-3: 0 20px 52px -18px rgba(0, 0, 0, 0.22);
+  --stage: #f0f0f2;
   --stage-dot: transparent;
   --stage-line: transparent;
-  --code-bg: #f3f5f2;
-  --code-head: #e9ede9;
-  --add-bg: #e6f1eb;
-  --add-ink: #246b4e;
-  --del-bg: #f7eae9;
-  --del-ink: #a63a3a;
-  --hunk-bg: #e9f0f4;
-  --hunk-ink: #33617f;
-  --ok: #2c7a5b;
-  --ok-bg: #e6f1eb;
-  --warn: #8a6417;
-  --warn-bg: #f6efdd;
-  --err: #b23b3b;
-  --err-bg: #f8e9e9;
-  --run: #2d6a8a;
-  --run-bg: #e7f0f4;
-  --violet: #5f5a86;
-  --violet-bg: #eeecf5;
-  --amber: #8a6417;
-  --amber-bg: #f6efdd;
-  --dark-term: #121513;
-  --term-ink: #dce1dd;
-  --term-dim: #7f8982;
-  --term-prompt: #7fbfa2;
-  --accent: #1f6b52;
-  --accent-btn: #1f6b52;
-  --accent-btn-hover: #185743;
-  --accent-btn-ink: #fdfdfc;
-  --accent-soft: #e6f0eb;
-  --accent-ring: rgba(31, 107, 82, 0.45);
-  --accent-line: rgba(31, 107, 82, 0.36);
-  --brand-bg: #1f6b52;
-  --brand-ink: #fdfdfc;
-  --bubble-bg: #e6f0eb;
-  --bubble-ink: #14221c;
-  --bubble-line: rgba(31, 107, 82, 0.22);
-  --toast-bg: #1c211e;
-  --toast-ink: #f1f4f1;
-  --viz-1: #2f6f8f;
-  --viz-2: #4f8f74;
-  --viz-3: #94753a;
-  --viz-4: #7b6f9e;
-  --viz-5: #a56b6b;
-  --font-ui: "Noto Sans SC", "PingFang SC", "HarmonyOS Sans SC", "Microsoft YaHei UI", "Segoe UI", system-ui, sans-serif;
+  --code-bg: #f5f5f7;
+  --code-head: #ececf0;
+  --add-bg: #e8f5ec;
+  --add-ink: #248a3d;
+  --del-bg: #fdecee;
+  --del-ink: #d70015;
+  --hunk-bg: rgba(0, 113, 227, 0.08);
+  --hunk-ink: #0066cc;
+  --ok: #248a3d;
+  --ok-bg: #e8f5ec;
+  --warn: #a05a00;
+  --warn-bg: #fff4e5;
+  --err: #d70015;
+  --err-bg: #fdecee;
+  --run: #0071e3;
+  --run-bg: rgba(0, 113, 227, 0.10);
+  --violet: #6e5dc6;
+  --violet-bg: #f0eefb;
+  --amber: #a05a00;
+  --amber-bg: #fff4e5;
+  --dark-term: #1d1d1f;
+  --term-ink: #f5f5f7;
+  --term-dim: #98989d;
+  --term-prompt: #64d2ff;
+  --accent: #0066cc;
+  --accent-btn: #0071e3;
+  --accent-btn-hover: #0077ed;
+  --accent-btn-ink: #ffffff;
+  --accent-soft: rgba(0, 113, 227, 0.09);
+  --accent-ring: rgba(0, 113, 227, 0.35);
+  --accent-line: rgba(0, 113, 227, 0.35);
+  --brand-bg: #0071e3;
+  --brand-ink: #ffffff;
+  --bubble-bg: #eaf3ff;
+  --bubble-ink: #10233d;
+  --bubble-line: rgba(0, 113, 227, 0.20);
+  --toast-bg: #1d1d1f;
+  --toast-ink: #f5f5f7;
+  --viz-1: #0071e3;
+  --viz-2: #30b0c7;
+  --viz-3: #ff9f0a;
+  --viz-4: #af52de;
+  --viz-5: #ff375f;
+  --font-ui: "SF Pro Text", "SF Pro Display", "PingFang SC", "Helvetica Neue", "Noto Sans SC", "Microsoft YaHei UI", "Segoe UI", system-ui, sans-serif;
   --font-code: ui-monospace, "Cascadia Code", Consolas, monospace;
 }
 
 .dock-root.dark {
-  --bg: #101211;
-  --bg-grad-a: #101211;
-  --bg-grad-b: #101211;
-  --surface: #151816;
-  --panel: #1a1e1b;
-  --panel-2: #202521;
-  --panel-3: #29302a;
-  --ink: #e8ece8;
-  --ink-2: #c3cac4;
-  --muted: #8d968f;
-  --faint: #6a746c;
-  --line: rgba(255, 255, 255, 0.08);
-  --line-2: rgba(255, 255, 255, 0.15);
+  --bg: #111112;
+  --bg-grad-a: #111112;
+  --bg-grad-b: #111112;
+  --surface: #1c1c1e;
+  --panel: #242426;
+  --panel-2: #2c2c2e;
+  --panel-3: #3a3a3c;
+  --ink: #f5f5f7;
+  --ink-2: #d1d1d6;
+  --muted: #98989d;
+  --faint: #8e8e93;
+  --line: rgba(255, 255, 255, 0.10);
+  --line-2: rgba(255, 255, 255, 0.18);
   --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.25);
   --shadow-2: 0 12px 32px -16px rgba(0, 0, 0, 0.70), 0 1px 3px rgba(0, 0, 0, 0.35);
   --shadow-3: 0 24px 64px -20px rgba(0, 0, 0, 0.80);
-  --stage: #111412;
-  --code-bg: #131714;
-  --code-head: #181d19;
-  --add-bg: rgba(92, 180, 140, 0.14);
-  --add-ink: #7ad1a9;
-  --del-bg: rgba(225, 110, 110, 0.14);
-  --del-ink: #f09a9a;
-  --hunk-bg: rgba(120, 170, 200, 0.12);
-  --hunk-ink: #9cc4dd;
-  --ok: #6cc49c;
-  --ok-bg: rgba(108, 196, 156, 0.12);
-  --warn: #d9b168;
-  --warn-bg: rgba(217, 177, 104, 0.12);
-  --err: #e88b8b;
-  --err-bg: rgba(232, 139, 139, 0.12);
-  --run: #86b9d4;
-  --run-bg: rgba(134, 185, 212, 0.12);
-  --violet: #aaa4cf;
-  --violet-bg: rgba(170, 164, 207, 0.12);
-  --amber: #d9b168;
-  --amber-bg: rgba(217, 177, 104, 0.12);
-  --dark-term: #0c0f0d;
-  --term-ink: #d8ded9;
-  --term-dim: #7b867f;
-  --term-prompt: #6fc29e;
-  --accent: #61bd98;
-  --accent-btn: #57b391;
-  --accent-btn-hover: #68c5a2;
-  --accent-btn-ink: #0b1712;
-  --accent-soft: rgba(87, 179, 145, 0.13);
-  --accent-ring: rgba(97, 189, 152, 0.50);
-  --accent-line: rgba(97, 189, 152, 0.40);
-  --brand-bg: #57b391;
-  --brand-ink: #0b1712;
-  --bubble-bg: #1f2f28;
-  --bubble-ink: #e6f1eb;
-  --bubble-line: rgba(97, 189, 152, 0.30);
-  --toast-bg: #e8ece8;
-  --toast-ink: #131714;
-  --viz-1: #79aecb;
-  --viz-2: #7cc09e;
-  --viz-3: #c8a96a;
-  --viz-4: #aaa4cf;
-  --viz-5: #d09a9a;
+  --stage: #0f0f10;
+  --code-bg: #161617;
+  --code-head: #1f1f21;
+  --add-bg: rgba(48, 209, 88, 0.14);
+  --add-ink: #4cd964;
+  --del-bg: rgba(255, 69, 58, 0.14);
+  --del-ink: #ff6961;
+  --hunk-bg: rgba(10, 132, 255, 0.14);
+  --hunk-ink: #64d2ff;
+  --ok: #30d158;
+  --ok-bg: rgba(48, 209, 88, 0.14);
+  --warn: #ff9f0a;
+  --warn-bg: rgba(255, 159, 10, 0.14);
+  --err: #ff6961;
+  --err-bg: rgba(255, 69, 58, 0.16);
+  --run: #64d2ff;
+  --run-bg: rgba(100, 210, 255, 0.14);
+  --violet: #bf5af2;
+  --violet-bg: rgba(191, 90, 242, 0.14);
+  --amber: #ff9f0a;
+  --amber-bg: rgba(255, 159, 10, 0.14);
+  --dark-term: #0f0f10;
+  --term-ink: #f5f5f7;
+  --term-dim: #98989d;
+  --term-prompt: #64d2ff;
+  --accent: #0a84ff;
+  --accent-btn: #0a84ff;
+  --accent-btn-hover: #409cff;
+  --accent-btn-ink: #ffffff;
+  --accent-soft: rgba(10, 132, 255, 0.16);
+  --accent-ring: rgba(10, 132, 255, 0.55);
+  --accent-line: rgba(10, 132, 255, 0.45);
+  --brand-bg: #0a84ff;
+  --brand-ink: #ffffff;
+  --bubble-bg: #172c47;
+  --bubble-ink: #eaf3ff;
+  --bubble-line: rgba(10, 132, 255, 0.35);
+  --toast-bg: #f5f5f7;
+  --toast-ink: #1d1d1f;
+  --viz-1: #0a84ff;
+  --viz-2: #64d2ff;
+  --viz-3: #ff9f0a;
+  --viz-4: #bf5af2;
+  --viz-5: #ff375f;
 }
 
 /* Collapse eleven session accents to one signal. */
@@ -1324,7 +1325,7 @@ body {
 
 .dock-root .dock-root, .dock-root { font-family: var(--font-ui); }
 
-html, body { background: #101211; }
+html, body { background: #111112; }
 .app-frame { background: var(--bg); }
 
 /* Titlebar */
@@ -1926,7 +1927,7 @@ html, body { background: #101211; }
 .dock-root .msg-thinking-head .app-ico { color: var(--muted); }
 .dock-root .msg-thinking-text { font-size: 11.5px; line-height: 1.7; }
 .dock-root .tool-card { border-radius: 8px; border: 1px solid var(--line); background: var(--surface); }
-.dock-root .tool-card-failed { border-color: rgba(178, 59, 59, 0.34); }
+.dock-root .tool-card-failed { border-color: rgba(215, 0, 21, 0.34); }
 .dock-root .tool-head { padding: 6px 8px; gap: 6px; }
 .dock-root .tool-ico { width: 22px; height: 22px; border-radius: 5px; }
 .dock-root .tool-tone-blue, .dock-root .tool-tone-amber, .dock-root .tool-tone-green,
@@ -2022,7 +2023,7 @@ html, body { background: #101211; }
 /* Terminal */
 .dock-root .bottom-dock { background: var(--dark-term); border-top: 1px solid var(--line); }
 .dock-root .terminal-panel { background: var(--dark-term); }
-.dock-root .terminal-head { background: transparent; border-bottom: 1px solid rgba(255, 255, 255, 0.07); }
+.dock-root .terminal-head { background: transparent; border-bottom: 1px solid rgba(255, 255, 255, 0.08); }
 .dock-root .terminal-lights { display: none; }
 .dock-root .terminal-title { font-size: 11px; font-weight: 600; }
 .dock-root .terminal-cwd { font-size: 10.5px; font-family: var(--font-code); }
@@ -2032,25 +2033,25 @@ html, body { background: #101211; }
 .dock-root .terminal-body { padding: 7px 12px; }
 .dock-root .terminal-empty-line { font-size: 11px; }
 .dock-root .terminal-chip { padding: 3px 8px; border-radius: 4px; font-size: 10.5px; }
-.dock-root .terminal-chip:hover { background: rgba(127, 191, 162, 0.16); border-color: rgba(127, 191, 162, 0.34); color: var(--term-ink); }
+.dock-root .terminal-chip:hover { background: rgba(10, 132, 255, 0.16); border-color: rgba(10, 132, 255, 0.36); color: var(--term-ink); }
 .dock-root .term-line { font-size: 11px; line-height: 1.6; }
 .dock-root .term-line.tl-cmd .term-text { color: var(--term-ink); font-weight: 600; }
-.dock-root .term-line.tl-err .term-text { color: #f09a9a; }
-.dock-root .term-line.tl-out .term-text { color: #bcc6bf; }
-.dock-root .terminal-input-row { background: transparent; border-top: 1px solid rgba(255, 255, 255, 0.07); }
+.dock-root .term-line.tl-err .term-text { color: #ff6961; }
+.dock-root .term-line.tl-out .term-text { color: #c7c7cc; }
+.dock-root .terminal-input-row { background: transparent; border-top: 1px solid rgba(255, 255, 255, 0.08); }
 .dock-root .terminal-input { font-size: 11.5px; color: var(--term-ink); }
 .dock-root .terminal-input::placeholder { color: var(--term-dim); }
 .dock-root .terminal-run {
   height: 24px;
   padding: 0 9px;
   border-radius: 5px;
-  background: rgba(127, 191, 162, 0.14);
-  border: 1px solid rgba(127, 191, 162, 0.30);
+  background: rgba(10, 132, 255, 0.16);
+  border: 1px solid rgba(10, 132, 255, 0.38);
   color: var(--term-ink);
   font-size: 10.5px;
   font-weight: 500;
 }
-.dock-root .terminal-run:hover { background: rgba(127, 191, 162, 0.24); }
+.dock-root .terminal-run:hover { background: rgba(10, 132, 255, 0.26); }
 
 /* Status bar + toast */
 .dock-root .statusbar {
@@ -2102,11 +2103,14 @@ html, body { background: #101211; }
 .dock-root .theme-card { padding: 9px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel-2); gap: 4px; }
 .dock-root .theme-card.is-on { border-color: var(--accent-line); box-shadow: 0 0 0 2px var(--accent-soft); }
 .dock-root .theme-preview { height: 52px; border-radius: 5px; border: 1px solid var(--line); gap: 4px; padding: 6px; }
-.dock-root .theme-preview-light { background: #edf0ec; }
-.dock-root .theme-preview-dark { background: #151815; border-color: rgba(255, 255, 255, 0.10); }
-.dock-root .tp-side { background: rgba(120, 130, 122, 0.25); border-radius: 3px; }
-.dock-root .tp-a { background: rgba(31, 107, 82, 0.55); border-radius: 3px; }
-.dock-root .tp-b { background: rgba(60, 70, 64, 0.30); border-radius: 3px; }
+.dock-root .theme-preview-light { background: #f5f5f7; }
+.dock-root .theme-preview-dark { background: #1c1c1e; border-color: rgba(255, 255, 255, 0.10); }
+.dock-root .tp-side { background: rgba(142, 142, 147, 0.28); border-radius: 3px; }
+.dock-root .theme-preview-dark .tp-side { background: rgba(255, 255, 255, 0.12); }
+.dock-root .tp-a { background: rgba(0, 113, 227, 0.55); border-radius: 3px; }
+.dock-root .theme-preview-dark .tp-a { background: rgba(10, 132, 255, 0.70); }
+.dock-root .tp-b { background: rgba(142, 142, 147, 0.38); border-radius: 3px; }
+.dock-root .theme-preview-dark .tp-b { background: rgba(255, 255, 255, 0.16); }
 .dock-root .theme-name { font-size: 12px; font-weight: 600; }
 .dock-root .theme-sub { font-size: 10.5px; }
 .dock-root .layout-btn.modal-layout-btn { width: auto; height: 30px; padding: 0 10px 0 8px; gap: 5px; border-radius: 6px; font-size: 11.5px; font-weight: 500; flex-direction: row; color: var(--ink-2); background: var(--panel-2); border: 1px solid var(--line); }

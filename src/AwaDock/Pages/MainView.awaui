@@ -430,13 +430,13 @@
                         <div class="theme-grid">
                             <div class="@ThemeCardClass(false)" role="button" tabindex="0" @onclick="() => SetTheme(false)">
                                 <span class="theme-preview theme-preview-light"><span class="tp-side"></span><span class="tp-main"><span class="tp-a"></span><span class="tp-b"></span></span></span>
-                                <text class="theme-name">浅色纸面</text>
-                                <text class="theme-sub">低饱和纸面与细线，适合白天与投屏</text>
+                                <text class="theme-name">浅色晴空</text>
+                                <text class="theme-sub">清透白面与系统蓝强调，适合白天与投屏</text>
                             </div>
                             <div class="@ThemeCardClass(true)" role="button" tabindex="0" @onclick="() => SetTheme(true)">
                                 <span class="theme-preview theme-preview-dark"><span class="tp-side"></span><span class="tp-main"><span class="tp-a"></span><span class="tp-b"></span></span></span>
-                                <text class="theme-name">深色夜墨</text>
-                                <text class="theme-sub">低眩光深灰，长时间盯 Agent 更舒服</text>
+                                <text class="theme-name">深色午夜</text>
+                                <text class="theme-sub">低眩光石墨与系统蓝强调，久盯 Agent 更舒服</text>
                             </div>
                         </div>
                     </div>
