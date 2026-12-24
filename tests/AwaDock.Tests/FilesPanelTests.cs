@@ -55,6 +55,9 @@ public sealed class FilesPanelTests
                 return Task.FromResult(content);
             return Task.FromResult(new WorkspaceFileContent(relativePath, string.Empty, WorkspaceFiles.LanguageFor(relativePath), 0, false, false, "未找到文件：" + relativePath));
         }
+
+        public Task<AcpConfigChangeResult> SetAcpConfigOptionAsync(string backendId, string workspace, string sessionId, string configId, string value, CancellationToken ct) =>
+            Task.FromResult(new AcpConfigChangeResult(false, Array.Empty<AcpConfigOption>(), "unsupported"));
     }
 
     static (UIRoot Root, AppStore Store, MainView View) Mount(IHostServices? host = null, string[]? args = null)

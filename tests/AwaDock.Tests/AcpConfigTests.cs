@@ -57,6 +57,8 @@ public sealed class AcpConfigTests
         public Task<string?> PickFolderAsync() => _inner.PickFolderAsync();
         public Task OpenUrlAsync(string url) => Task.CompletedTask;
         public void AttachPlatform(PlatformServices platform) { }
+        public Task<IReadOnlyList<WorkspaceFileEntry>> ListWorkspaceFilesAsync(string workspace, CancellationToken ct) => _inner.ListWorkspaceFilesAsync(workspace, ct);
+        public Task<WorkspaceFileContent> ReadWorkspaceFileAsync(string workspace, string relativePath, CancellationToken ct) => _inner.ReadWorkspaceFileAsync(workspace, relativePath, ct);
 
         public bool SupportsAutoUpdate => false;
         public Task<UpdateCheckResult> CheckForUpdatesAsync(string currentVersion, CancellationToken ct) => Task.FromResult(new UpdateCheckResult(false, false, null, "unsupported"));

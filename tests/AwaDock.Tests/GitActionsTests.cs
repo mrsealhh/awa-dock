@@ -42,6 +42,12 @@ public sealed class GitActionsTests
             Task.FromResult(new UpdateDownloadResult(false, string.Empty, string.Empty, "unsupported"));
         public Task<bool> ApplyUpdateAndRestartAsync(string downloadedExePath, CancellationToken ct) => Task.FromResult(false);
         public void ExitForRestart() { }
+        public Task<AcpConfigChangeResult> SetAcpConfigOptionAsync(string backendId, string workspace, string sessionId, string configId, string value, CancellationToken ct) =>
+            Task.FromResult(new AcpConfigChangeResult(false, Array.Empty<AcpConfigOption>(), "unsupported"));
+        public Task<IReadOnlyList<WorkspaceFileEntry>> ListWorkspaceFilesAsync(string workspace, CancellationToken ct) =>
+            _inner.ListWorkspaceFilesAsync(workspace, ct);
+        public Task<WorkspaceFileContent> ReadWorkspaceFileAsync(string workspace, string relativePath, CancellationToken ct) =>
+            _inner.ReadWorkspaceFileAsync(workspace, relativePath, ct);
 
         public async Task<string> RunShellAsync(string command, string cwd, Action<string>? onLine, CancellationToken ct)
         {
