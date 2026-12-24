@@ -14,7 +14,7 @@
   <img alt=".NET" src="https://img.shields.io/badge/.NET-10%20%2F%20C%2314-512bd4?style=flat-square" />
   <img alt="AwAUI" src="https://img.shields.io/badge/AwAUI-0.3.8-1b6fc9?style=flat-square" />
   <img alt="platform" src="https://img.shields.io/badge/platform-Desktop%20%7C%20WebAssembly-0f766e?style=flat-square" />
-  <img alt="tests" src="https://img.shields.io/badge/tests-73%20core%20%2B%2053%20headless%20UI-22a06b?style=flat-square" />
+  <img alt="tests" src="https://img.shields.io/badge/tests-102%20core%20%2B%2075%20headless%20UI-22a06b?style=flat-square" />
   <img alt="ACP" src="https://img.shields.io/badge/ACP-v1%20stdio%20JSON--RPC-1f6b52?style=flat-square" />
   <img alt="NativeAOT" src="https://img.shields.io/badge/NativeAOT-~15%20MB-d97706?style=flat-square" />
   <img alt="license" src="https://img.shields.io/badge/license-MIT-f0a24a?style=flat-square" />
@@ -23,7 +23,7 @@
 > 🎮 **在线试玩（免安装，浏览器 WebAssembly 离线演示）**：<https://mrsealhh.github.io/awa-dock/>
 > ✨ **直达 Agent Hub（深色）**：<https://mrsealhh.github.io/awa-dock/?dark=1&tool=agents&fresh=1>
 > ⬇️ **Windows 便携版（NativeAOT 单文件，约 15 MB，免安装）**：<https://github.com/mrsealhh/awa-dock/releases/latest/download/AwaDock.exe>
-> 🏆 参赛作品：**AwAUI 24 小时 AI 造物赛**（2026-12-23 ~ 12-24），当前 **v1.2.0**
+> 🏆 参赛作品：**AwAUI 24 小时 AI 造物赛**（2026-12-23 ~ 12-24），当前 **v1.3.0**
 
 ![AwaDock 桌面端 · 浅色主界面](docs/assets/screenshot-light-main.png)
 
@@ -39,12 +39,13 @@
 
 | 日常痛点 | AwaDock 的回答 |
 | --- | --- |
-| 同时跑两三个 AI 任务，只能开一堆终端窗口来回切，看不清谁在干嘛 | **窗口化工作台**：每场会话一张带松绿标记的窗口，左右并排 / 三列 / 四宫格随意摆；从侧栏或顶栏拖出来就是浮窗 |
+| 同时跑两三个 AI 任务，只能开一堆终端窗口来回切，看不清谁在干嘛 | **窗口化工作台**：每场会话一张带系统蓝标记的窗口，左右并排 / 三列 / 四宫格随意摆；从侧栏或顶栏拖出来就是浮窗 |
 | 想一边看 Agent 改代码，一边盯 Diff / Token / 子 Agent | **六种布局模板 + 边缘吸附 + 可拖分界线**；右侧 Changes / Git / Agent Hub / Token 用量面板随焦点会话联动，也能弹出成浮窗 |
 | 终端里的 Agent 输出一闪而过，工具结果和 Diff 难回看 | **对话流结构化渲染**：用户气泡、Markdown 回答（标题 / 列表 / 表格 / 行内代码 / 代码块）、可折叠思考过程、工具卡片（命令、输出、Unified Diff 带行号）、子 Agent 卡片，全部实时流式回流 |
 | 各家用不同 JSON 事件格式，没有统一视图 | **内置 ACP（Agent Client Protocol v1）stdio 客户端**：`opencode acp` 直连，处理 `initialize / session/new / session/resume / session/prompt / session/cancel` 与 `session/update`，并把工具调用、Diff、权限请求、Token 用量与子 Agent 会话归一化成同一套事件流；Claude Code / Codex 检测到 ACP 适配器时自动切换，否则回退内置 JSONL / stream-json 解析器 |
 | 在线工具要上传代码与密钥 | **本地优先**：桌面端只通过本机 CLI 执行，凭据沿用各 CLI 自身登录态，AwaDock 不保存任何密钥、不上传代码；浏览器端是完全离线的演示模式 |
-| 小工具界面粗糙、重启后布局没了 | 「浅色纸面 / 深色夜墨」双主题：暖灰纸面、发丝线分隔、单一松绿信号色，无渐变无光晕；内嵌 Noto Sans SC；布局、主题、后端选择与工作区自动持久化（重启恢复窗口位置与分屏） |
+| 小工具界面粗糙、重启后布局没了 | 「浅色晴空 / 深色午夜」Apple 风格双主题：清透白面 / 低眩光石墨、发丝线分隔、系统蓝强调，无渐变无光晕；内嵌 Noto Sans SC；布局、主题、后端选择、会话历史与工作区自动持久化（重启恢复窗口位置、分屏与历史会话） |
+| 手动去 GitHub 下载新版本太麻烦 | **应用内自动更新**：启动约 3 秒后静默检查 GitHub Releases，发现新版本在侧栏与设置页提示；流式下载 `AwaDock.exe` 并校验 `SHA256SUMS.txt`，由独立 PowerShell 助手等待旧进程退出后备份、替换、重启，失败自动回滚；支持跳过版本与关闭自动检查 |
 
 ### 真实能力，不是静态效果图
 
@@ -77,7 +78,7 @@
 
 > 截图全部来自 v1.0.1 / v1.1.0 实机运行；演示会话内容、Token 与成本为 `DemoCatalog` 中内置的虚构演示数据（见 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)）。真实 ACP 会话的数据全部来自本机 `opencode acp` 进程，不调用任何内置演示脚本。
 >
-> **设计取向**：界面按 [nutlope/hallmark](https://github.com/nutlope/hallmark) 的反「AI 味」清单收束为安静的「绘图台」（Drafting table）：纸面底色、纯色表面、发丝分隔线，十一组会话强调色收束为单一松绿信号；卡片 8px / 控件 6px 双刻度圆角，去掉渐变、发光与装饰性点阵，辅助文字抬到 11px 以上，并补齐 `:focus-visible` 与 `prefers-reduced-motion` 降级。
+> **设计取向**：界面按 [nutlope/hallmark](https://github.com/nutlope/hallmark) 的反「AI 味」清单收束为安静克制的桌面工具，并采用 Apple 系统 UI 风格配色：浅色 `#f5f5f7` / `#ffffff` 清透白面，深色 `#111112` / `#1c1c1e` 低眩光石墨，系统蓝 `#0071e3` / `#0a84ff` 只用于主按钮、选中态与焦点环；语义色克制，无渐变、无发光、无装饰性点阵，辅助文字 11px 以上，并补齐 `:focus-visible` 与 `prefers-reduced-motion` 降级。
 
 ### 交互速览
 
@@ -105,7 +106,7 @@ cd awa-dock
 # 2. 运行桌面端（Debug，默认带 F12 DevTools）
 dotnet run --project src\AwaDock.Desktop\AwaDock.Desktop.csproj
 
-# 3. 全部测试（73 条核心 + 53 条无头 UI 集成 = 126 条）
+# 3. 全部测试（102 条核心 + 75 条无头 UI 集成 = 177 条）
 dotnet test AwaDock.slnx
 
 # 4. 发布 NativeAOT 单文件（Windows x64，输出 artifacts\AwaDock.exe）

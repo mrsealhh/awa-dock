@@ -1,5 +1,20 @@
 ﻿# Changelog
 
+## v1.3.0 — 2026-12-24
+
+### Apple 风格清爽配色
+- 浅色「晴空」：`#f5f5f7` 页面底、`#ffffff` 面板、`#1d1d1f` 主文字、`#6e6e73` 辅助文字、系统蓝 `#0071e3` 强调；深色「午夜」：`#111112` 页面底、`#1c1c1e` / `#242426` 面板、`#f5f5f7` 主文字、`#0a84ff` 强调。
+- 语义色（成功 / 警告 / 错误 / 运行）改为克制的 Apple 系统色；终端、Diff、代码块、主题预览与气泡同步更新；字体栈优先 SF Pro / PingFang SC 并保留内嵌 Noto Sans SC。
+- 保持 Hallmark 约束：纯色表面、发丝线分隔、无渐变无光晕、辅助文字 ≥ 11px、焦点环与 reduced-motion 降级；主题卡片更名为「浅色晴空 / 深色午夜」。
+
+### 应用内自动更新
+- 新增 `AwaDock.Core/UpdateLogic.cs`：版本号归一化与比较（支持 `v` 前缀、2–4 段与预发布后缀）、`SHA256SUMS.txt` 解析、SHA-256 计算。
+- 新增 `AwaDock.Desktop/Services/UpdateService.cs`：GitHub Releases API 检查（JsonDocument，NativeAOT 安全）、流式下载 `AwaDock.exe` 到 `%LOCALAPPDATA%\AwaDock\updates`、SHA-256 校验失败自动清理、独立 PowerShell 助手等待旧进程退出后备份 / 替换 / 重启并在失败时回滚。
+- `IHostServices` 增加更新能力与检查 / 下载 / 应用 / 退出接口；浏览器端返回不支持提示并引导前往 Releases。
+- `AppStore.Update.cs`：响应式更新状态、`awadock.update.auto.v1` / `awadock.update.skip.v1` 偏好、启动 3 秒后静默检查（可关闭、可跳过版本）、并发保护、下载进度与安装流程。
+- 设置与关于新增「软件更新」区域：当前版本、检查更新按钮、自动检查开关、版本卡片与 Release Notes、下载进度条、下载并重启更新、跳过此版本、打开发布页；侧栏底部显示「有新版本」入口。
+- 新增 `UpdateLogicTests`（13 条）与 `AutoUpdateTests`（23 条）；总计 **102 core + 75 headless UI = 177 条全部通过**。
+
 ## v1.2.0 — 2026-12-24
 
 ### 交互式 ACP 权限审批
