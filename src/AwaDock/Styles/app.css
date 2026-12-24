@@ -4298,3 +4298,2383 @@ html, body { background: #111112; }
   .tt-list { flex: 0 0 auto; max-width: none; width: 100%; max-height: 150px; border-right: none; border-bottom: 1px solid var(--line); }
   .tt-panel { max-height: 62%; }
 }
+
+/* ============================== incoming-model-profiles.css (merged v1.6.0) ============================== */
+
+/* 统一模型与账户中心（incoming for app.css merge） */
+
+.profiles-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel-2);
+  color: var(--ink);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.profiles-intro {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel);
+}
+
+.profiles-intro-ico {
+  width: 28px;
+  height: 28px;
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  background: var(--accent-soft);
+  color: var(--run);
+}
+
+.profiles-intro-copy {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.profiles-intro-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.profiles-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.profiles-security-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 999px;
+  background: var(--ok-bg);
+  color: var(--ok);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.profiles-sub {
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.profiles-alert,
+.profiles-apply-note {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 9px;
+  border-radius: 8px;
+  font-size: 11.5px;
+}
+
+.profiles-alert {
+  border: 1px solid var(--err);
+  background: var(--err-bg);
+  color: var(--err);
+}
+
+.profiles-apply-note {
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--ink-2);
+}
+
+.profiles-alert-text,
+.profiles-apply-note-text {
+  min-width: 0;
+  flex: 1;
+  word-break: break-word;
+}
+
+.profiles-block {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel);
+}
+
+.profiles-block-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 26px;
+}
+
+.profiles-block-title {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.profiles-block-grow {
+  flex: 1;
+}
+
+.profiles-block-meta,
+.profiles-block-hint {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.profiles-block-hint {
+  margin-left: auto;
+  text-align: right;
+}
+
+.profiles-defaults {
+  gap: 7px;
+}
+
+.profiles-default-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 30px;
+  padding: 4px 0;
+  border-top: 1px solid var(--line);
+}
+
+.profiles-default-row:first-of-type {
+  border-top: none;
+}
+
+.profiles-default-role {
+  flex: 0 0 56px;
+  display: inline-flex;
+  align-items: center;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+
+.profiles-default-options {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.profiles-default-empty {
+  font-size: 11px;
+  color: var(--faint);
+}
+
+.profile-default-chip {
+  height: 26px;
+  padding: 0 10px;
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--panel-2);
+  color: var(--ink-2);
+  font-size: 11.5px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.profile-default-chip:hover {
+  border-color: var(--line-2);
+  color: var(--ink);
+}
+
+.profile-default-chip.is-on {
+  border-color: var(--accent-ring);
+  background: var(--accent-soft);
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.profile-default-chip-name {
+  max-width: 150px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.profile-default-apply {
+  height: 26px;
+  padding: 0 8px;
+  font-size: 11.5px;
+  gap: 4px;
+  flex: 0 0 auto;
+}
+
+.profile-default-apply.is-disabled {
+  opacity: 0.45;
+  cursor: default;
+  user-select: none;
+}
+
+.profiles-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.account-row,
+.profile-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 8px 9px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--panel-2);
+}
+
+.account-row.is-editing,
+.profile-row.is-editing,
+.profile-row.is-default {
+  border-color: var(--accent-ring);
+  background: var(--accent-soft);
+}
+
+.account-dot {
+  width: 8px;
+  height: 8px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: var(--ok);
+  box-shadow: 0 0 0 3px var(--ok-bg);
+}
+
+.account-main,
+.profile-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.account-head,
+.profile-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.account-label,
+.profile-name {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.account-provider,
+.account-auth,
+.profile-role-chip,
+.profile-default-badge,
+.profile-provider,
+.profile-account,
+.profile-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 20px;
+  padding: 0 6px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--panel);
+  color: var(--muted);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.profile-role-chip {
+  background: var(--violet-bg);
+  color: var(--violet);
+  border-color: transparent;
+  font-weight: 600;
+}
+
+.profile-default-badge {
+  background: var(--amber-bg);
+  color: var(--amber);
+  border-color: transparent;
+  font-weight: 600;
+}
+
+.account-meta,
+.account-note,
+.profile-model {
+  font-size: 11.5px;
+  color: var(--ink-2);
+  word-break: break-word;
+}
+
+.profile-model {
+  font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+  font-size: 11.5px;
+  color: var(--ink);
+}
+
+.account-note {
+  color: var(--muted);
+}
+
+.profile-meta,
+.profile-tags,
+.account-actions,
+.profile-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.profile-tags:empty {
+  display: none;
+}
+
+.account-actions,
+.profile-actions {
+  flex: 0 0 auto;
+}
+
+.profile-actions .mini-btn,
+.account-actions .mini-btn {
+  height: 26px;
+  padding: 0 8px;
+  gap: 4px;
+  font-size: 11.5px;
+}
+
+.profile-apply {
+  color: var(--run);
+}
+
+.profiles-empty {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 10px;
+  border: 1px dashed var(--line-2);
+  border-radius: 9px;
+  color: var(--muted);
+  font-size: 11.5px;
+}
+
+.profiles-empty-text {
+  flex: 1;
+}
+
+.profiles-form {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding: 10px;
+  border: 1px solid var(--accent-ring);
+  border-radius: 10px;
+  background: var(--panel-2);
+}
+
+.profiles-form-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.profiles-form-title {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.profiles-form-close {
+  width: 24px;
+  height: 24px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.profiles-form-close:hover {
+  color: var(--ink);
+  border-color: var(--line-2);
+}
+
+.profiles-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.profiles-field-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.profiles-field-hint {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.profiles-input {
+  width: 100%;
+  height: 30px;
+  padding: 0 9px;
+  border: 1px solid var(--line-2);
+  border-radius: 8px;
+  background: var(--panel);
+  color: var(--ink);
+  font-size: 12px;
+  outline: none;
+}
+
+.profiles-input::placeholder {
+  color: var(--faint);
+}
+
+.profiles-input:focus {
+  border-color: var(--accent-ring);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+
+.profiles-chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.profiles-chip {
+  height: 25px;
+  padding: 0 8px;
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel);
+  color: var(--ink-2);
+  font-size: 11px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.profiles-chip:hover {
+  border-color: var(--line-2);
+  color: var(--ink);
+}
+
+.profiles-chip.is-on {
+  border-color: var(--accent-ring);
+  background: var(--accent-soft);
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.profiles-form-error {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: var(--err-bg);
+  color: var(--err);
+  font-size: 11.5px;
+}
+
+.profiles-form-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 7px;
+  padding-top: 2px;
+}
+
+.profiles-form-actions .mini-btn {
+  height: 28px;
+  padding: 0 11px;
+  gap: 4px;
+  font-size: 11.5px;
+}
+
+.profiles-foot {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-top: 2px;
+}
+
+.profiles-foot-note {
+  flex: 1;
+  min-width: 0;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.profiles-reset {
+  height: 27px;
+  padding: 0 9px;
+  gap: 4px;
+  font-size: 11.5px;
+  flex: 0 0 auto;
+}
+
+.dock-root.dark .profiles-panel,
+.dock-root.dark .profiles-block,
+.dock-root.dark .profiles-intro,
+.dock-root.dark .profiles-input,
+.dock-root.dark .profiles-chip,
+.dock-root.dark .profiles-form-close,
+.dock-root.dark .profile-default-chip {
+  background: var(--panel);
+}
+
+.dock-root.dark .profiles-panel {
+  background: var(--panel-2);
+}
+
+.dock-root.dark .account-row,
+.dock-root.dark .profile-row,
+.dock-root.dark .profiles-form {
+  background: var(--panel-2);
+}
+
+.dock-root.dark .profiles-input {
+  background: var(--code-bg);
+  border-color: var(--line-2);
+  color: var(--ink);
+}
+
+.dock-root.dark .profiles-chip.is-on,
+.dock-root.dark .profile-default-chip.is-on,
+.dock-root.dark .profile-row.is-default,
+.dock-root.dark .account-row.is-editing,
+.dock-root.dark .profile-row.is-editing {
+  background: var(--accent-soft);
+}
+
+.dock-root.dark .profile-role-chip {
+  background: var(--violet-bg);
+  color: var(--violet);
+}
+
+.dock-root.dark .profile-default-badge {
+  background: var(--amber-bg);
+  color: var(--amber);
+}
+
+
+/* ============================== incoming-extensions-hub.css (merged v1.6.0) ============================== */
+
+/* Extensions Hub 路 浠呬娇鐢?app.css 璁捐浠ょ墝锛屾祬鑹?/ .dark 鑷姩閫傞厤 */
+
+.dock-root .extensions-panel {
+    gap: 10px;
+}
+
+.dock-root .extensions-head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 11px;
+    border-radius: 10px;
+    border: 1px solid var(--line);
+    background: var(--panel-2);
+}
+
+.dock-root .extensions-head-ico {
+    width: 34px;
+    height: 34px;
+    border-radius: 9px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 auto;
+    color: var(--run);
+    background: var(--accent-soft);
+}
+
+.dock-root .extensions-head-copy {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    min-width: 0;
+    flex: 1;
+}
+
+.dock-root .extensions-kicker {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    color: var(--muted);
+}
+
+.dock-root .extensions-title {
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--ink);
+    line-height: 1.35;
+}
+
+.dock-root .extensions-config-path {
+    font-size: 11px;
+    color: var(--muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.dock-root .extensions-head-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex: 0 0 auto;
+}
+
+.dock-root .extensions-reload {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    height: 28px;
+    padding: 0 9px;
+    border-radius: 8px;
+    border: 1px solid var(--line);
+    background: var(--panel);
+    color: var(--ink-2);
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.dock-root .extensions-reload:hover {
+    border-color: var(--line-2);
+    color: var(--ink);
+}
+
+.dock-root .extensions-reload.is-busy .app-ico {
+    animation: spin 1s linear infinite;
+}
+
+.dock-root .extensions-reload.is-disabled,
+.dock-root .extensions-toggle.is-disabled,
+.dock-root .extensions-add-btn.is-disabled {
+    opacity: 0.55;
+    cursor: default;
+}
+
+.dock-root .extensions-summary {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+}
+
+.dock-root .extensions-summary-chip {
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--ink-2);
+    background: var(--panel-2);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 2px 7px;
+}
+
+.dock-root .extensions-summary-exists {
+    font-size: 11px;
+    color: var(--muted);
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.dock-root .extensions-banner {
+    display: flex;
+    align-items: flex-start;
+    gap: 6px;
+    padding: 8px 10px;
+    border-radius: 8px;
+    font-size: 11px;
+    line-height: 1.55;
+}
+
+.dock-root .extensions-banner .app-ico {
+    flex: 0 0 auto;
+    margin-top: 2px;
+}
+
+.dock-root .extensions-banner-text {
+    flex: 1;
+    min-width: 0;
+    word-break: break-word;
+}
+
+.dock-root .extensions-banner-err {
+    background: var(--err-bg);
+    color: var(--err);
+}
+
+.dock-root .extensions-banner-ok {
+    background: var(--ok-bg);
+    color: var(--ok);
+}
+
+.dock-root .extensions-state {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    text-align: center;
+    padding: 26px 14px;
+    border-radius: 10px;
+    border: 1px dashed var(--line-2);
+    background: var(--panel-2);
+}
+
+.dock-root .extensions-state-ico {
+    width: 38px;
+    height: 38px;
+    border-radius: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    color: var(--muted);
+}
+
+.dock-root .extensions-state-title {
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--ink-2);
+}
+
+.dock-root .extensions-state-sub {
+    font-size: 11px;
+    color: var(--muted);
+    line-height: 1.6;
+    max-width: 280px;
+    word-break: break-word;
+}
+
+.dock-root .extensions-spin {
+    animation: spin 1s linear infinite;
+    color: var(--run);
+}
+
+.dock-root .extensions-tabs {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 4px;
+    border-radius: 9px;
+    border: 1px solid var(--line);
+    background: var(--panel-2);
+}
+
+.dock-root .extensions-tab {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    height: 29px;
+    border-radius: 8px;
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    border: 1px solid transparent;
+}
+
+.dock-root .extensions-tab:hover {
+    color: var(--ink);
+    background: var(--panel);
+}
+
+.dock-root .extensions-tab.is-on {
+    color: var(--ink);
+    background: var(--panel);
+    border-color: var(--line);
+    box-shadow: var(--shadow-1);
+}
+
+.dock-root .extensions-tab-count {
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--muted);
+    background: var(--panel-3);
+    border-radius: 8px;
+    padding: 1px 5px;
+    min-width: 18px;
+    text-align: center;
+}
+
+.dock-root .extensions-tab.is-on .extensions-tab-count {
+    color: var(--run);
+    background: var(--accent-soft);
+}
+
+.dock-root .extensions-busy {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 9px;
+    border-radius: 8px;
+    background: var(--run-bg);
+    color: var(--run);
+    font-size: 11px;
+    font-weight: 600;
+}
+
+.dock-root .extensions-tab-body {
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+}
+
+.dock-root .extensions-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.dock-root .extensions-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    padding: 9px 10px;
+    border-radius: 9px;
+    border: 1px solid var(--line);
+    background: var(--panel);
+}
+
+.dock-root .extensions-row.is-disabled {
+    opacity: 0.78;
+    background: var(--panel-2);
+}
+
+.dock-root .extensions-skill-row,
+.dock-root .extensions-plugin-row {
+    cursor: pointer;
+}
+
+.dock-root .extensions-row:hover {
+    border-color: var(--line-2);
+}
+
+.dock-root .extensions-skill-row.is-active {
+    border-color: var(--accent-ring);
+    background: var(--accent-soft);
+}
+
+.dock-root .extensions-row-main {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 0;
+    flex: 1;
+}
+
+.dock-root .extensions-row-head {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+}
+
+.dock-root .extensions-row-name {
+    font-size: 12.5px;
+    font-weight: 700;
+    color: var(--ink);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    min-width: 0;
+}
+
+.dock-root .extensions-row-sub {
+    font-size: 11px;
+    color: var(--ink-2);
+    line-height: 1.5;
+    word-break: break-word;
+}
+
+.dock-root .extensions-row-meta {
+    font-size: 11px;
+    color: var(--muted);
+    line-height: 1.4;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.dock-root .extensions-row-actions {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    flex: 0 0 auto;
+}
+
+.dock-root .extensions-row-chev {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--faint);
+    flex: 0 0 auto;
+    align-self: center;
+}
+
+.dock-root .extensions-badge {
+    display: inline-flex;
+    align-items: center;
+    height: 18px;
+    padding: 0 6px;
+    border-radius: 8px;
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1;
+    flex: 0 0 auto;
+    background: var(--panel-2);
+    color: var(--muted);
+    border: 1px solid var(--line);
+}
+
+.dock-root .extensions-badge-local {
+    background: var(--amber-bg);
+    color: var(--amber);
+    border-color: transparent;
+}
+
+.dock-root .extensions-badge-remote {
+    background: var(--violet-bg);
+    color: var(--violet);
+    border-color: transparent;
+}
+
+.dock-root .extensions-badge-workspace {
+    background: var(--accent-soft);
+    color: var(--run);
+    border-color: transparent;
+}
+
+.dock-root .extensions-badge-global {
+    background: var(--ok-bg);
+    color: var(--ok);
+    border-color: transparent;
+}
+
+.dock-root .extensions-badge-on {
+    background: var(--ok-bg);
+    color: var(--ok);
+    border-color: transparent;
+}
+
+.dock-root .extensions-badge-off {
+    background: var(--panel-3);
+    color: var(--muted);
+    border-color: transparent;
+}
+
+.dock-root .extensions-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 26px;
+    padding: 0 8px;
+    border-radius: 8px;
+    border: 1px solid var(--line);
+    background: var(--panel-2);
+    color: var(--muted);
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.dock-root .extensions-toggle:hover {
+    border-color: var(--line-2);
+    color: var(--ink);
+}
+
+.dock-root .extensions-toggle-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--faint);
+    flex: 0 0 auto;
+}
+
+.dock-root .extensions-toggle.is-on {
+    border-color: transparent;
+    background: var(--ok-bg);
+    color: var(--ok);
+}
+
+.dock-root .extensions-toggle.is-on .extensions-toggle-dot {
+    background: var(--ok);
+}
+
+.dock-root .extensions-icon-btn {
+    width: 26px;
+    height: 26px;
+    border-radius: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid var(--line);
+    background: var(--panel-2);
+    color: var(--muted);
+    cursor: pointer;
+    flex: 0 0 auto;
+}
+
+.dock-root .extensions-icon-btn:hover {
+    color: var(--err);
+    background: var(--err-bg);
+    border-color: transparent;
+}
+
+.dock-root .extensions-empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 5px;
+    text-align: center;
+    padding: 18px 12px;
+    border-radius: 9px;
+    border: 1px dashed var(--line-2);
+    background: var(--panel-2);
+    color: var(--muted);
+}
+
+.dock-root .extensions-empty-title {
+    font-size: 12.5px;
+    font-weight: 700;
+    color: var(--ink-2);
+}
+
+.dock-root .extensions-empty-sub {
+    font-size: 11px;
+    color: var(--muted);
+    line-height: 1.55;
+    max-width: 280px;
+}
+
+.dock-root .extensions-form {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    padding: 10px;
+    border-radius: 10px;
+    border: 1px solid var(--line);
+    background: var(--panel-2);
+}
+
+.dock-root .extensions-form-title {
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--ink-2);
+}
+
+.dock-root .extensions-form-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.dock-root .extensions-form-row > .extensions-input {
+    flex: 1;
+    min-width: 0;
+}
+
+.dock-root .extensions-form-aux {
+    gap: 8px;
+}
+
+.dock-root .extensions-input {
+    height: 30px;
+    border-radius: 8px;
+    border: 1px solid var(--line);
+    background: var(--panel);
+    color: var(--ink);
+    padding: 0 9px;
+    font-size: 12px;
+    outline: none;
+    min-width: 0;
+}
+
+.dock-root .extensions-input::placeholder {
+    color: var(--faint);
+}
+
+.dock-root .extensions-input:focus {
+    border-color: var(--accent-ring);
+    box-shadow: 0 0 0 2px var(--accent-soft);
+}
+
+.dock-root .extensions-seg-row {
+    display: flex;
+    gap: 5px;
+}
+
+.dock-root .extensions-seg {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 27px;
+    border-radius: 8px;
+    border: 1px solid var(--line);
+    background: var(--panel);
+    color: var(--muted);
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.dock-root .extensions-seg:hover {
+    color: var(--ink);
+    border-color: var(--line-2);
+}
+
+.dock-root .extensions-seg.is-on {
+    color: var(--run);
+    border-color: var(--accent-ring);
+    background: var(--accent-soft);
+}
+
+.dock-root .extensions-add-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    height: 30px;
+    padding: 0 11px;
+    border-radius: 8px;
+    border: 1px solid transparent;
+    background: var(--accent-btn);
+    color: var(--accent-btn-ink);
+    font-size: 11.5px;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+    flex: 0 0 auto;
+}
+
+.dock-root .extensions-add-btn:hover {
+    filter: brightness(1.05);
+}
+
+.dock-root .extensions-form-error {
+    display: flex;
+    align-items: flex-start;
+    gap: 5px;
+    padding: 6px 8px;
+    border-radius: 8px;
+    background: var(--err-bg);
+    color: var(--err);
+    font-size: 11px;
+    line-height: 1.5;
+    word-break: break-word;
+}
+
+.dock-root .extensions-form-hint {
+    font-size: 11px;
+    color: var(--muted);
+    line-height: 1.55;
+}
+
+.dock-root .extensions-skill-preview {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    padding: 10px;
+    border-radius: 10px;
+    border: 1px solid var(--line);
+    background: var(--panel);
+}
+
+.dock-root .extensions-preview-head {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+}
+
+.dock-root .extensions-preview-copy {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    min-width: 0;
+    flex: 1;
+}
+
+.dock-root .extensions-preview-name {
+    font-size: 12.5px;
+    font-weight: 700;
+    color: var(--ink);
+}
+
+.dock-root .extensions-preview-path {
+    font-size: 11px;
+    color: var(--muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.dock-root .extensions-preview-desc {
+    font-size: 11px;
+    color: var(--ink-2);
+    line-height: 1.55;
+}
+
+.dock-root .extensions-skill-body {
+    max-height: 260px;
+    overflow: hidden;
+    padding: 8px 9px;
+    border-radius: 8px;
+    border: 1px solid var(--line);
+    background: var(--code-bg);
+    color: var(--ink-2);
+    font-size: 11.5px;
+    line-height: 1.65;
+}
+
+.dock-root .extensions-preview-empty {
+    font-size: 11px;
+    color: var(--muted);
+}
+
+.dock-root .extensions-panel .panel-foot-note {
+    font-size: 11px;
+    line-height: 1.6;
+}
+
+
+/* ============================== incoming-diagnostics.css (merged v1.6.0) ============================== */
+
+/* ============================== incoming-diagnostics.css ============================== */
+/*
+   AwaDock · 诊断日志中心 + 系统通知开关 + 底部面板「终端 / 诊断日志」页签。
+   仅使用 app.css 中已有的设计令牌（浅色默认，.dock-root.dark 自动覆盖）。
+*/
+
+/* ─────────────────────────── 底部面板页签 ─────────────────────────── */
+
+.terminal-panel-diag {
+  background: var(--panel);
+}
+
+.terminal-panel-diag .terminal-head {
+  background: var(--dark-term);
+}
+
+.terminal-tabbar {
+  gap: 7px;
+}
+
+.terminal-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px;
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  flex: 0 0 auto;
+}
+
+.terminal-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  color: var(--term-dim);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+}
+
+.terminal-tab:hover {
+  color: var(--term-ink);
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.terminal-tab.is-active {
+  color: #ffffff;
+  background: rgba(91, 141, 255, 0.24);
+  border-color: rgba(91, 141, 255, 0.42);
+}
+
+.dock-root.dark .terminal-tab.is-active {
+  color: #dbe8ff;
+  background: rgba(91, 141, 255, 0.28);
+}
+
+.terminal-tab-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 16px;
+  height: 15px;
+  padding: 0 4px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.10);
+  color: #d5e2ff;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.terminal-tab-err {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 16px;
+  height: 15px;
+  padding: 0 4px;
+  border-radius: 6px;
+  background: #ff6259;
+  color: #24080b;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.terminal-tab-hint {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--term-dim);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+  flex: 0 0 auto;
+}
+
+.terminal-tab-hint.is-on {
+  color: #b9f5d8;
+  border-color: rgba(61, 220, 151, 0.35);
+  background: rgba(61, 220, 151, 0.12);
+}
+
+/* ─────────────────────────── 诊断日志中心 ─────────────────────────── */
+
+.diag-panel {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 7px 10px 8px;
+  background: var(--panel);
+  color: var(--ink);
+  font-size: 11px;
+}
+
+.diag-grow {
+  flex: 1;
+  min-width: 0;
+}
+
+.diag-summary {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+
+.diag-summary-ico {
+  width: 26px;
+  height: 26px;
+  border-radius: 9px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--accent-soft);
+  color: var(--run);
+  border: 1px solid var(--line);
+  flex: 0 0 auto;
+}
+
+.diag-summary-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.diag-summary-title {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink);
+  line-height: 1.25;
+  white-space: nowrap;
+}
+
+.diag-summary-sub {
+  font-size: 11px;
+  color: var(--muted);
+  line-height: 1.25;
+  white-space: nowrap;
+}
+
+.diag-counts {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.diag-count {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--panel-2);
+  color: var(--ink-2);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.diag-count-all {
+  background: var(--accent-soft);
+  color: var(--ink);
+}
+
+.diag-count-info {
+  background: var(--run-bg);
+  color: var(--run);
+}
+
+.diag-count-success {
+  background: var(--ok-bg);
+  color: var(--ok);
+}
+
+.diag-count-warn {
+  background: var(--warn-bg);
+  color: var(--warn);
+}
+
+.diag-count-error {
+  background: var(--err-bg);
+  color: var(--err);
+}
+
+.diag-notify-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 22px;
+  padding: 0 8px 0 6px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--panel-2);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  flex: 0 0 auto;
+}
+
+.diag-notify-toggle:hover {
+  border-color: var(--line-2);
+  color: var(--ink);
+}
+
+.diag-notify-toggle.is-on {
+  color: var(--ok);
+  border-color: var(--ok);
+  background: var(--ok-bg);
+}
+
+.diag-toggle-track {
+  width: 24px;
+  height: 14px;
+  border-radius: 999px;
+  border: 1px solid var(--line-2);
+  background: var(--panel-3);
+  display: inline-flex;
+  align-items: center;
+  padding: 0 2px;
+  flex: 0 0 auto;
+  box-sizing: border-box;
+}
+
+.diag-toggle-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--muted);
+  transition: transform 0.16s ease;
+}
+
+.diag-notify-toggle.is-on .diag-toggle-track {
+  border-color: var(--ok);
+  background: var(--ok-bg);
+}
+
+.diag-notify-toggle.is-on .diag-toggle-dot {
+  background: var(--ok);
+  transform: translateX(9px);
+}
+
+.diag-notify-status {
+  font-size: 11px;
+  color: var(--muted);
+  line-height: 1.3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 260px;
+}
+
+.diag-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+  margin-left: auto;
+}
+
+.diag-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--panel-2);
+  color: var(--ink-2);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  flex: 0 0 auto;
+}
+
+.diag-btn:hover {
+  background: var(--panel-3);
+  color: var(--ink);
+  border-color: var(--line-2);
+}
+
+.diag-btn.is-copied {
+  color: var(--ok);
+  border-color: var(--ok);
+  background: var(--ok-bg);
+}
+
+.diag-toolbar {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.diag-filters {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.diag-filter {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 7px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.diag-filter:hover {
+  color: var(--ink);
+  background: var(--panel-2);
+  border-color: var(--line-2);
+}
+
+.diag-filter.is-active {
+  color: var(--ink);
+  border-color: var(--accent-ring);
+  background: var(--accent-soft);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+
+.diag-filter-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--faint);
+  flex: 0 0 auto;
+}
+
+.diag-filter-count {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--muted);
+}
+
+/* 级别圆点：筛选芯片与日志行共用 */
+
+.diag-dot-all {
+  background: var(--muted);
+}
+
+.diag-dot-info {
+  background: var(--run);
+}
+
+.diag-dot-success {
+  background: var(--ok);
+}
+
+.diag-dot-warn {
+  background: var(--warn);
+}
+
+.diag-dot-error {
+  background: var(--err);
+}
+
+.diag-search {
+  flex: 1;
+  min-width: 170px;
+  max-width: 360px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 9px;
+  border: 1px solid var(--line);
+  background: var(--panel-2);
+  color: var(--muted);
+  margin-left: auto;
+  box-sizing: border-box;
+}
+
+.diag-search:focus-within {
+  border-color: var(--accent-ring);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+
+.diag-search-input {
+  flex: 1;
+  min-width: 0;
+  height: 22px;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: var(--ink);
+  font-size: 11px;
+}
+
+.diag-search-input::placeholder {
+  color: var(--faint);
+}
+
+.diag-search-clear {
+  width: 18px;
+  height: 18px;
+  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--muted);
+  cursor: pointer;
+  flex: 0 0 auto;
+}
+
+.diag-search-clear:hover {
+  background: var(--panel-3);
+  color: var(--ink);
+}
+
+.diag-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-right: 2px;
+}
+
+.diag-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 5px 7px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  border-left-width: 3px;
+  background: var(--panel);
+  flex: 0 0 auto;
+}
+
+.diag-row:hover {
+  background: var(--panel-2);
+  border-color: var(--line-2);
+}
+
+.diag-row-info {
+  border-left-color: var(--run);
+}
+
+.diag-row-success {
+  border-left-color: var(--ok);
+}
+
+.diag-row-warn {
+  border-left-color: var(--warn);
+}
+
+.diag-row-error {
+  border-left-color: var(--err);
+}
+
+.diag-row-time {
+  font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+  font-size: 11px;
+  color: var(--muted);
+  line-height: 1.5;
+  white-space: nowrap;
+  flex: 0 0 auto;
+}
+
+.diag-row-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  margin-top: 4px;
+  flex: 0 0 auto;
+}
+
+.diag-row-level {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 34px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 6px;
+  background: var(--run-bg);
+  color: var(--run);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+  flex: 0 0 auto;
+}
+
+.diag-level-success {
+  background: var(--ok-bg);
+  color: var(--ok);
+}
+
+.diag-level-warn {
+  background: var(--warn-bg);
+  color: var(--warn);
+}
+
+.diag-level-error {
+  background: var(--err-bg);
+  color: var(--err);
+}
+
+.diag-row-source {
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  max-width: 96px;
+  padding: 0 6px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  background: var(--panel-2);
+  color: var(--ink-2);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  flex: 0 1 auto;
+}
+
+.diag-row-copy {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.diag-row-title {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--ink);
+  line-height: 1.45;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.diag-row-detail {
+  font-size: 11px;
+  color: var(--muted);
+  line-height: 1.45;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.diag-row-meta {
+  font-size: 11px;
+  color: var(--faint);
+  line-height: 1.4;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.diag-row-id {
+  font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+  font-size: 11px;
+  color: var(--faint);
+  line-height: 1.5;
+  white-space: nowrap;
+  flex: 0 0 auto;
+}
+
+.diag-empty {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 10px;
+  text-align: center;
+  border: 1px dashed var(--line-2);
+  border-radius: 10px;
+  background: var(--panel-2);
+}
+
+.diag-empty-ico {
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  color: var(--muted);
+}
+
+.diag-empty-title {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.diag-empty-text {
+  font-size: 11px;
+  color: var(--muted);
+  line-height: 1.5;
+  max-width: 460px;
+}
+
+.diag-preview {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--code-bg);
+}
+
+.diag-preview-head {
+  flex: 0 0 28px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 8px;
+  background: var(--code-head);
+  border-bottom: 1px solid var(--line);
+}
+
+.diag-preview-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+.diag-preview-meta {
+  font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+  font-size: 11px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.diag-preview-code {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 7px 9px;
+}
+
+.diag-code-text {
+  display: block;
+  font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+  font-size: 11px;
+  line-height: 1.55;
+  color: var(--ink-2);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+/* 深色主题微调（其余颜色均由 .dock-root.dark 令牌自动适配） */
+
+.dock-root.dark .diag-summary-ico {
+  background: var(--panel-2);
+}
+
+.dock-root.dark .diag-filter.is-active {
+  color: var(--ink);
+  border-color: var(--accent-ring);
+  background: var(--accent-soft);
+}
+
+.dock-root.dark .diag-row {
+  background: var(--panel);
+}
+
+.dock-root.dark .diag-row:hover {
+  background: var(--panel-2);
+}
+
+
+/* ============================== incoming-git-partial.css (merged v1.6.0) ============================== */
+
+/* ══════════════════════════════════════════════════════════════════════════
+   Git partial · Hunk 级暂存 / 文件差异抽屉 / 提交详情（incoming-git-partial.css）
+   仅使用 dock-root 设计令牌，自动适配浅色与 .dark；字体 >= 11px，圆角 8-10px。
+   ══════════════════════════════════════════════════════════════════════════ */
+
+.dock-root .git-diff-btn { gap: 3px; }
+.dock-root .git-diff-btn .app-ico { flex: 0 0 auto; }
+.dock-root .git-diff-btn.is-active {
+  border-color: var(--accent-ring);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.dock-root .git-diff-btn.is-disabled,
+.dock-root .git-diff-btn.is-disabled:hover {
+  opacity: 0.45;
+  cursor: default;
+  border-color: var(--line);
+  background: var(--panel-2);
+  color: var(--ink-2);
+}
+
+.dock-root .git-patch {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 8px;
+  padding: 10px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--panel-2);
+  min-width: 0;
+}
+.dock-root .git-patch-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+.dock-root .git-patch-ico {
+  width: 26px;
+  height: 26px;
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.dock-root .git-patch-title-wrap {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.dock-root .git-patch-path {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--ink);
+  font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.dock-root .git-patch-side { font-size: 11px; color: var(--muted); }
+.dock-root .git-patch-head .git-mini-btn { height: 25px; padding: 0 8px; font-size: 11px; }
+
+.dock-root .git-patch-state {
+  padding: 10px 11px;
+  border-radius: 8px;
+  border: 1px dashed var(--line-2);
+  background: var(--panel);
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.55;
+}
+.dock-root .git-patch-error {
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--err-bg);
+  background: var(--err-bg);
+  color: var(--err);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.dock-root .git-patch-file {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  min-width: 0;
+}
+.dock-root .git-patch-file-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: 11px;
+}
+.dock-root .git-patch-file-path {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ink-2);
+  font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+.dock-root .git-patch-tag {
+  display: inline-flex;
+  align-items: center;
+  height: 19px;
+  padding: 0 6px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.dock-root .git-patch-tag-new { border-color: transparent; background: var(--add-bg); color: var(--add-ink); }
+.dock-root .git-patch-tag-del { border-color: transparent; background: var(--del-bg); color: var(--del-ink); }
+
+.dock-root .git-hunk {
+  display: flex;
+  flex-direction: column;
+  border-radius: 9px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  overflow: hidden;
+  min-width: 0;
+}
+.dock-root .git-hunk-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  background: var(--hunk-bg);
+  border-bottom: 1px solid var(--line);
+  min-width: 0;
+}
+.dock-root .git-hunk-title {
+  font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--hunk-ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+.dock-root .git-hunk-head .git-mini-btn { height: 23px; padding: 0 8px; font-size: 11px; flex: 0 0 auto; }
+.dock-root .git-hunk-lines {
+  display: flex;
+  flex-direction: column;
+  overflow-x: auto;
+  background: var(--code-bg);
+  padding: 3px 0;
+}
+.dock-root .git-hunk-line {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-height: 19px;
+  padding: 0 8px;
+  font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+  font-size: 11px;
+  line-height: 1.55;
+  white-space: pre;
+  min-width: max-content;
+  color: var(--ink-2);
+}
+.dock-root .git-hunk-no {
+  flex: 0 0 auto;
+  min-width: 24px;
+  text-align: right;
+  color: var(--faint);
+  font-size: 11px;
+  user-select: none;
+}
+.dock-root .git-hunk-sign {
+  flex: 0 0 auto;
+  width: 10px;
+  text-align: center;
+  font-weight: 700;
+  user-select: none;
+}
+.dock-root .git-hunk-code { flex: 1 1 auto; min-width: 0; }
+.dock-root .git-hunk-add { background: var(--add-bg); }
+.dock-root .git-hunk-add .git-hunk-sign,
+.dock-root .git-hunk-add .git-hunk-code { color: var(--add-ink); }
+.dock-root .git-hunk-del { background: var(--del-bg); }
+.dock-root .git-hunk-del .git-hunk-sign,
+.dock-root .git-hunk-del .git-hunk-code { color: var(--del-ink); }
+.dock-root .git-hunk-meta { color: var(--muted); font-style: italic; }
+
+.dock-root .git-commit-open {
+  flex: 0 0 auto;
+  align-self: center;
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+  user-select: none;
+}
+.dock-root .git-graph-row { cursor: pointer; }
+.dock-root .git-graph-row:hover .git-commit-open { border-color: var(--accent-line); color: var(--accent); }
+.dock-root .git-graph-row.is-selected {
+  background: var(--accent-soft);
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+.dock-root .git-graph-row.is-selected .git-commit-open { border-color: var(--accent-line); color: var(--accent); }
+
+.dock-root .git-commit-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 8px;
+  padding: 10px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--panel-2);
+  min-width: 0;
+}
+.dock-root .git-commit-detail-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.dock-root .git-commit-detail-ico {
+  width: 24px;
+  height: 24px;
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  background: var(--violet-bg);
+  color: var(--violet);
+}
+.dock-root .git-commit-detail-title { font-size: 12px; font-weight: 700; color: var(--ink); }
+.dock-root .git-commit-detail-head .git-mini-btn { height: 25px; padding: 0 8px; font-size: 11px; }
+.dock-root .git-commit-detail-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.dock-root .git-commit-detail-meta .git-sha {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--violet);
+  font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+}
+.dock-root .git-commit-detail-meta .git-when { font-size: 11px; color: var(--faint); }
+.dock-root .git-commit-detail-subject {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--ink);
+  line-height: 1.45;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.dock-root .git-commit-detail-body {
+  padding: 8px 9px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--ink-2);
+  font-size: 11px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 130px;
+  overflow: auto;
+}
+.dock-root .git-commit-files {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 4px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  max-height: 190px;
+  overflow: auto;
+}
+.dock-root .git-commit-file {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 5px;
+  border-radius: 6px;
+  min-width: 0;
+}
+.dock-root .git-commit-file:hover { background: var(--panel-2); }
+.dock-root .git-cf-status {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 5px;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+  background: var(--panel-2);
+  color: var(--muted);
+}
+.dock-root .git-cf-add { background: var(--add-bg); color: var(--add-ink); }
+.dock-root .git-cf-del { background: var(--del-bg); color: var(--del-ink); }
+.dock-root .git-cf-ren { background: var(--violet-bg); color: var(--violet); }
+.dock-root .git-cf-bin { background: var(--warn-bg); color: var(--warn); }
+.dock-root .git-cf-mod { background: var(--accent-soft); color: var(--accent); }
+.dock-root .git-commit-file-path {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+  font-size: 11px;
+  color: var(--ink-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.dock-root .git-commit-file-stat {
+  flex: 0 0 auto;
+  font-size: 11px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.dock-root .git-commit-file-stat.stat-add { color: var(--add-ink); }
+.dock-root .git-commit-file-stat.stat-del { color: var(--del-ink); }
+.dock-root .git-commit-patch {
+  max-height: 320px;
+  overflow: auto;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--code-bg);
+  padding: 6px;
+  min-width: 0;
+}
+.dock-root .git-commit-truncated { font-size: 11px; color: var(--warn); font-weight: 600; }
