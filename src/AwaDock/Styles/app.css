@@ -2417,3 +2417,109 @@ html, body { background: #111112; }
   background: var(--accent);
   flex: 0 0 auto;
 }
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   ACP session config options & slash commands
+   ═══════════════════════════════════════════════════════════════════════════ */
+.dock-root .composer { display: flex; flex-direction: column; }
+.dock-root .composer-configs { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 6px; }
+.dock-root .cfg-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 7px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--ink-2);
+  cursor: pointer;
+  max-width: 230px;
+  min-width: 0;
+}
+.dock-root .cfg-chip:hover { border-color: var(--line-2); background: var(--panel-2); }
+.dock-root .cfg-chip-open { border-color: var(--accent-ring); background: var(--accent-soft); }
+.dock-root .cfg-chip-key { font-size: 10.5px; font-weight: 600; color: var(--muted); flex: 0 0 auto; }
+.dock-root .cfg-chip-open .cfg-chip-key { color: var(--accent); }
+.dock-root .cfg-chip-val { font-size: 11px; font-weight: 600; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dock-root .cfg-chip .app-ico { color: var(--faint); flex: 0 0 auto; }
+.dock-root .cfg-chip-open .app-ico { color: var(--accent); }
+.dock-root .cfg-popover {
+  margin-bottom: 6px;
+  border-radius: 8px;
+  border: 1px solid var(--line-2);
+  background: var(--panel);
+  box-shadow: var(--shadow-2);
+  overflow: hidden;
+}
+.dock-root .cfg-pop-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--line);
+  background: var(--panel-2);
+}
+.dock-root .cfg-pop-title { font-size: 11px; font-weight: 600; color: var(--ink); flex: 0 0 auto; }
+.dock-root .cfg-pop-current { font-size: 11px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.dock-root .cfg-pop-list { max-height: 240px; overflow-y: auto; padding: 4px; display: flex; flex-direction: column; gap: 2px; }
+.dock-root .cfg-opt {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 5px;
+  border: 1px solid transparent;
+  cursor: pointer;
+}
+.dock-root .cfg-opt:hover { background: var(--panel-2); }
+.dock-root .cfg-opt-on { background: var(--accent-soft); border-color: var(--accent-ring); }
+.dock-root .cfg-opt-on:hover { background: var(--accent-soft); }
+.dock-root .cfg-opt-copy { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.dock-root .cfg-opt-name { font-size: 11.5px; font-weight: 500; color: var(--ink); line-height: 1.4; word-break: break-word; }
+.dock-root .cfg-opt-on .cfg-opt-name { color: var(--accent); font-weight: 600; }
+.dock-root .cfg-opt-desc { font-size: 11px; color: var(--muted); line-height: 1.45; }
+.dock-root .cfg-opt .app-ico { color: var(--accent); flex: 0 0 auto; margin-top: 2px; }
+.dock-root .composer-slash-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 5px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  flex: 0 0 auto;
+}
+.dock-root .composer-slash-btn:hover { border-color: var(--line-2); background: var(--panel-2); color: var(--ink); }
+.dock-root .composer-slash-btn.is-on { border-color: var(--accent-ring); background: var(--accent-soft); color: var(--accent); }
+.dock-root .cmd-suggest {
+  margin-bottom: 6px;
+  border-radius: 8px;
+  border: 1px solid var(--line-2);
+  background: var(--panel);
+  box-shadow: var(--shadow-1);
+  overflow: hidden;
+}
+.dock-root .cmd-suggest-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--line);
+  background: var(--panel-2);
+}
+.dock-root .cmd-suggest-title { font-size: 11px; font-weight: 600; color: var(--ink-2); }
+.dock-root .cmd-suggest-count { font-size: 10.5px; color: var(--muted); }
+.dock-root .cmd-suggest-list { max-height: 200px; overflow-y: auto; padding: 4px; display: flex; flex-direction: column; gap: 1px; }
+.dock-root .cmd-suggest-item { display: flex; align-items: baseline; gap: 8px; padding: 6px 8px; border-radius: 5px; cursor: pointer; min-width: 0; }
+.dock-root .cmd-suggest-item:hover { background: var(--panel-2); }
+.dock-root .cmd-suggest-name { font-size: 11.5px; font-weight: 600; color: var(--accent); font-family: var(--font-code); flex: 0 0 auto; }
+.dock-root .cmd-suggest-desc { font-size: 11px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }

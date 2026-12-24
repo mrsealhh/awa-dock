@@ -284,7 +284,28 @@ public sealed partial class AppStore
             case AgentEventKind.SessionInit:
                 if (!string.IsNullOrEmpty(ev.ExternalSessionId)) s.ExternalSessionId = ev.ExternalSessionId;
                 if (!string.IsNullOrWhiteSpace(ev.Model)) s.Model.Value = ShortModelName(ev.Model);
-                ScheduleSaveSessions();
+                if (ev.ConfigOptions is { Count: > 0 }) ApplyConfigOptions(s, ev.ConfigOptions);
+                else ScheduleSaveSessions();
+                break;
+
+            case AgentEventKind.ConfigOptions:
+            {
+                if (ev.ConfigOptions is { Count: > 0 }) ApplyConfigOptions(s, ev.ConfigOptions);
+                else if (ev.ConfigId.Length > 0)
+                {
+                    var patched = PatchConfigOptions(s.ConfigOptions.Value, ev.ConfigId, ev.ConfigValue);
+                    ApplyConfigOptions(s, patched);
+                }
+                else if (!string.IsNullOrWhiteSpace(ev.Model)) s.Model.Value = ShortModelName(ev.Model);
+                break;
+            }
+
+            case AgentEventKind.AvailableCommands:
+                if (ev.Commands is not null)
+                {
+                    var commands = ev.Commands.Count > MaxSessionCommands ? ev.Commands.Take(MaxSessionCommands).ToList() : ev.Commands;
+                    s.Commands.Value = commands;
+                }
                 break;
 
             case AgentEventKind.SessionTitle:

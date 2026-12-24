@@ -58,6 +58,133 @@ public sealed class AcpProtocolTests
     }
 
     [Fact]
+    public void SessionSetup_ParsesFullConfigOptions_AndModelDisplay()
+    {
+        var setup = AcpProtocol.ParseSessionSetup(Json("""
+        {
+          "sessionId": "ses_cfg",
+          "configOptions": [
+            {
+              "id": "model", "name": "Model", "category": "model", "type": "select",
+              "currentValue": "magpie/opencode-alipay/deepseek-v4.1-flash",
+              "options": [
+                { "value": "deepseek/deepseek-v4-pro", "name": "DeepSeek / DeepSeek V4 Pro" },
+                { "value": "magpie/opencode-alipay/deepseek-v4.1-flash", "name": "DeepSeek V4.1 Flash" }
+              ]
+            },
+            {
+              "id": "effort", "name": "Effort", "category": "thought_level", "type": "select",
+              "currentValue": "default",
+              "options": [ { "value": "high", "name": "High" }, { "value": "default", "name": "Default" } ]
+            },
+            {
+              "id": "mode", "name": "Session Mode", "category": "mode", "type": "select",
+              "currentValue": "build",
+              "options": [
+                { "value": "build", "name": "Build", "description": "The default agent." },
+                { "value": "plan", "name": "Plan", "description": "Read-only planning." }
+              ]
+            }
+          ]
+        }
+        """));
+        Assert.Equal("ses_cfg", setup.SessionId);
+        Assert.Equal("magpie/opencode-alipay/deepseek-v4.1-flash", setup.ModelDisplay);
+        Assert.Equal(3, setup.ConfigOptions.Count);
+        var model = setup.ConfigOptions[0];
+        Assert.Equal("model", model.Id);
+        Assert.Equal("model", model.Category);
+        Assert.Equal("select", model.Type);
+        Assert.Equal(2, model.Options.Count);
+        var effort = setup.ConfigOptions[1];
+        Assert.Equal("thought_level", effort.Category);
+        Assert.Equal("default", effort.CurrentValue);
+        var mode = setup.ConfigOptions[2];
+        Assert.Equal("plan", mode.Options[1].Value);
+        Assert.Equal("Read-only planning.", mode.Options[1].Description);
+        Assert.Equal("The default agent.", mode.Options[0].Description);
+    }
+
+    [Fact]
+    public void ConfigOptions_ParseFromSetConfigOptionResult_AndMergeCurrentValue()
+    {
+        var options = AcpProtocol.ParseConfigOptions(Json("""
+        { "configOptions": [
+          { "id": "mode", "name": "Session Mode", "category": "mode", "type": "select", "currentValue": "plan",
+            "options": [ { "value": "build", "name": "Build" }, { "value": "plan", "name": "Plan" } ] }
+        ] }
+        """));
+        var opt = Assert.Single(options);
+        Assert.Equal("plan", opt.CurrentValue);
+        Assert.Equal("", AcpProtocol.ModelValueOf(options));
+        Assert.Empty(AcpProtocol.ParseConfigOptions(Json("""{ "sessionId": "s" }""")));
+    }
+
+    [Fact]
+    public void SetConfigOptionRequest_ProducesValidJson_WithEscaping()
+    {
+        using var doc = JsonDocument.Parse(AcpProtocol.SessionSetConfigOptionRequest(7, "ses_1", "mode", "plan\"x"));
+        var root = doc.RootElement;
+        Assert.Equal("2.0", root.GetProperty("jsonrpc").GetString());
+        Assert.Equal(7, root.GetProperty("id").GetInt32());
+        Assert.Equal("session/set_config_option", root.GetProperty("method").GetString());
+        var p = root.GetProperty("params");
+        Assert.Equal("ses_1", p.GetProperty("sessionId").GetString());
+        Assert.Equal("mode", p.GetProperty("configId").GetString());
+        Assert.Equal("plan\"x", p.GetProperty("value").GetString());
+    }
+
+    [Fact]
+    public void Mapper_ConfigOptionUpdate_EmitsConfigOptionsEvent()
+    {
+        var mapper = new AcpSessionMapper("root");
+        var events = mapper.HandleUpdate(Update("""
+        {
+          "sessionId": "root",
+          "update": {
+            "sessionUpdate": "config_option_update",
+            "configOptions": [
+              { "id": "model", "name": "Model", "category": "model", "type": "select", "currentValue": "deepseek/deepseek-v4-pro", "options": [ { "value": "deepseek/deepseek-v4-pro", "name": "DeepSeek V4 Pro" } ] },
+              { "id": "mode", "name": "Session Mode", "category": "mode", "type": "select", "currentValue": "plan", "options": [ { "value": "plan", "name": "Plan" } ] }
+            ]
+          }
+        }
+        """));
+        var ev = Assert.Single(events);
+        Assert.Equal(AgentEventKind.ConfigOptions, ev.Kind);
+        Assert.Equal("deepseek/deepseek-v4-pro", ev.Model);
+        Assert.NotNull(ev.ConfigOptions);
+        Assert.Equal(2, ev.ConfigOptions!.Count);
+        Assert.Equal("plan", ev.ConfigOptions[1].CurrentValue);
+    }
+
+    [Fact]
+    public void Mapper_AvailableCommandsUpdate_EmitsAvailableCommandsEvent()
+    {
+        var mapper = new AcpSessionMapper("root");
+        var events = mapper.HandleUpdate(Update("""
+        {
+          "sessionId": "root",
+          "update": {
+            "sessionUpdate": "available_commands_update",
+            "availableCommands": [
+              { "name": "init", "description": "guided AGENTS.md setup" },
+              { "name": "review", "description": "review changes [commit|branch|pr], defaults to uncommitted" },
+              { "description": "missing name should be skipped" }
+            ]
+          }
+        }
+        """));
+        var ev = Assert.Single(events);
+        Assert.Equal(AgentEventKind.AvailableCommands, ev.Kind);
+        Assert.NotNull(ev.Commands);
+        Assert.Equal(2, ev.Commands!.Count);
+        Assert.Equal("init", ev.Commands[0].Name);
+        Assert.Equal("guided AGENTS.md setup", ev.Commands[0].Description);
+        Assert.Equal("review", ev.Commands[1].Name);
+    }
+
+    [Fact]
     public void PromptOutcome_ParsesUsage_FromRealAcpShape()
     {
         var outcome = AcpProtocol.ParsePromptOutcome(Json("""

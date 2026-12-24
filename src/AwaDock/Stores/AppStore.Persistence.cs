@@ -229,7 +229,68 @@ public sealed partial class AppStore
             CreatedLabel = s.CreatedLabel.Value,
             ExternalSessionId = s.ExternalSessionId,
             Turn = s.Turn,
+            ConfigOptions = ToConfigOptionDtos(s.ConfigOptions.Value),
         };
+    }
+
+    static List<PersistedConfigOptionDto>? ToConfigOptionDtos(IReadOnlyList<AcpConfigOption> options)
+    {
+        if (options.Count == 0) return null;
+        var list = new List<PersistedConfigOptionDto>(options.Count);
+        for (int i = 0; i < options.Count; i++)
+        {
+            var opt = options[i];
+            if (opt is null || string.IsNullOrEmpty(opt.Id)) continue;
+            var values = new List<PersistedConfigOptionValueDto>(opt.Options.Count);
+            for (int j = 0; j < opt.Options.Count; j++)
+            {
+                var v = opt.Options[j];
+                if (v is null || string.IsNullOrEmpty(v.Value)) continue;
+                values.Add(new PersistedConfigOptionValueDto
+                {
+                    Value = Trim(v.Value, MaxPersistSmall),
+                    Name = Trim(v.Name, MaxPersistSmall),
+                    Description = Trim(v.Description, MaxPersistMeta),
+                });
+            }
+            list.Add(new PersistedConfigOptionDto
+            {
+                Id = Trim(opt.Id, MaxPersistSmall),
+                Name = Trim(opt.Name, MaxPersistSmall),
+                Category = Trim(opt.Category, MaxPersistSmall),
+                Type = Trim(opt.Type, MaxPersistSmall),
+                CurrentValue = Trim(opt.CurrentValue, MaxPersistSmall),
+                Options = values,
+            });
+        }
+        return list.Count == 0 ? null : list;
+    }
+
+    static IReadOnlyList<AcpConfigOption> FromConfigOptionDtos(List<PersistedConfigOptionDto>? options)
+    {
+        if (options is null || options.Count == 0) return Array.Empty<AcpConfigOption>();
+        var list = new List<AcpConfigOption>(options.Count);
+        foreach (var dto in options)
+        {
+            if (dto is null || string.IsNullOrWhiteSpace(dto.Id)) continue;
+            var values = new List<AcpConfigOptionValue>();
+            if (dto.Options is not null)
+            {
+                foreach (var v in dto.Options)
+                {
+                    if (v is null || string.IsNullOrWhiteSpace(v.Value)) continue;
+                    values.Add(new AcpConfigOptionValue(v.Value!, v.Name ?? v.Value!, v.Description ?? string.Empty));
+                }
+            }
+            list.Add(new AcpConfigOption(
+                dto.Id!,
+                string.IsNullOrWhiteSpace(dto.Name) ? dto.Id! : dto.Name!,
+                dto.Category ?? string.Empty,
+                string.IsNullOrWhiteSpace(dto.Type) ? "select" : dto.Type!,
+                dto.CurrentValue ?? string.Empty,
+                values));
+        }
+        return list;
     }
 
     static ChatSession BuildRestoredSession(PersistedSessionDto dto, string id, bool isSeed, ref int itemSeq)
@@ -274,6 +335,7 @@ public sealed partial class AppStore
         s.CreatedLabel.Value = string.IsNullOrWhiteSpace(dto.CreatedLabel) ? "刚刚" : dto.CreatedLabel!;
         s.ExternalSessionId = dto.ExternalSessionId ?? string.Empty;
         s.Turn = Math.Max(0, dto.Turn);
+        s.ConfigOptions.Value = FromConfigOptionDtos(dto.ConfigOptions);
         s.Cts = null;
         return s;
     }
@@ -370,6 +432,24 @@ sealed class PersistedSessionDto
     public string? CreatedLabel { get; set; }
     public string? ExternalSessionId { get; set; }
     public int Turn { get; set; }
+    public List<PersistedConfigOptionDto>? ConfigOptions { get; set; }
+}
+
+sealed class PersistedConfigOptionDto
+{
+    public string? Id { get; set; }
+    public string? Name { get; set; }
+    public string? Category { get; set; }
+    public string? Type { get; set; }
+    public string? CurrentValue { get; set; }
+    public List<PersistedConfigOptionValueDto>? Options { get; set; }
+}
+
+sealed class PersistedConfigOptionValueDto
+{
+    public string? Value { get; set; }
+    public string? Name { get; set; }
+    public string? Description { get; set; }
 }
 
 sealed class PersistedItemDto

@@ -216,6 +216,69 @@
     }
 
     <div class="composer">
+        @if (ConfigChips() is { Count: > 0 } chips)
+        {
+            <div class="composer-configs">
+                @foreach (var opt in chips)
+                {
+                    bool open = _openConfigId.Value == opt.Id;
+                    <div @key="opt.Id" class="@("cfg-chip" + (open ? " cfg-chip-open" : ""))" role="button" tabindex="0" title="@(ConfigChipLabel(opt) + "：" + ConfigValueFull(opt))" @onclick="() => ToggleConfig(opt.Id)">
+                        <text class="cfg-chip-key">@ConfigChipLabel(opt)</text>
+                        <text class="cfg-chip-val">@ConfigValueLabel(opt)</text>
+                        <AppIcon Name="chevron-down" Class="ic-xs" />
+                    </div>
+                }
+            </div>
+        }
+        @if (OpenConfig() is { } openOpt)
+        {
+            <div class="cfg-popover">
+                <div class="cfg-pop-head">
+                    <text class="cfg-pop-title">@ConfigChipLabel(openOpt)</text>
+                    <span class="cfg-pop-current"><text>@ConfigValueLabel(openOpt)</text></span>
+                </div>
+                <div class="cfg-pop-list" role="listbox">
+                    @foreach (var v in openOpt.Options)
+                    {
+                        bool selected = v.Value == openOpt.CurrentValue;
+                        <div @key="v.Value" class="@("cfg-opt" + (selected ? " cfg-opt-on" : ""))" role="option" tabindex="0" title="@v.Description" @onclick="() => PickConfig(openOpt, v.Value)">
+                            <div class="cfg-opt-copy">
+                                <text class="cfg-opt-name">@v.Name</text>
+                                @if (!string.IsNullOrWhiteSpace(v.Description))
+                                {
+                                    <text class="cfg-opt-desc">@v.Description</text>
+                                }
+                            </div>
+                            @if (selected)
+                            {
+                                <AppIcon Name="check" Class="ic-xs" />
+                            }
+                        </div>
+                    }
+                </div>
+            </div>
+        }
+        @if (CommandSuggestions() is { Count: > 0 } cmds)
+        {
+            <div class="cmd-suggest">
+                <div class="cmd-suggest-head">
+                    <text class="cmd-suggest-title">斜杠命令</text>
+                    <span class="cmd-suggest-count"><text>@cmds.Count 条匹配</text></span>
+                </div>
+                <div class="cmd-suggest-list">
+                    @foreach (var cmd in cmds)
+                    {
+                        <div @key="cmd.Name" class="cmd-suggest-item" role="button" tabindex="0" @onclick="() => UseCommand(cmd.Name)">
+                            <text class="cmd-suggest-name">/@cmd.Name</text>
+                            @if (!string.IsNullOrWhiteSpace(cmd.Description))
+                            {
+                                <text class="cmd-suggest-desc">@cmd.Description</text>
+                            }
+                        </div>
+                    }
+                </div>
+            </div>
+        }
         <div class="composer-box">
             <textarea class="composer-text" value="@_draft.Value" @oninput="OnDraftInput" @onkeydown="OnKeyDown" placeholder="@Placeholder()"></textarea>
             <div class="composer-bar">
@@ -225,6 +288,12 @@
                     <text class="composer-backend-model">@Session.Model.Value</text>
                     <AppIcon Name="chevron-down" Class="ic-xs" />
                 </div>
+                @if (Session.Commands.Value.Count > 0)
+                {
+                    <div class="@("composer-slash-btn" + (SlashActive() ? " is-on" : ""))" role="button" tabindex="0" title="插入斜杠命令" @onclick="OpenCommands">
+                        <text>/</text>
+                    </div>
+                }
                 <span class="composer-grow"></span>
                 <text class="composer-hint">Enter 发送，Shift+Enter 换行</text>
                 @if (Session.Status.Value == SessionStatus.Running)
@@ -251,6 +320,7 @@
     public ChatSession Session { get; set; } = null!;
 
     readonly State<string> _draft = new(string.Empty);
+    readonly State<string> _openConfigId = new(string.Empty);
     readonly Ref<Element> _scrollRef = new();
     IDisposable? _itemsSub;
     int _seenCount = -1;
@@ -358,6 +428,118 @@
         ? "composer-send composer-send-idle"
         : "composer-send";
 
+    IReadOnlyList<AcpConfigOption> ConfigChips()
+    {
+        var all = Session.ConfigOptions.Value;
+        if (all.Count == 0) return Array.Empty<AcpConfigOption>();
+        var list = new List<AcpConfigOption>();
+        foreach (var opt in all)
+        {
+            if (!IsRelevantConfig(opt)) continue;
+            if (!string.Equals(opt.Type, "select", StringComparison.OrdinalIgnoreCase)) continue;
+            if (opt.Options.Count == 0) continue;
+            list.Add(opt);
+        }
+        return list;
+    }
+
+    static bool IsRelevantConfig(AcpConfigOption opt)
+    {
+        string category = (opt.Category ?? string.Empty).ToLowerInvariant();
+        string id = (opt.Id ?? string.Empty).ToLowerInvariant();
+        return category is "model" or "mode" or "thought_level" or "effort" or "reasoning_effort" or "thought"
+            || id is "model" or "mode" or "effort" or "thought_level" or "reasoning_effort" or "thought";
+    }
+
+    static string ConfigChipLabel(AcpConfigOption opt)
+    {
+        string category = (opt.Category ?? string.Empty).ToLowerInvariant();
+        string id = (opt.Id ?? string.Empty).ToLowerInvariant();
+        if (category == "model" || id == "model") return "模型";
+        if (category == "mode" || id == "mode") return "模式";
+        if (category is "thought_level" or "effort" or "reasoning_effort" or "thought" || id is "effort" or "thought_level" or "reasoning_effort" or "thought") return "思考";
+        return string.IsNullOrWhiteSpace(opt.Name) ? opt.Id : opt.Name;
+    }
+
+    static string ConfigValueFull(AcpConfigOption opt)
+    {
+        foreach (var v in opt.Options)
+        {
+            if (string.Equals(v.Value, opt.CurrentValue, StringComparison.Ordinal))
+                return string.IsNullOrWhiteSpace(v.Name) ? v.Value : v.Name;
+        }
+        return string.IsNullOrWhiteSpace(opt.CurrentValue) ? opt.Id : opt.CurrentValue;
+    }
+
+    static string ConfigValueLabel(AcpConfigOption opt)
+    {
+        string full = ConfigValueFull(opt);
+        return full.Length <= 26 ? full : full[..25] + "…";
+    }
+
+    AcpConfigOption? OpenConfig()
+    {
+        string id = _openConfigId.Value;
+        if (id.Length == 0) return null;
+        foreach (var opt in ConfigChips())
+        {
+            if (string.Equals(opt.Id, id, StringComparison.Ordinal)) return opt;
+        }
+        return null;
+    }
+
+    void ToggleConfig(string id)
+    {
+        _openConfigId.Value = string.Equals(_openConfigId.Value, id, StringComparison.Ordinal) ? string.Empty : id;
+    }
+
+    void PickConfig(AcpConfigOption opt, string value)
+    {
+        _openConfigId.Value = string.Empty;
+        if (string.Equals(opt.CurrentValue, value, StringComparison.Ordinal)) return;
+        _ = Store.SetAcpConfigOptionAsync(Session, opt.Id, value);
+    }
+
+    bool SlashActive()
+    {
+        string d = _draft.Value ?? string.Empty;
+        if (!d.StartsWith('/')) return false;
+        string rest = d.Length > 1 ? d[1..] : string.Empty;
+        return rest.IndexOfAny([' ', '\t', '\n', '\r']) < 0;
+    }
+
+    IReadOnlyList<AcpAvailableCommand> CommandSuggestions()
+    {
+        if (!SlashActive()) return Array.Empty<AcpAvailableCommand>();
+        var all = Session.Commands.Value;
+        if (all.Count == 0) return Array.Empty<AcpAvailableCommand>();
+        string d = _draft.Value ?? string.Empty;
+        string prefix = d.Length > 1 ? d[1..].Trim() : string.Empty;
+        var list = new List<AcpAvailableCommand>(8);
+        foreach (var cmd in all)
+        {
+            if (prefix.Length > 0 && !cmd.Name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) continue;
+            list.Add(cmd);
+            if (list.Count >= 8) break;
+        }
+        return list;
+    }
+
+    void OpenCommands()
+    {
+        if (Session.Commands.Value.Count == 0) return;
+        _openConfigId.Value = string.Empty;
+        string d = _draft.Value ?? string.Empty;
+        if (d.Trim().Length == 0) _draft.Value = "/";
+        else if (!d.StartsWith('/')) _draft.Value = "/" + d;
+    }
+
+    void UseCommand(string name)
+    {
+        _draft.Value = "/" + name + " ";
+        _openConfigId.Value = string.Empty;
+    }
+
     void OnDraftInput(InputEvent e)
     {
         if (_justSent)
@@ -366,7 +548,9 @@
             _draft.Value = string.Empty;
             return;
         }
-        _draft.Value = e.Value ?? string.Empty;
+        string next = e.Value ?? string.Empty;
+        _draft.Value = next;
+        if (next.StartsWith('/')) _openConfigId.Value = string.Empty;
     }
 
     void OnKeyDown(KeyEvent e)
@@ -385,6 +569,7 @@
         if (text.Length == 0) return;
         _justSent = true;
         _draft.Value = string.Empty;
+        _openConfigId.Value = string.Empty;
         Store.Send(Session, text);
         _seenCount = -1;
         Root?.RequestAfterLayout(() =>

@@ -16,6 +16,9 @@ public sealed record AgentPermissionRequest(string Title, string Kind, string De
 /// <summary>用户的授权决定；Cancelled 为 true 或 OptionId 为空表示拒绝 / 取消。</summary>
 public sealed record AgentPermissionDecision(string? OptionId, bool Cancelled = false);
 
+/// <summary>切换 ACP 会话配置项（模型 / 思考强度 / 模式）的结果：成功时携带 Agent 返回的最新配置列表。</summary>
+public sealed record AcpConfigChangeResult(bool Ok, IReadOnlyList<AcpConfigOption> ConfigOptions, string Message);
+
 /// <summary>一次 Agent 调用请求：后端、提示词、工作区，以及用于续聊的外部会话 id。</summary>
 public sealed record AgentRunRequest(
     string BackendId,
@@ -35,6 +38,7 @@ public interface IHostServices
     string DefaultWorkspace { get; }
     IReadOnlyList<BackendInfo> DetectBackends();
     Task RunAgentAsync(AgentRunRequest request, Action<AgentEvent> onEvent, CancellationToken ct);
+    Task<AcpConfigChangeResult> SetAcpConfigOptionAsync(string backendId, string workspace, string sessionId, string configId, string value, CancellationToken ct);
     Task<string> RunShellAsync(string command, string cwd, Action<string>? onLine, CancellationToken ct);
     Task<string?> PickFolderAsync();
     Task OpenUrlAsync(string url);
@@ -71,6 +75,11 @@ public sealed class DemoHostServices : IHostServices
 
     public Task RunAgentAsync(AgentRunRequest request, Action<AgentEvent> onEvent, CancellationToken ct) =>
         throw new InvalidOperationException("演示会话不需要启动本地进程");
+
+    public const string AcpConfigUnsupportedMessage = "浏览器端不支持调整 ACP 会话配置，请使用桌面端";
+
+    public Task<AcpConfigChangeResult> SetAcpConfigOptionAsync(string backendId, string workspace, string sessionId, string configId, string value, CancellationToken ct) =>
+        Task.FromResult(new AcpConfigChangeResult(false, Array.Empty<AcpConfigOption>(), AcpConfigUnsupportedMessage));
 
     public Task<string> RunShellAsync(string command, string cwd, Action<string>? onLine, CancellationToken ct)
     {

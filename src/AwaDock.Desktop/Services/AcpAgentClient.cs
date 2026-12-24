@@ -220,44 +220,14 @@ public sealed class AcpProcessClient : IAsyncDisposable
             throw new AcpRemoteException(reply.ErrorCode, reply.ErrorMessage.Length > 0 ? reply.ErrorMessage : method + " failed", reply.ErrorData);
     }
 
-    /// <summary>创建或恢复会话；返回 sessionId 与模型显示名。</summary>
+    /// <summary>创建或恢复会话；返回 sessionId、模型显示名与 configOptions。</summary>
     public async Task<AcpSessionSetup> OpenSessionAsync(AcpInitializeInfo info, string? externalSessionId, CancellationToken ct)
     {
         string cwd = _workspace;
         if (!string.IsNullOrWhiteSpace(externalSessionId))
         {
-            if (info.ResumeSession)
-            {
-                try
-                {
-                    var rr = await RequestAsync("session/resume",
-                        id => AcpProtocol.SessionResumeRequest(id, externalSessionId!, cwd), ct, 45).ConfigureAwait(false);
-                    ThrowIfError("session/resume", rr);
-                    return new AcpSessionSetup(externalSessionId!, string.Empty);
-                }
-                catch (Exception ex) when (ex is AcpRemoteException or TimeoutException or OperationCanceledException && !ct.IsCancellationRequested)
-                {
-                    // 会话可能已不存在：回落到新建。
-                }
-            }
-            else if (info.LoadSession)
-            {
-                _suppressUpdates = true;
-                try
-                {
-                    var lr = await RequestAsync("session/load",
-                        id => AcpProtocol.SessionLoadRequest(id, externalSessionId!, cwd), ct, 45).ConfigureAwait(false);
-                    ThrowIfError("session/load", lr);
-                    return new AcpSessionSetup(externalSessionId!, string.Empty);
-                }
-                catch (Exception ex) when (ex is AcpRemoteException or TimeoutException or OperationCanceledException && !ct.IsCancellationRequested)
-                {
-                }
-                finally
-                {
-                    _suppressUpdates = false;
-                }
-            }
+            var resumed = await ResumeSessionAsync(info, externalSessionId!, ct).ConfigureAwait(false);
+            if (resumed is not null) return resumed;
         }
 
         var reply = await RequestAsync("session/new",
@@ -267,6 +237,57 @@ public sealed class AcpProcessClient : IAsyncDisposable
         if (string.IsNullOrWhiteSpace(setup.SessionId))
             throw new InvalidOperationException("session/new 未返回 sessionId。");
         return setup;
+    }
+
+    /// <summary>尝试恢复已有会话（session/resume，退化到 session/load）；失败返回 null（不新建会话）。</summary>
+    public async Task<AcpSessionSetup?> ResumeSessionAsync(AcpInitializeInfo info, string externalSessionId, CancellationToken ct)
+    {
+        string cwd = _workspace;
+        if (info.ResumeSession)
+        {
+            try
+            {
+                var rr = await RequestAsync("session/resume",
+                    id => AcpProtocol.SessionResumeRequest(id, externalSessionId, cwd), ct, 45).ConfigureAwait(false);
+                ThrowIfError("session/resume", rr);
+                var parsed = AcpProtocol.ParseSessionSetup(rr.Result);
+                return new AcpSessionSetup(externalSessionId, parsed.ModelDisplay, parsed.ConfigOptions);
+            }
+            catch (Exception ex) when (ex is AcpRemoteException or TimeoutException or OperationCanceledException && !ct.IsCancellationRequested)
+            {
+                // 会话可能已不存在：由调用方决定回落新建还是返回失败。
+            }
+        }
+        else if (info.LoadSession)
+        {
+            _suppressUpdates = true;
+            try
+            {
+                var lr = await RequestAsync("session/load",
+                    id => AcpProtocol.SessionLoadRequest(id, externalSessionId, cwd), ct, 45).ConfigureAwait(false);
+                ThrowIfError("session/load", lr);
+                var parsed = AcpProtocol.ParseSessionSetup(lr.Result);
+                return new AcpSessionSetup(externalSessionId, parsed.ModelDisplay, parsed.ConfigOptions);
+            }
+            catch (Exception ex) when (ex is AcpRemoteException or TimeoutException or OperationCanceledException && !ct.IsCancellationRequested)
+            {
+            }
+            finally
+            {
+                _suppressUpdates = false;
+            }
+        }
+        return null;
+    }
+
+    /// <summary>发送 session/set_config_option；Agent 在 result.configOptions 中返回更新后的完整配置列表。</summary>
+    public async Task<AcpConfigChangeResult> SetConfigOptionAsync(string sessionId, string configId, string value, CancellationToken ct)
+    {
+        var reply = await RequestAsync("session/set_config_option",
+            id => AcpProtocol.SessionSetConfigOptionRequest(id, sessionId, configId, value), ct, 30).ConfigureAwait(false);
+        ThrowIfError("session/set_config_option", reply);
+        var options = AcpProtocol.ParseConfigOptions(reply.Result);
+        return new AcpConfigChangeResult(true, options, string.Empty);
     }
 
     /// <summary>绑定根会话；会话建立前的 session/update 会在这里补发。</summary>

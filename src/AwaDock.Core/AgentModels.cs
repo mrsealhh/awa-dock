@@ -131,6 +131,8 @@ public enum AgentEventKind
     SubagentUpdate,
     SessionTitle,
     Notice,
+    ConfigOptions,
+    AvailableCommands,
 }
 
 public sealed record AgentEvent(
@@ -154,7 +156,11 @@ public sealed record AgentEvent(
     string Diff = "",
     bool Delta = false,
     string State = "",
-    string Meta = "")
+    string Meta = "",
+    IReadOnlyList<AcpConfigOption>? ConfigOptions = null,
+    IReadOnlyList<AcpAvailableCommand>? Commands = null,
+    string ConfigId = "",
+    string ConfigValue = "")
 {
     public SessionUsage ToUsage() => new(
         InputTokens, OutputTokens, CacheRead, CacheWrite, ReasoningTokens, CostUsd, DurationMs, Requests);

@@ -33,6 +33,8 @@ public sealed class ChatSession
     public State<string> Branch { get; } = new(string.Empty);
     public State<string> CreatedLabel { get; } = new("刚刚");
     public State<IReadOnlyList<PendingPermission>> PendingPermissions { get; } = new(Array.Empty<PendingPermission>());
+    public State<IReadOnlyList<AcpConfigOption>> ConfigOptions { get; } = new(Array.Empty<AcpConfigOption>());
+    public State<IReadOnlyList<AcpAvailableCommand>> Commands { get; } = new(Array.Empty<AcpAvailableCommand>());
     public string ExternalSessionId { get; set; } = string.Empty;
     public int Turn { get; set; }
     public CancellationTokenSource? Cts { get; set; }

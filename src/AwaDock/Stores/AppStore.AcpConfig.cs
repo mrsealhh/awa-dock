@@ -1,0 +1,107 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using AwaDock.Core;
+using AwaDock.Services;
+
+namespace AwaDock.Stores;
+
+/// <summary>ACP 会话配置（模型 / 思考强度 / 模式）与斜杠命令的共享状态处理。</summary>
+public sealed partial class AppStore
+{
+    public const int MaxSessionCommands = 200;
+
+    static readonly IReadOnlyList<AcpConfigOption> NoConfigOptions = Array.Empty<AcpConfigOption>();
+
+    /// <summary>把 Agent 下发的完整配置列表写入会话，并同步顶栏模型显示。</summary>
+    void ApplyConfigOptions(ChatSession s, IReadOnlyList<AcpConfigOption> options)
+    {
+        s.ConfigOptions.Value = options ?? NoConfigOptions;
+        string model = AcpProtocol.ModelValueOf(s.ConfigOptions.Value);
+        if (model.Length > 0) s.Model.Value = ShortModelName(model);
+        ScheduleSaveSessions();
+    }
+
+    static IReadOnlyList<AcpConfigOption> PatchConfigOptions(IReadOnlyList<AcpConfigOption> current, string configId, string value)
+    {
+        if (current.Count == 0) return current;
+        var next = new List<AcpConfigOption>(current.Count);
+        for (int i = 0; i < current.Count; i++)
+        {
+            var opt = current[i];
+            next.Add(string.Equals(opt.Id, configId, StringComparison.Ordinal) ? opt with { CurrentValue = value } : opt);
+        }
+        return next;
+    }
+
+    static string ConfigValueDisplay(AcpConfigOption? option, string fallbackValue)
+    {
+        if (option is null) return fallbackValue;
+        string current = option.CurrentValue ?? string.Empty;
+        for (int i = 0; i < option.Options.Count; i++)
+        {
+            if (string.Equals(option.Options[i].Value, current, StringComparison.Ordinal))
+                return option.Options[i].Name;
+        }
+        return current.Length > 0 ? current : fallbackValue;
+    }
+
+    /// <summary>
+    /// 切换当前会话的 ACP 配置项（模型 / 思考强度 / 模式）。
+    /// 运行中先等待本轮结束；成功后更新 ConfigOptions 与模型显示，失败通过 Toast 给出原因。
+    /// </summary>
+    public async Task SetAcpConfigOptionAsync(ChatSession s, string configId, string value)
+    {
+        if (s is null || string.IsNullOrWhiteSpace(configId)) return;
+        configId = configId.Trim();
+        value = value ?? string.Empty;
+        if (s.Status.Value == SessionStatus.Running)
+        {
+            ShowToast("请等待本轮完成后切换配置", "warn");
+            return;
+        }
+        if (s.IsSeed || s.IsDemoBackend || !CanRunProcesses || _host is null)
+        {
+            ShowToast("当前会话不支持 ACP 配置调整", "info");
+            return;
+        }
+        if (string.IsNullOrWhiteSpace(s.ExternalSessionId))
+        {
+            ShowToast("请先发送一条消息建立 ACP 会话后再调整配置", "info");
+            return;
+        }
+        string ws = string.IsNullOrWhiteSpace(s.Workspace.Value) ? Workspace.Value : s.Workspace.Value;
+        AcpConfigChangeResult result;
+        try
+        {
+            result = await _host.SetAcpConfigOptionAsync(s.BackendId, ws, s.ExternalSessionId, configId, value, CancellationToken.None)
+                .ConfigureAwait(true);
+        }
+        catch (Exception ex)
+        {
+            ShowToast("切换配置失败：" + ex.Message, "warn");
+            return;
+        }
+
+        if (!result.Ok)
+        {
+            ShowToast(string.IsNullOrWhiteSpace(result.Message) ? "切换配置失败" : result.Message, "warn");
+            return;
+        }
+
+        var options = result.ConfigOptions is { Count: > 0 }
+            ? result.ConfigOptions
+            : PatchConfigOptions(s.ConfigOptions.Value, configId, value);
+        ApplyConfigOptions(s, options);
+
+        AcpConfigOption? changed = null;
+        for (int i = 0; i < options.Count; i++)
+        {
+            if (string.Equals(options[i].Id, configId, StringComparison.Ordinal)) { changed = options[i]; break; }
+        }
+        string label = changed is not null && changed.Name.Length > 0 ? changed.Name : configId;
+        ShowToast("已切换 " + label + "：" + ConfigValueDisplay(changed, value), "ok");
+    }
+}

@@ -41,6 +41,8 @@ public sealed class AutoUpdateTests
         public string DefaultWorkspace => _inner.DefaultWorkspace;
         public IReadOnlyList<BackendInfo> DetectBackends() => _inner.DetectBackends();
         public Task RunAgentAsync(AgentRunRequest request, Action<AgentEvent> onEvent, CancellationToken ct) => _inner.RunAgentAsync(request, onEvent, ct);
+        public Task<AcpConfigChangeResult> SetAcpConfigOptionAsync(string backendId, string workspace, string sessionId, string configId, string value, CancellationToken ct) =>
+            _inner.SetAcpConfigOptionAsync(backendId, workspace, sessionId, configId, value, ct);
         public Task<string> RunShellAsync(string command, string cwd, Action<string>? onLine, CancellationToken ct) => _inner.RunShellAsync(command, cwd, onLine, ct);
         public Task<string?> PickFolderAsync() => _inner.PickFolderAsync();
         public Task OpenUrlAsync(string url) { LastOpenedUrl = url; return Task.CompletedTask; }

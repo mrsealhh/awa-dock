@@ -50,8 +50,39 @@ public sealed record AcpInitializeInfo(
     }
 }
 
+/// <summary>ACP 会话配置项（模型 / 思考强度 / 模式等）的可选值。</summary>
+public sealed record AcpConfigOptionValue(string Value, string Name, string Description = "");
+
+/// <summary>ACP 会话配置项（session/new、session/resume 与 config_option_update 下发）。</summary>
+public sealed record AcpConfigOption(
+    string Id,
+    string Name,
+    string Category,
+    string Type,
+    string CurrentValue,
+    IReadOnlyList<AcpConfigOptionValue> Options);
+
+/// <summary>ACP 会话可用的斜杠命令（available_commands_update 下发）。</summary>
+public sealed record AcpAvailableCommand(string Name, string Description = "");
+
 /// <summary>session/new、session/resume 或 session/load 的结果。</summary>
-public sealed record AcpSessionSetup(string SessionId, string ModelDisplay);
+public sealed record AcpSessionSetup
+{
+    public AcpSessionSetup(string sessionId, string modelDisplay) : this(sessionId, modelDisplay, Array.Empty<AcpConfigOption>())
+    {
+    }
+
+    public AcpSessionSetup(string sessionId, string modelDisplay, IReadOnlyList<AcpConfigOption>? configOptions)
+    {
+        SessionId = sessionId ?? string.Empty;
+        ModelDisplay = modelDisplay ?? string.Empty;
+        ConfigOptions = configOptions ?? Array.Empty<AcpConfigOption>();
+    }
+
+    public string SessionId { get; init; }
+    public string ModelDisplay { get; init; }
+    public IReadOnlyList<AcpConfigOption> ConfigOptions { get; init; }
+}
 
 /// <summary>ACP prompt 回合结果。</summary>
 public sealed record AcpPromptOutcome(string StopReason, bool IsCancelled, bool IsError, AgentEvent Usage);
@@ -92,6 +123,10 @@ public static class AcpProtocol
     public static string SessionCloseRequest(int id, string sessionId) =>
         "{\"jsonrpc\":\"2.0\",\"id\":" + id.ToString(CultureInfo.InvariantCulture) + ",\"method\":\"session/close\",\"params\":{\"sessionId\":" + J.Quote(sessionId) + "}}";
 
+    public static string SessionSetConfigOptionRequest(int id, string sessionId, string configId, string value) =>
+        "{\"jsonrpc\":\"2.0\",\"id\":" + id.ToString(CultureInfo.InvariantCulture) + ",\"method\":\"session/set_config_option\",\"params\":{" +
+        "\"sessionId\":" + J.Quote(sessionId) + ",\"configId\":" + J.Quote(configId) + ",\"value\":" + J.Quote(value) + "}}";
+
     public static string PromptRequest(int id, string sessionId, string text) =>
         "{\"jsonrpc\":\"2.0\",\"id\":" + id.ToString(CultureInfo.InvariantCulture) + ",\"method\":\"session/prompt\",\"params\":{" +
         "\"sessionId\":" + J.Quote(sessionId) + ",\"prompt\":[{\"type\":\"text\",\"text\":" + J.Quote(text) + "}]}}";
@@ -114,20 +149,98 @@ public static class AcpProtocol
     public static AcpSessionSetup ParseSessionSetup(JsonElement result)
     {
         string sessionId = J.Str(result, "sessionId");
-        string model = string.Empty;
-        var options = J.Arr(result, "configOptions");
-        if (options.ValueKind == JsonValueKind.Array)
+        var configOptions = ParseConfigOptions(result);
+        string model = ModelValueOf(configOptions);
+        return new AcpSessionSetup(sessionId, model, configOptions);
+    }
+
+    /// <summary>解析 configOptions 数组（session/new、session/resume、set_config_option 结果或 config_option_update）。</summary>
+    public static IReadOnlyList<AcpConfigOption> ParseConfigOptions(JsonElement container)
+    {
+        JsonElement options;
+        if (container.ValueKind == JsonValueKind.Array) options = container;
+        else if (container.ValueKind == JsonValueKind.Object) options = J.Arr(container, "configOptions");
+        else return Array.Empty<AcpConfigOption>();
+        if (options.ValueKind != JsonValueKind.Array) return Array.Empty<AcpConfigOption>();
+
+        var list = new List<AcpConfigOption>();
+        foreach (var opt in options.EnumerateArray())
         {
-            foreach (var opt in options.EnumerateArray())
+            if (opt.ValueKind != JsonValueKind.Object) continue;
+            string id = J.Str(opt, "id");
+            string category = J.Str(opt, "category");
+            if (id.Length == 0) id = category;
+            if (id.Length == 0) continue;
+            string name = J.Str(opt, "name");
+            if (name.Length == 0) name = id;
+            string type = J.Str(opt, "type");
+            if (type.Length == 0) type = "select";
+            string current = ScalarText(opt, "currentValue");
+
+            var values = new List<AcpConfigOptionValue>();
+            var arr = J.Arr(opt, "options");
+            if (arr.ValueKind == JsonValueKind.Array)
             {
-                string category = J.Str(opt, "category");
-                string id = J.Str(opt, "id");
-                if (!string.Equals(category, "model", StringComparison.OrdinalIgnoreCase) && !string.Equals(id, "model", StringComparison.OrdinalIgnoreCase)) continue;
-                model = J.Str(opt, "currentValue");
-                break;
+                foreach (var v in arr.EnumerateArray())
+                {
+                    if (v.ValueKind != JsonValueKind.Object) continue;
+                    string value = ScalarText(v, "value");
+                    if (value.Length == 0) continue;
+                    string vname = J.Str(v, "name");
+                    if (vname.Length == 0) vname = value;
+                    values.Add(new AcpConfigOptionValue(value, vname, J.Str(v, "description")));
+                }
             }
+            list.Add(new AcpConfigOption(id, name, category, type, current, values));
         }
-        return new AcpSessionSetup(sessionId, model);
+        return list;
+    }
+
+    /// <summary>解析 available_commands_update 的 availableCommands 数组。</summary>
+    public static IReadOnlyList<AcpAvailableCommand> ParseAvailableCommands(JsonElement container)
+    {
+        JsonElement arr;
+        if (container.ValueKind == JsonValueKind.Array) arr = container;
+        else if (container.ValueKind == JsonValueKind.Object) arr = J.Arr(container, "availableCommands");
+        else return Array.Empty<AcpAvailableCommand>();
+        if (arr.ValueKind != JsonValueKind.Array) return Array.Empty<AcpAvailableCommand>();
+
+        var list = new List<AcpAvailableCommand>();
+        foreach (var cmd in arr.EnumerateArray())
+        {
+            if (cmd.ValueKind != JsonValueKind.Object) continue;
+            string name = J.Str(cmd, "name");
+            if (name.Length == 0) continue;
+            list.Add(new AcpAvailableCommand(name, J.Str(cmd, "description")));
+        }
+        return list;
+    }
+
+    /// <summary>从配置项列表中取模型当前值（category 或 id 为 model）。</summary>
+    public static string ModelValueOf(IReadOnlyList<AcpConfigOption>? options)
+    {
+        if (options is null) return string.Empty;
+        for (int i = 0; i < options.Count; i++)
+        {
+            var opt = options[i];
+            if (string.Equals(opt.Category, "model", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(opt.Id, "model", StringComparison.OrdinalIgnoreCase))
+                return opt.CurrentValue ?? string.Empty;
+        }
+        return string.Empty;
+    }
+
+    static string ScalarText(JsonElement obj, string name)
+    {
+        if (obj.ValueKind != JsonValueKind.Object || !obj.TryGetProperty(name, out var v)) return string.Empty;
+        return v.ValueKind switch
+        {
+            JsonValueKind.String => v.GetString() ?? string.Empty,
+            JsonValueKind.Number => v.GetRawText(),
+            JsonValueKind.True => "true",
+            JsonValueKind.False => "false",
+            _ => string.Empty,
+        };
     }
 
     /// <summary>优先选择 allow_always，其次 allow_once；没有允许选项时拒绝。</summary>
@@ -396,6 +509,11 @@ public sealed class AcpSessionMapper
 
         if (sessionId.Length == 0) sessionId = _rootSessionId;
 
+        // 斜杠命令列表属于根会话能力：即使 sessionId 尚未对齐也直接交给根会话处理。
+        if (string.Equals(J.Str(update, "sessionUpdate"), "available_commands_update", StringComparison.Ordinal) &&
+            (sessionId.Length == 0 || string.Equals(sessionId, _rootSessionId, StringComparison.Ordinal)))
+            return HandleRootUpdate(update);
+
         // 非根会话且尚未登记的更新：某些 Agent 通过 _meta 直接推子会话事件，这里兜底建档避免丢内容。
         if (sessionId.Length > 0 && !string.Equals(sessionId, _rootSessionId, StringComparison.Ordinal) && !_childParent.ContainsKey(sessionId))
         {
@@ -459,10 +577,17 @@ public sealed class AcpSessionMapper
             }
             case "config_option_update":
             {
-                var events = new List<AgentEvent>();
-                string model = FindModel(update);
-                if (model.Length > 0) events.Add(new AgentEvent(AgentEventKind.SessionInit, Model: model));
-                return events;
+                var options = AcpProtocol.ParseConfigOptions(update);
+                string model = AcpProtocol.ModelValueOf(options);
+                if (model.Length == 0) model = FindModel(update);
+                if (options.Count > 0)
+                    return [new AgentEvent(AgentEventKind.ConfigOptions, Model: model, ConfigOptions: options)];
+                return model.Length > 0 ? [new AgentEvent(AgentEventKind.SessionInit, Model: model)] : [];
+            }
+            case "available_commands_update":
+            {
+                var commands = AcpProtocol.ParseAvailableCommands(update);
+                return [new AgentEvent(AgentEventKind.AvailableCommands, Commands: commands)];
             }
             case "notice":
             {
