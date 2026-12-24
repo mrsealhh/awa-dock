@@ -14,7 +14,7 @@
   <img alt=".NET" src="https://img.shields.io/badge/.NET-10%20%2F%20C%2314-512bd4?style=flat-square" />
   <img alt="AwAUI" src="https://img.shields.io/badge/AwAUI-0.3.8-1b6fc9?style=flat-square" />
   <img alt="platform" src="https://img.shields.io/badge/platform-Desktop%20%7C%20WebAssembly-0f766e?style=flat-square" />
-  <img alt="tests" src="https://img.shields.io/badge/tests-73%20core%20%2B%2028%20headless%20UI-22a06b?style=flat-square" />
+  <img alt="tests" src="https://img.shields.io/badge/tests-73%20core%20%2B%2053%20headless%20UI-22a06b?style=flat-square" />
   <img alt="ACP" src="https://img.shields.io/badge/ACP-v1%20stdio%20JSON--RPC-1f6b52?style=flat-square" />
   <img alt="NativeAOT" src="https://img.shields.io/badge/NativeAOT-~15%20MB-d97706?style=flat-square" />
   <img alt="license" src="https://img.shields.io/badge/license-MIT-f0a24a?style=flat-square" />
@@ -23,7 +23,7 @@
 > 🎮 **在线试玩（免安装，浏览器 WebAssembly 离线演示）**：<https://mrsealhh.github.io/awa-dock/>
 > ✨ **直达 Agent Hub（深色）**：<https://mrsealhh.github.io/awa-dock/?dark=1&tool=agents&fresh=1>
 > ⬇️ **Windows 便携版（NativeAOT 单文件，约 15 MB，免安装）**：<https://github.com/mrsealhh/awa-dock/releases/latest/download/AwaDock.exe>
-> 🏆 参赛作品：**AwAUI 24 小时 AI 造物赛**（2026-12-23 ~ 12-24），当前 **v1.1.0**
+> 🏆 参赛作品：**AwAUI 24 小时 AI 造物赛**（2026-12-23 ~ 12-24），当前 **v1.2.0**
 
 ![AwaDock 桌面端 · 浅色主界面](docs/assets/screenshot-light-main.png)
 
@@ -50,6 +50,9 @@
 
 - **真实 ACP 接入（桌面端默认）**：本机已安装并登录的 `opencode` 通过 `opencode acp` 建立 **JSON-RPC 2.0 over stdio** 连接；发送消息即真正执行 prompt，流式回流思考 / 文本 delta、工具卡片与 Unified Diff、会话标题、Token 用量与费用，并支持 `session/cancel` 取消后继续。已用本机 `opencode v2.6.6` 实测：`--agent-check opencode "Reply with exactly: OK" --twice` 两轮续聊保持同一 `sessionId` 并记住 `PLUM-42`；`--cancel-ms 1500` 正确中止并返回 `RESULT: CANCELLED`；子 Agent 委托场景实时收到 `opencode/session/child_update` 并渲染为子 Agent 卡片。
 - **真实子 Agent 跟踪**：声明 `opencode/child-session-updates` 后，OpenCode 在父会话之外推送子会话状态（created / running / completed）、思考 / 文本、工具调用与输出；AwaDock 将它们聚合进子 Agent 卡片并在 Agent Hub 展示，即使 parent `session/prompt` 已返回 `end_turn` 也会继续等待迟到的子会话输出。
+- **交互式权限审批**：`session/request_permission` 不再静默放行 —— 输入框上方会弹出授权卡片，展示工具标题、类型、命令 / 路径 / Diff 摘要与 ACP 返回的选项（允许一次 / 总是允许 / 拒绝）；点击后把选择回传给 Agent，停止生成会一并取消挂起请求。无交互处理器（`--agent-check` / 无头测试）时才保留自动允许回退。
+- **会话历史持久化**：会话标题、消息流、工具卡片、Token / 费用、外部 ACP `sessionId` 与布局通过 `awadock.sessions.v1` 持久化到本机偏好；重启后恢复历史会话，继续发送会通过 `session/resume` 接回同一 OpenCode 会话（运行中状态恢复为闲置，单会话保留最近 60 条并裁剪超长文本）。
+- **ACP 设置可视化**：设置与关于弹窗展示 ACP 传输（`opencode acp` / JSON-RPC 2.0 over stdio / ACP v1）、支持能力、子 Agent 会话以及 Claude Code / Codex 适配器配置说明。
 - **Claude Code / Codex**：两者当前版本没有原生 ACP 入口；桌面端会自动探测 `claude-agent-acp` / `claude-code-acp` / `codex-acp` 适配器，存在即按 ACP 启动，否则回退已实测的 `claude -p stream-json` / `codex exec --json` 一次性 JSONL 通道。设置环境变量 `AWADOCK_LEGACY_CLI=1` 可强制 OpenCode 也走旧 JSONL 通道。
 - **离线演示后端（全平台）**：没有配置任何 CLI 也能完整体验「思考 → 读取 → 编辑 Diff → 运行测试 → 总结 + 用量」的流式工作流；浏览器端与桌面端共用同一套 UI 与状态。
 - **纯 C# 停靠引擎**：`DockEngine` 是不可变状态机（模板几何、槽位、浮窗矩形、Z 序、吸附重排、最小化恢复、分屏比例），由 25 条单元测试覆盖；UI 层只负责把指针位置换算成比例并调用它。
@@ -102,7 +105,7 @@ cd awa-dock
 # 2. 运行桌面端（Debug，默认带 F12 DevTools）
 dotnet run --project src\AwaDock.Desktop\AwaDock.Desktop.csproj
 
-# 3. 全部测试（73 条核心 + 28 条无头 UI 集成 = 101 条）
+# 3. 全部测试（73 条核心 + 53 条无头 UI 集成 = 126 条）
 dotnet test AwaDock.slnx
 
 # 4. 发布 NativeAOT 单文件（Windows x64，输出 artifacts\AwaDock.exe）
@@ -140,7 +143,7 @@ python -m http.server 8080 --directory artifacts\browser\wwwroot
 | **Claude Code** | 检测到 `claude-agent-acp` / `claude-code-acp` 时走 **ACP**；否则回退 JSONL：`claude -p --output-format stream-json --verbose --permission-mode bypassPermissions [--resume <id>] "<prompt>"` | ACP 同左；回退通道解析 `system(init)` / `assistant(content)` / `user(tool_result)` / `result(usage,total_cost_usd)` |
 | **Codex** | 检测到 `codex-acp` 时走 **ACP**；否则回退 JSONL：`codex exec --json --skip-git-repo-check "<prompt>"` | ACP 同左；回退通道解析 `thread.started` / `item.*` / `turn.completed(usage)` / `turn.failed` |
 
-> 提示：模型与账号完全沿用各 CLI 自己的配置（`opencode` 的 provider、`claude` 的登录态、`codex` 的 `config.toml`），AwaDock 不保存任何密钥。若本机未安装该 CLI，输入框仍可用：会自动降级到离线演示脚本并在对话里提示。当前权限请求默认自动允许（优先 `allow_always`，其次 `allow_once`，与旧版 `--auto` / `bypassPermissions` 行为一致）；设置 `AWADOCK_LEGACY_CLI=1` 可强制 OpenCode 回退旧 JSONL 通道。
+> 提示：模型与账号完全沿用各 CLI 自己的配置（`opencode` 的 provider、`claude` 的登录态、`codex` 的 `config.toml`），AwaDock 不保存任何密钥。若本机未安装该 CLI，输入框仍可用：会自动降级到离线演示脚本并在对话里提示。桌面端权限请求由聊天区授权卡片交互确认（无交互处理器的 `--agent-check` / 测试环境回退为自动允许）；设置 `AWADOCK_LEGACY_CLI=1` 可强制 OpenCode 回退旧 JSONL 通道。
 >
 > 无界面自检（验证进程启动 + 解析链路）：
 > ```powershell

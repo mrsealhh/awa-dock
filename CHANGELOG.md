@@ -1,5 +1,26 @@
 ﻿# Changelog
 
+## v1.2.0 — 2026-12-24
+
+### 交互式 ACP 权限审批
+- `AgentRunRequest` 新增可选 `PermissionHandler`；`AcpProcessClient` 解析 `session/request_permission` 的工具标题、kind、命令 / 路径 / Diff 摘要与完整选项列表并等待用户决定，取消 / 异常回退 `cancelled`。
+- `ChatSession.PendingPermissions` + `AppStore.RequestPermissionAsync / ResolvePermission / CancelPendingPermissions` 管理挂起授权（支持并发、独立解析、取消令牌与回合结束清理）。
+- `ChatPane` 输入区上方渲染授权卡片：按 `allow_always / allow_once / reject_*` 区分主次按钮样式，展示工具详情；点击后回传 ACP 选择。
+- 无权限处理器（`--agent-check` / 无头测试）保持自动允许回退，不破坏既有 CLI 自检。
+
+### 会话历史持久化
+- 新增 `AppStore.Persistence.cs`：AOT 安全的 `System.Text.Json` 源生成持久化到偏好键 `awadock.sessions.v1`，保存会话元数据、`ExternalSessionId`、轮次、用量、全部 `ChatItem` 字段；单会话保留最近 60 条并裁剪超长文本。
+- 启动时先恢复会话再裁剪 Dock 布局；`Running` 恢复为 `Idle`，真实会话不会被当成 Demo seed，序列计数器自动越过已有 ID 防止碰撞；新增会话、发送、回合结束与标题变化触发 350ms 防抖保存，退出时同步刷盘。
+- 重启后继续对话会通过 `session/resume` 接回同一 OpenCode 外部会话。
+
+### ACP 设置与连接信息
+- 设置弹窗后端列表显示 `ACP` 传输徽标，Claude Code / Codex 未安装适配器时显示配置提示。
+- 新增「ACP 协议连接」信息卡：`opencode acp` / JSON-RPC 2.0 over stdio / ACP v1、流式文本思考、工具调用 Diff、权限审批、session/resume、子 Agent 子会话与适配器 / 回退说明。
+
+### 测试与版本
+- 新增 `PermissionFlowTests`（9）、`SessionPersistenceTests`（6）、`AcpSettingsUiTests`（1）；总计 **73 core + 53 headless UI = 126 条全部通过**。
+- 版本号升至 v1.2.0；桌面端 NativeAOT 发布与浏览器端 WebAssembly 同步更新。
+
 ## v1.1.0 — 2026-12-24
 
 ### 真正的 ACP（Agent Client Protocol v1）客户端

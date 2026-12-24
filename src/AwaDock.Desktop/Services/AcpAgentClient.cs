@@ -205,7 +205,7 @@ public sealed class AcpProcessClient : IAsyncDisposable
     public async Task<AcpInitializeInfo> InitializeAsync(CancellationToken ct)
     {
         var reply = await RequestAsync("initialize",
-            id => AcpProtocol.InitializeRequest(id, "awadock", "AwaDock", "1.1.0"), ct, 30).ConfigureAwait(false);
+            id => AcpProtocol.InitializeRequest(id, "awadock", "AwaDock", "1.2.0"), ct, 30).ConfigureAwait(false);
         ThrowIfError("initialize", reply);
         var info = AcpInitializeInfo.Parse(reply.Result);
         if (info.ProtocolVersion != 0 && info.ProtocolVersion != AcpProtocol.ProtocolVersion)
