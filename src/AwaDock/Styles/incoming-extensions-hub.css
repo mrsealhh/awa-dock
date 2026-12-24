@@ -1,0 +1,687 @@
+/* Extensions Hub 路 浠呬娇鐢?app.css 璁捐浠ょ墝锛屾祬鑹?/ .dark 鑷姩閫傞厤 */
+
+.dock-root .extensions-panel {
+    gap: 10px;
+}
+
+.dock-root .extensions-head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 11px;
+    border-radius: 10px;
+    border: 1px solid var(--line);
+    background: var(--panel-2);
+}
+
+.dock-root .extensions-head-ico {
+    width: 34px;
+    height: 34px;
+    border-radius: 9px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 auto;
+    color: var(--run);
+    background: var(--accent-soft);
+}
+
+.dock-root .extensions-head-copy {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    min-width: 0;
+    flex: 1;
+}
+
+.dock-root .extensions-kicker {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    color: var(--muted);
+}
+
+.dock-root .extensions-title {
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--ink);
+    line-height: 1.35;
+}
+
+.dock-root .extensions-config-path {
+    font-size: 11px;
+    color: var(--muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.dock-root .extensions-head-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex: 0 0 auto;
+}
+
+.dock-root .extensions-reload {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    height: 28px;
+    padding: 0 9px;
+    border-radius: 8px;
+    border: 1px solid var(--line);
+    background: var(--panel);
+    color: var(--ink-2);
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.dock-root .extensions-reload:hover {
+    border-color: var(--line-2);
+    color: var(--ink);
+}
+
+.dock-root .extensions-reload.is-busy .app-ico {
+    animation: spin 1s linear infinite;
+}
+
+.dock-root .extensions-reload.is-disabled,
+.dock-root .extensions-toggle.is-disabled,
+.dock-root .extensions-add-btn.is-disabled {
+    opacity: 0.55;
+    cursor: default;
+}
+
+.dock-root .extensions-summary {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+}
+
+.dock-root .extensions-summary-chip {
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--ink-2);
+    background: var(--panel-2);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 2px 7px;
+}
+
+.dock-root .extensions-summary-exists {
+    font-size: 11px;
+    color: var(--muted);
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.dock-root .extensions-banner {
+    display: flex;
+    align-items: flex-start;
+    gap: 6px;
+    padding: 8px 10px;
+    border-radius: 8px;
+    font-size: 11px;
+    line-height: 1.55;
+}
+
+.dock-root .extensions-banner .app-ico {
+    flex: 0 0 auto;
+    margin-top: 2px;
+}
+
+.dock-root .extensions-banner-text {
+    flex: 1;
+    min-width: 0;
+    word-break: break-word;
+}
+
+.dock-root .extensions-banner-err {
+    background: var(--err-bg);
+    color: var(--err);
+}
+
+.dock-root .extensions-banner-ok {
+    background: var(--ok-bg);
+    color: var(--ok);
+}
+
+.dock-root .extensions-state {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    text-align: center;
+    padding: 26px 14px;
+    border-radius: 10px;
+    border: 1px dashed var(--line-2);
+    background: var(--panel-2);
+}
+
+.dock-root .extensions-state-ico {
+    width: 38px;
+    height: 38px;
+    border-radius: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    color: var(--muted);
+}
+
+.dock-root .extensions-state-title {
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--ink-2);
+}
+
+.dock-root .extensions-state-sub {
+    font-size: 11px;
+    color: var(--muted);
+    line-height: 1.6;
+    max-width: 280px;
+    word-break: break-word;
+}
+
+.dock-root .extensions-spin {
+    animation: spin 1s linear infinite;
+    color: var(--run);
+}
+
+.dock-root .extensions-tabs {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 4px;
+    border-radius: 9px;
+    border: 1px solid var(--line);
+    background: var(--panel-2);
+}
+
+.dock-root .extensions-tab {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    height: 29px;
+    border-radius: 8px;
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    border: 1px solid transparent;
+}
+
+.dock-root .extensions-tab:hover {
+    color: var(--ink);
+    background: var(--panel);
+}
+
+.dock-root .extensions-tab.is-on {
+    color: var(--ink);
+    background: var(--panel);
+    border-color: var(--line);
+    box-shadow: var(--shadow-1);
+}
+
+.dock-root .extensions-tab-count {
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--muted);
+    background: var(--panel-3);
+    border-radius: 8px;
+    padding: 1px 5px;
+    min-width: 18px;
+    text-align: center;
+}
+
+.dock-root .extensions-tab.is-on .extensions-tab-count {
+    color: var(--run);
+    background: var(--accent-soft);
+}
+
+.dock-root .extensions-busy {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 9px;
+    border-radius: 8px;
+    background: var(--run-bg);
+    color: var(--run);
+    font-size: 11px;
+    font-weight: 600;
+}
+
+.dock-root .extensions-tab-body {
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+}
+
+.dock-root .extensions-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.dock-root .extensions-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    padding: 9px 10px;
+    border-radius: 9px;
+    border: 1px solid var(--line);
+    background: var(--panel);
+}
+
+.dock-root .extensions-row.is-disabled {
+    opacity: 0.78;
+    background: var(--panel-2);
+}
+
+.dock-root .extensions-skill-row,
+.dock-root .extensions-plugin-row {
+    cursor: pointer;
+}
+
+.dock-root .extensions-row:hover {
+    border-color: var(--line-2);
+}
+
+.dock-root .extensions-skill-row.is-active {
+    border-color: var(--accent-ring);
+    background: var(--accent-soft);
+}
+
+.dock-root .extensions-row-main {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 0;
+    flex: 1;
+}
+
+.dock-root .extensions-row-head {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+}
+
+.dock-root .extensions-row-name {
+    font-size: 12.5px;
+    font-weight: 700;
+    color: var(--ink);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    min-width: 0;
+}
+
+.dock-root .extensions-row-sub {
+    font-size: 11px;
+    color: var(--ink-2);
+    line-height: 1.5;
+    word-break: break-word;
+}
+
+.dock-root .extensions-row-meta {
+    font-size: 11px;
+    color: var(--muted);
+    line-height: 1.4;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.dock-root .extensions-row-actions {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    flex: 0 0 auto;
+}
+
+.dock-root .extensions-row-chev {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--faint);
+    flex: 0 0 auto;
+    align-self: center;
+}
+
+.dock-root .extensions-badge {
+    display: inline-flex;
+    align-items: center;
+    height: 18px;
+    padding: 0 6px;
+    border-radius: 8px;
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1;
+    flex: 0 0 auto;
+    background: var(--panel-2);
+    color: var(--muted);
+    border: 1px solid var(--line);
+}
+
+.dock-root .extensions-badge-local {
+    background: var(--amber-bg);
+    color: var(--amber);
+    border-color: transparent;
+}
+
+.dock-root .extensions-badge-remote {
+    background: var(--violet-bg);
+    color: var(--violet);
+    border-color: transparent;
+}
+
+.dock-root .extensions-badge-workspace {
+    background: var(--accent-soft);
+    color: var(--run);
+    border-color: transparent;
+}
+
+.dock-root .extensions-badge-global {
+    background: var(--ok-bg);
+    color: var(--ok);
+    border-color: transparent;
+}
+
+.dock-root .extensions-badge-on {
+    background: var(--ok-bg);
+    color: var(--ok);
+    border-color: transparent;
+}
+
+.dock-root .extensions-badge-off {
+    background: var(--panel-3);
+    color: var(--muted);
+    border-color: transparent;
+}
+
+.dock-root .extensions-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 26px;
+    padding: 0 8px;
+    border-radius: 8px;
+    border: 1px solid var(--line);
+    background: var(--panel-2);
+    color: var(--muted);
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.dock-root .extensions-toggle:hover {
+    border-color: var(--line-2);
+    color: var(--ink);
+}
+
+.dock-root .extensions-toggle-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--faint);
+    flex: 0 0 auto;
+}
+
+.dock-root .extensions-toggle.is-on {
+    border-color: transparent;
+    background: var(--ok-bg);
+    color: var(--ok);
+}
+
+.dock-root .extensions-toggle.is-on .extensions-toggle-dot {
+    background: var(--ok);
+}
+
+.dock-root .extensions-icon-btn {
+    width: 26px;
+    height: 26px;
+    border-radius: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid var(--line);
+    background: var(--panel-2);
+    color: var(--muted);
+    cursor: pointer;
+    flex: 0 0 auto;
+}
+
+.dock-root .extensions-icon-btn:hover {
+    color: var(--err);
+    background: var(--err-bg);
+    border-color: transparent;
+}
+
+.dock-root .extensions-empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 5px;
+    text-align: center;
+    padding: 18px 12px;
+    border-radius: 9px;
+    border: 1px dashed var(--line-2);
+    background: var(--panel-2);
+    color: var(--muted);
+}
+
+.dock-root .extensions-empty-title {
+    font-size: 12.5px;
+    font-weight: 700;
+    color: var(--ink-2);
+}
+
+.dock-root .extensions-empty-sub {
+    font-size: 11px;
+    color: var(--muted);
+    line-height: 1.55;
+    max-width: 280px;
+}
+
+.dock-root .extensions-form {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    padding: 10px;
+    border-radius: 10px;
+    border: 1px solid var(--line);
+    background: var(--panel-2);
+}
+
+.dock-root .extensions-form-title {
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--ink-2);
+}
+
+.dock-root .extensions-form-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.dock-root .extensions-form-row > .extensions-input {
+    flex: 1;
+    min-width: 0;
+}
+
+.dock-root .extensions-form-aux {
+    gap: 8px;
+}
+
+.dock-root .extensions-input {
+    height: 30px;
+    border-radius: 8px;
+    border: 1px solid var(--line);
+    background: var(--panel);
+    color: var(--ink);
+    padding: 0 9px;
+    font-size: 12px;
+    outline: none;
+    min-width: 0;
+}
+
+.dock-root .extensions-input::placeholder {
+    color: var(--faint);
+}
+
+.dock-root .extensions-input:focus {
+    border-color: var(--accent-ring);
+    box-shadow: 0 0 0 2px var(--accent-soft);
+}
+
+.dock-root .extensions-seg-row {
+    display: flex;
+    gap: 5px;
+}
+
+.dock-root .extensions-seg {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 27px;
+    border-radius: 8px;
+    border: 1px solid var(--line);
+    background: var(--panel);
+    color: var(--muted);
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.dock-root .extensions-seg:hover {
+    color: var(--ink);
+    border-color: var(--line-2);
+}
+
+.dock-root .extensions-seg.is-on {
+    color: var(--run);
+    border-color: var(--accent-ring);
+    background: var(--accent-soft);
+}
+
+.dock-root .extensions-add-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    height: 30px;
+    padding: 0 11px;
+    border-radius: 8px;
+    border: 1px solid transparent;
+    background: var(--accent-btn);
+    color: var(--accent-btn-ink);
+    font-size: 11.5px;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+    flex: 0 0 auto;
+}
+
+.dock-root .extensions-add-btn:hover {
+    filter: brightness(1.05);
+}
+
+.dock-root .extensions-form-error {
+    display: flex;
+    align-items: flex-start;
+    gap: 5px;
+    padding: 6px 8px;
+    border-radius: 8px;
+    background: var(--err-bg);
+    color: var(--err);
+    font-size: 11px;
+    line-height: 1.5;
+    word-break: break-word;
+}
+
+.dock-root .extensions-form-hint {
+    font-size: 11px;
+    color: var(--muted);
+    line-height: 1.55;
+}
+
+.dock-root .extensions-skill-preview {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    padding: 10px;
+    border-radius: 10px;
+    border: 1px solid var(--line);
+    background: var(--panel);
+}
+
+.dock-root .extensions-preview-head {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+}
+
+.dock-root .extensions-preview-copy {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    min-width: 0;
+    flex: 1;
+}
+
+.dock-root .extensions-preview-name {
+    font-size: 12.5px;
+    font-weight: 700;
+    color: var(--ink);
+}
+
+.dock-root .extensions-preview-path {
+    font-size: 11px;
+    color: var(--muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.dock-root .extensions-preview-desc {
+    font-size: 11px;
+    color: var(--ink-2);
+    line-height: 1.55;
+}
+
+.dock-root .extensions-skill-body {
+    max-height: 260px;
+    overflow: hidden;
+    padding: 8px 9px;
+    border-radius: 8px;
+    border: 1px solid var(--line);
+    background: var(--code-bg);
+    color: var(--ink-2);
+    font-size: 11.5px;
+    line-height: 1.65;
+}
+
+.dock-root .extensions-preview-empty {
+    font-size: 11px;
+    color: var(--muted);
+}
+
+.dock-root .extensions-panel .panel-foot-note {
+    font-size: 11px;
+    line-height: 1.6;
+}

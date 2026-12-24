@@ -428,6 +428,8 @@ public sealed partial class AppStore : IDisposable
 
     public void PopOutTool(string tool)
     {
+        // 扩展中心仅以右侧停靠面板呈现，不弹出为浮窗（DockEngine 固定工具类型不含扩展面板）。
+        if (tool == "extensions") return;
         (WindowKind kind, string title, string accent) = tool switch
         {
             "git" => (WindowKind.Git, "Git 分支与改动", "orange"),
@@ -590,6 +592,7 @@ public sealed partial class AppStore : IDisposable
             ShowToast("工作区已切换到 " + folder, "ok");
             _ = RefreshGitAsync();
             ResetWorkspaceFiles();
+            ResetWorkspaceExtensions();
         }
         catch (Exception ex)
         {
@@ -603,6 +606,7 @@ public sealed partial class AppStore : IDisposable
         SavePrefs();
         _ = RefreshGitAsync();
         ResetWorkspaceFiles();
+        ResetWorkspaceExtensions();
         ShowToast("已切回演示工作区", "ok");
     }
 

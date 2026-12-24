@@ -177,8 +177,8 @@ public sealed class FilesPanelTests
         var (root, store, _) = Mount();
         Assert.Equal("changes", store.RightTool.Value);
         var rails = ByClass(root, "rail-btn");
-        Assert.Equal(6, rails.Count);
-        // 顺序：changes / git / files / agents / usage / terminal
+        Assert.Equal(7, rails.Count);
+        // 顺序：changes / git / files / extensions / agents / usage / terminal
         Assert.True(Click(root, rails[2]));
         Assert.True(store.RightOpen.Value);
         Assert.Equal("files", store.RightTool.Value);

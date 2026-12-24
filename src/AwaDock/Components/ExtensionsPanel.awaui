@@ -1,0 +1,501 @@
+@namespace AwaDock.Components
+@using AwaDock.Core
+
+<div class="panel-body extensions-panel">
+    <div class="extensions-head">
+        <span class="extensions-head-ico"><AppIcon Name="layers" Class="ic-sm" /></span>
+        <div class="extensions-head-copy">
+            <text class="extensions-kicker">扩展中心</text>
+            <text class="extensions-title">MCP / Skills / Plugins</text>
+            <text class="extensions-config-path" title="@ConfigPath()">@ConfigPath()</text>
+        </div>
+        <div class="extensions-head-actions">
+            <div class="@ReloadButtonClass()" role="button" tabindex="0" title="重新读取工作区 opencode.json 并清除缓存" aria-label="重载配置" @onclick="Reload">
+                <AppIcon Name="refresh" Class="ic-xs" />
+                <text>@(Store.ExtensionsLoading.Value ? "读取中…" : "重载配置")</text>
+            </div>
+        </div>
+    </div>
+
+    <div class="extensions-summary">
+        <span class="extensions-summary-chip">@SnapshotSummary()</span>
+        <span class="extensions-summary-exists">@ExistsText()</span>
+    </div>
+
+    @if (Store.ExtensionsUnsupported.Value)
+    {
+        <div class="extensions-state extensions-unsupported" role="alert">
+            <span class="extensions-state-ico"><AppIcon Name="shield" Class="ic-lg" /></span>
+            <text class="extensions-state-title">当前宿主不支持扩展管理</text>
+            <text class="extensions-state-sub">@Store.ExtensionsError.Value</text>
+        </div>
+    }
+    else
+    {
+        @if (Store.ExtensionsError.Value.Length > 0)
+        {
+            <div class="extensions-banner extensions-banner-err" role="alert">
+                <AppIcon Name="alert" Class="ic-xs" />
+                <text class="extensions-banner-text">@Store.ExtensionsError.Value</text>
+            </div>
+        }
+        @if (Store.ExtensionsMessage.Value.Length > 0)
+        {
+            <div class="extensions-banner extensions-banner-ok" role="status">
+                <AppIcon Name="check-circle" Class="ic-xs" />
+                <text class="extensions-banner-text">@Store.ExtensionsMessage.Value</text>
+            </div>
+        }
+
+        @if (Store.ExtensionsLoading.Value && Store.Extensions.Value is null)
+        {
+            <div class="extensions-state extensions-loading">
+                <AppIcon Name="loader" Class="ic-sm extensions-spin" />
+                <text class="extensions-state-title">正在读取扩展配置…</text>
+                <text class="extensions-state-sub">读取工作区 opencode.json 并扫描 .opencode/skills 与 commands。</text>
+            </div>
+        }
+        else
+        {
+            <div class="extensions-tabs" role="tablist">
+                <div class="@McpTabClass()" role="button" tabindex="0" title="MCP 服务器配置" aria-label="MCP" @onclick="SelectMcpTab">
+                    <text>MCP</text>
+                    <span class="extensions-tab-count">@McpCount()</span>
+                </div>
+                <div class="@SkillsTabClass()" role="button" tabindex="0" title="Skills 与 Commands" aria-label="Skills" @onclick="SelectSkillsTab">
+                    <text>Skills</text>
+                    <span class="extensions-tab-count">@SkillsCount()</span>
+                </div>
+                <div class="@PluginsTabClass()" role="button" tabindex="0" title="opencode.json 插件" aria-label="Plugins" @onclick="SelectPluginsTab">
+                    <text>Plugins</text>
+                    <span class="extensions-tab-count">@PluginsCount()</span>
+                </div>
+            </div>
+
+            @if (Store.ExtensionsBusy.Value)
+            {
+                <div class="extensions-busy" role="status" aria-live="polite">
+                    <AppIcon Name="loader" Class="ic-xs extensions-spin" />
+                    <text>正在写入 opencode.json…</text>
+                </div>
+            }
+
+            @if (ActiveTab() == "mcp")
+            {
+                <div class="extensions-tab-body extensions-mcp-tab">
+                    @if (McpServers().Count == 0)
+                    {
+                        <div class="extensions-empty extensions-mcp-empty">
+                            <AppIcon Name="layers" Class="ic-lg" />
+                            <text class="extensions-empty-title">还没有配置 MCP 服务器</text>
+                            <text class="extensions-empty-sub">在下方填写名称、类型与命令或 URL，添加后会写入工作区 opencode.json。</text>
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="extensions-list" role="list">
+                            @foreach (var s in McpServers())
+                            {
+                                <div @key="s.Name" class="@McpRowClass(s)" role="listitem">
+                                    <div class="extensions-row-main">
+                                        <div class="extensions-row-head">
+                                            <span class="@TransportBadgeClass(s)">@TransportLabel(s)</span>
+                                            <text class="extensions-row-name" title="@s.Name">@s.Name</text>
+                                        </div>
+                                        <text class="extensions-row-sub" title="@s.Summary">@SafeSummary(s)</text>
+                                        <text class="extensions-row-meta">@McpMeta(s)</text>
+                                    </div>
+                                    <div class="extensions-row-actions">
+                                        <div class="@ToggleClass(s.Enabled)" role="button" tabindex="0" title="@(s.Enabled ? "点击禁用该 MCP" : "点击启用该 MCP")" aria-label="@("切换 " + s.Name)" @onclick="() => ToggleMcp(s.Name)">
+                                            <span class="extensions-toggle-dot"></span>
+                                            <text>@(s.Enabled ? "已启用" : "已禁用")</text>
+                                        </div>
+                                        <div class="extensions-icon-btn extensions-delete" role="button" tabindex="0" title="@("删除 " + s.Name)" aria-label="@("删除 " + s.Name)" @onclick="() => RemoveMcp(s.Name)">
+                                            <AppIcon Name="trash" Class="ic-xs" />
+                                        </div>
+                                    </div>
+                                </div>
+                            }
+                        </div>
+                    }
+
+                    <div class="extensions-form extensions-mcp-form">
+                        <div class="extensions-form-title">
+                            <text>添加 / 更新 MCP 服务器</text>
+                        </div>
+                        <input class="extensions-input extensions-mcp-name-input" value="@Store.ExtensionsMcpName.Value" @oninput="OnMcpNameInput" @onkeydown="OnMcpKey" placeholder="名称，如 context7" />
+                        <div class="extensions-seg-row" role="group" aria-label="MCP 传输类型">
+                            <div class="@LocalTransportClass()" role="button" tabindex="0" title="本地 stdio 进程（由 CLI 启动）" aria-label="local" @onclick="SelectLocalTransport">
+                                <text>local 本地进程</text>
+                            </div>
+                            <div class="@RemoteTransportClass()" role="button" tabindex="0" title="远程 HTTP MCP 服务" aria-label="remote" @onclick="SelectRemoteTransport">
+                                <text>remote 远程服务</text>
+                            </div>
+                        </div>
+                        @if (McpTransport() == "remote")
+                        {
+                            <input class="extensions-input extensions-mcp-url-input" value="@Store.ExtensionsMcpUrl.Value" @oninput="OnMcpUrlInput" @onkeydown="OnMcpKey" placeholder="https://example.com/mcp" />
+                        }
+                        else
+                        {
+                            <input class="extensions-input extensions-mcp-command-input" value="@Store.ExtensionsMcpCommand.Value" @oninput="OnMcpCommandInput" @onkeydown="OnMcpKey" placeholder="@McpCommandPlaceholder()" />
+                        }
+                        <div class="extensions-form-row extensions-form-aux">
+                            <div class="@ToggleClass(Store.ExtensionsMcpEnabled.Value)" role="button" tabindex="0" title="新服务器写入后的默认启用状态" aria-label="新服务器启用状态" @onclick="ToggleMcpEnabledDraft">
+                                <span class="extensions-toggle-dot"></span>
+                                <text>@(Store.ExtensionsMcpEnabled.Value ? "添加后启用" : "添加后禁用")</text>
+                            </div>
+                            <span class="panel-grow"></span>
+                            <div class="@McpAddButtonClass()" role="button" tabindex="0" title="写入工作区 opencode.json" aria-label="添加 MCP 服务器" @onclick="AddMcp">
+                                <AppIcon Name="plus" Class="ic-xs" />
+                                <text>添加 MCP</text>
+                            </div>
+                        </div>
+                        @if (Store.ExtensionsMcpFormError.Value.Length > 0)
+                        {
+                            <div class="extensions-form-error" role="alert">
+                                <AppIcon Name="alert" Class="ic-xs" />
+                                <text>@Store.ExtensionsMcpFormError.Value</text>
+                            </div>
+                        }
+                        <text class="extensions-form-hint">只写入配置，不执行命令；同名条目会被更新，未知字段与 $schema 保留。</text>
+                    </div>
+                </div>
+            }
+            else if (ActiveTab() == "skills")
+            {
+                <div class="extensions-tab-body extensions-skills-tab">
+                    @if (Skills().Count == 0)
+                    {
+                        <div class="extensions-empty extensions-skill-empty">
+                            <AppIcon Name="file-text" Class="ic-lg" />
+                            <text class="extensions-empty-title">没有发现 Skill 或 Command</text>
+                            <text class="extensions-empty-sub">在工作区创建 .opencode/skills/&lt;name&gt;/SKILL.md 或 .opencode/commands/&lt;name&gt;.md 后重载即可看到。</text>
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="extensions-list" role="list">
+                            @foreach (var sk in Skills())
+                            {
+                                <div @key="sk.Path" class="@SkillRowClass(sk)" role="button" tabindex="0" title="@("预览 " + sk.Name)" aria-label="@("预览 Skill " + sk.Name)" @onclick="() => PreviewSkill(sk.Name)">
+                                    <div class="extensions-row-main">
+                                        <div class="extensions-row-head">
+                                            <span class="@ScopeBadgeClass(sk)">@ScopeLabel(sk)</span>
+                                            <text class="extensions-row-name">@sk.Name</text>
+                                        </div>
+                                        <text class="extensions-row-sub">@sk.Description</text>
+                                        <text class="extensions-row-meta" title="@sk.Path">@sk.Path</text>
+                                    </div>
+                                    <span class="extensions-row-chev"><AppIcon Name="chevron-right" Class="ic-xs" /></span>
+                                </div>
+                            }
+                        </div>
+                    }
+
+                    @if (SelectedSkill() is { } sel)
+                    {
+                        <div class="extensions-skill-preview">
+                            <div class="extensions-preview-head">
+                                <div class="extensions-preview-copy">
+                                    <text class="extensions-preview-name">@sel.Name</text>
+                                    <text class="extensions-preview-path" title="@sel.Path">@sel.Path</text>
+                                </div>
+                                <span class="@ScopeBadgeClass(sel)">@ScopeLabel(sel)</span>
+                            </div>
+                            @if (!string.IsNullOrEmpty(sel.Description))
+                            {
+                                <text class="extensions-preview-desc">@sel.Description</text>
+                            }
+                            <div class="extensions-skill-body">
+                                @if (sel.Preview.Length > 0)
+                                {
+                                    <MarkdownView Text="@sel.Preview" />
+                                }
+                                else
+                                {
+                                    <text class="extensions-preview-empty">该 Skill 没有正文内容</text>
+                                }
+                            </div>
+                        </div>
+                    }
+                    else if (Skills().Count > 0)
+                    {
+                        <div class="extensions-empty extensions-skill-empty">
+                            <AppIcon Name="file-text" Class="ic-lg" />
+                            <text class="extensions-empty-title">选择一个 Skill 预览正文</text>
+                            <text class="extensions-empty-sub">点击上方条目查看 frontmatter 描述与 Markdown 正文（长文会截断预览）。</text>
+                        </div>
+                    }
+                    <text class="extensions-form-hint">发现路径：工作区 .opencode/skills/*/SKILL.md、.opencode/commands/*.md@(GlobalSkillHint())</text>
+                </div>
+            }
+            else
+            {
+                <div class="extensions-tab-body extensions-plugins-tab">
+                    <div class="extensions-form extensions-plugin-form">
+                        <div class="extensions-form-title">
+                            <text>添加插件</text>
+                        </div>
+                        <div class="extensions-form-row">
+                            <input class="extensions-input extensions-plugin-input" value="@Store.ExtensionsPluginDraft.Value" @oninput="OnPluginInput" @onkeydown="OnPluginKey" placeholder="插件名，如 opencode-gitlab" />
+                            <div class="@PluginAddButtonClass()" role="button" tabindex="0" title="写入 opencode.json 的 plugin 数组" aria-label="添加插件" @onclick="AddPlugin">
+                                <AppIcon Name="plus" Class="ic-xs" />
+                                <text>添加插件</text>
+                            </div>
+                        </div>
+                        @if (Store.ExtensionsPluginError.Value.Length > 0)
+                        {
+                            <div class="extensions-form-error" role="alert">
+                                <AppIcon Name="alert" Class="ic-xs" />
+                                <text>@Store.ExtensionsPluginError.Value</text>
+                            </div>
+                        }
+                        <text class="extensions-form-hint">禁用插件时会移出 plugin 数组并保存在 AwaDock 扩展元数据中，可随时重新启用。</text>
+                    </div>
+
+                    @if (Plugins().Count == 0)
+                    {
+                        <div class="extensions-empty extensions-plugin-empty">
+                            <AppIcon Name="sparkles" Class="ic-lg" />
+                            <text class="extensions-empty-title">还没有配置插件</text>
+                            <text class="extensions-empty-sub">在上方输入插件名添加到工作区 opencode.json。</text>
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="extensions-list" role="list">
+                            @foreach (var p in Plugins())
+                            {
+                                <div @key="p.Name" class="@PluginRowClass(p)" role="listitem">
+                                    <div class="extensions-row-main">
+                                        <div class="extensions-row-head">
+                                            <span class="@PluginBadgeClass(p)">@(p.Enabled ? "启用" : "停用")</span>
+                                            <text class="extensions-row-name" title="@p.Name">@p.Name</text>
+                                        </div>
+                                        <text class="extensions-row-meta">@p.Source</text>
+                                    </div>
+                                    <div class="extensions-row-actions">
+                                        <div class="@ToggleClass(p.Enabled)" role="button" tabindex="0" title="@(p.Enabled ? "点击禁用该插件" : "点击启用该插件")" aria-label="@("切换 " + p.Name)" @onclick="() => TogglePlugin(p.Name)">
+                                            <span class="extensions-toggle-dot"></span>
+                                            <text>@(p.Enabled ? "已启用" : "已禁用")</text>
+                                        </div>
+                                        <div class="extensions-icon-btn extensions-delete" role="button" tabindex="0" title="@("删除 " + p.Name)" aria-label="@("删除 " + p.Name)" @onclick="() => RemovePlugin(p.Name)">
+                                            <AppIcon Name="trash" Class="ic-xs" />
+                                        </div>
+                                    </div>
+                                </div>
+                            }
+                        </div>
+                    }
+                </div>
+            }
+
+            <div class="panel-foot-note">
+                <AppIcon Name="shield" Class="ic-xs" />
+                <text>@FootNote()</text>
+            </div>
+        }
+    }
+</div>
+
+@code {
+    public AppStore Store { get; set; } = null!;
+
+    protected override void OnMount()
+    {
+        base.OnMount();
+        _ = Store.EnsureExtensionsLoadedAsync();
+    }
+
+    string ConfigPath()
+    {
+        var snap = Store.Extensions.Value;
+        if (snap is not null && snap.ConfigPath.Length > 0) return snap.ConfigPath;
+        return ExtensionsCatalog.ConfigPathFor(Store.Workspace.Value);
+    }
+
+    string ActiveTab()
+    {
+        string tab = Store.ExtensionsTab.Value ?? "mcp";
+        return tab is "mcp" or "skills" or "plugins" ? tab : "mcp";
+    }
+
+    int McpCount() => Store.Extensions.Value?.McpServers.Count ?? 0;
+    int SkillsCount() => Store.Extensions.Value?.Skills.Count ?? 0;
+    int PluginsCount() => Store.Extensions.Value?.Plugins.Count ?? 0;
+
+    string SnapshotSummary() => ExtensionsCatalog.Summarize(Store.Extensions.Value);
+
+    static string McpCommandPlaceholder() => "命令与参数，如 npx -y @modelcontextprotocol/server-filesystem .";
+
+    string ExistsText()
+    {
+        var snap = Store.Extensions.Value;
+        if (Store.ExtensionsLoading.Value && snap is null) return "正在读取配置…";
+        if (snap is null) return "等待读取配置";
+        if (snap.Error.Length > 0) return "opencode.json 存在问题，请先修复";
+        if (!snap.Exists) return "尚未创建 opencode.json，添加扩展时会自动创建";
+        return "已读取工作区 opencode.json";
+    }
+
+    string ReloadButtonClass() =>
+        "extensions-reload" + (Store.ExtensionsLoading.Value || Store.ExtensionsBusy.Value ? " is-busy is-disabled" : string.Empty);
+
+    string TabClass(string tab) =>
+        "extensions-tab extensions-tab-" + tab + (ActiveTab() == tab ? " is-on" : string.Empty);
+
+    string McpTabClass() => TabClass("mcp");
+    string SkillsTabClass() => TabClass("skills");
+    string PluginsTabClass() => TabClass("plugins");
+
+    void SelectMcpTab() => Store.SetExtensionsTab("mcp");
+    void SelectSkillsTab() => Store.SetExtensionsTab("skills");
+    void SelectPluginsTab() => Store.SetExtensionsTab("plugins");
+
+    string McpTransport() =>
+        string.Equals(Store.ExtensionsMcpTransport.Value, "remote", StringComparison.OrdinalIgnoreCase) ? "remote" : "local";
+
+    string TransportOptionClass(string transport) =>
+        "extensions-seg extensions-seg-" + transport + (McpTransport() == transport ? " is-on" : string.Empty);
+
+    string LocalTransportClass() => TransportOptionClass("local");
+    string RemoteTransportClass() => TransportOptionClass("remote");
+    void SelectLocalTransport() => Store.SetMcpTransportDraft("local");
+    void SelectRemoteTransport() => Store.SetMcpTransportDraft("remote");
+
+    string McpAddButtonClass() =>
+        "extensions-add-btn extensions-mcp-add" + (Store.ExtensionsBusy.Value ? " is-disabled" : string.Empty);
+
+    string PluginAddButtonClass() =>
+        "extensions-add-btn extensions-plugin-add" + (Store.ExtensionsBusy.Value ? " is-disabled" : string.Empty);
+
+    string ToggleClass(bool enabled) =>
+        "extensions-toggle" + (enabled ? " is-on" : string.Empty) + (Store.ExtensionsBusy.Value ? " is-disabled" : string.Empty);
+
+    string McpRowClass(McpServer s) =>
+        "extensions-row extensions-mcp-row" + (s.Enabled ? " is-enabled" : " is-disabled");
+
+    string PluginRowClass(ExtensionPlugin p) =>
+        "extensions-row extensions-plugin-row" + (p.Enabled ? " is-enabled" : " is-disabled");
+
+    string SkillRowClass(ExtensionSkill sk) =>
+        "extensions-row extensions-skill-row" + (string.Equals(Store.ExtensionsSelectedSkill.Value, sk.Name, StringComparison.Ordinal) ? " is-active" : string.Empty);
+
+    string TransportBadgeClass(McpServer s) =>
+        "extensions-badge extensions-badge-" + (s.Transport == "remote" ? "remote" : "local");
+
+    static string TransportLabel(McpServer s) => s.Transport == "remote" ? "remote" : "local";
+
+    string ScopeBadgeClass(ExtensionSkill sk) =>
+        "extensions-badge extensions-badge-" + (sk.Scope == "global" ? "global" : "workspace");
+
+    static string ScopeLabel(ExtensionSkill sk) => sk.Scope == "global" ? "全局" : "工作区";
+
+    string PluginBadgeClass(ExtensionPlugin p) =>
+        "extensions-badge " + (p.Enabled ? "extensions-badge-on" : "extensions-badge-off");
+
+    static string SafeSummary(McpServer s) =>
+        string.IsNullOrWhiteSpace(s.Summary) ? "（未配置命令或地址）" : s.Summary;
+
+    static string McpMeta(McpServer s)
+    {
+        if (s.Transport == "remote")
+        {
+            int headers = s.Headers?.Count ?? 0;
+            return "远程 " + (headers > 0 ? "· 请求头 " + headers + " 项" : "· 无自定义请求头");
+        }
+        int env = s.Environment?.Count ?? 0;
+        return "本地 " + (env > 0 ? "· 环境变量 " + env + " 项" : "· 无自定义环境变量");
+    }
+
+    string GlobalSkillHint() => Store.CanRunProcesses ? "、~/.config/opencode/skills/*/SKILL.md" : "（浏览器演示含内置样例）";
+
+    IReadOnlyList<McpServer> McpServers() => Store.Extensions.Value?.McpServers ?? Array.Empty<McpServer>();
+
+    IReadOnlyList<ExtensionSkill> Skills() => Store.Extensions.Value?.Skills ?? Array.Empty<ExtensionSkill>();
+
+    IReadOnlyList<ExtensionPlugin> Plugins() => Store.Extensions.Value?.Plugins ?? Array.Empty<ExtensionPlugin>();
+
+    ExtensionSkill? SelectedSkill()
+    {
+        string selected = Store.ExtensionsSelectedSkill.Value;
+        if (selected.Length == 0) return null;
+        foreach (var sk in Skills())
+            if (string.Equals(sk.Name, selected, StringComparison.Ordinal)) return sk;
+        return null;
+    }
+
+    string FootNote()
+    {
+        if (!Store.CanRunProcesses)
+            return "演示宿主：增删与开关仅保存在当前页面内存中，不会写入本机。真实桌面端仅编辑工作区 opencode.json，AwaDock 不会启动或执行任何 MCP 进程，CLI 会在下一次会话或重启时读取新配置；「重载配置」会重新读取文件并清除缓存。";
+        return "仅编辑当前工作区 opencode.json：AwaDock 不会启动或执行任何 MCP 进程，CLI 会在下一次会话或重启时读取新配置；「重载配置」会重新读取文件并清除缓存。";
+    }
+
+    void Reload()
+    {
+        if (Store.ExtensionsLoading.Value || Store.ExtensionsBusy.Value) return;
+        _ = Store.ReloadExtensionsAsync();
+    }
+
+    void OnMcpNameInput(InputEvent e) => Store.SetMcpNameDraft(e.Value);
+
+    void OnMcpCommandInput(InputEvent e) => Store.SetMcpCommandDraft(e.Value);
+
+    void OnMcpUrlInput(InputEvent e) => Store.SetMcpUrlDraft(e.Value);
+
+    void OnPluginInput(InputEvent e) => Store.SetPluginDraft(e.Value);
+
+    void OnMcpKey(KeyEvent e)
+    {
+        if (e.Key != "Enter" || e.IsComposing) return;
+        AddMcp();
+    }
+
+    void OnPluginKey(KeyEvent e)
+    {
+        if (e.Key != "Enter" || e.IsComposing) return;
+        AddPlugin();
+    }
+
+    void ToggleMcpEnabledDraft() => Store.ToggleMcpEnabledDraft();
+
+    void AddMcp()
+    {
+        if (Store.ExtensionsBusy.Value) return;
+        _ = Store.AddMcpDraftAsync();
+    }
+
+    void ToggleMcp(string name)
+    {
+        if (Store.ExtensionsBusy.Value) return;
+        _ = Store.ToggleMcpAsync(name);
+    }
+
+    void RemoveMcp(string name)
+    {
+        if (Store.ExtensionsBusy.Value) return;
+        _ = Store.RemoveMcpAsync(name);
+    }
+
+    void PreviewSkill(string name) => Store.SelectSkill(name);
+
+    void AddPlugin()
+    {
+        if (Store.ExtensionsBusy.Value) return;
+        _ = Store.AddPluginDraftAsync();
+    }
+
+    void TogglePlugin(string name)
+    {
+        if (Store.ExtensionsBusy.Value) return;
+        _ = Store.TogglePluginAsync(name);
+    }
+
+    void RemovePlugin(string name)
+    {
+        if (Store.ExtensionsBusy.Value) return;
+        _ = Store.RemovePluginAsync(name);
+    }
+}

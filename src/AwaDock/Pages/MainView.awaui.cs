@@ -537,11 +537,13 @@ public partial class MainView
         var s = Store.ActiveChat;
         int changes = Store.CurrentChanges().Count;
         int agents = s is null ? 0 : 1 + s.Items.Value.Count(i => i.Kind == ItemKind.Subagent);
+        // 右侧工具栏顺序：changes / git / files / extensions / agents / usage / terminal
         return
         [
             new("changes", "改动 Changes", "file-diff", changes),
             new("git", "Git 工作区", "git-branch", Store.Git.Value.Files.Count),
             new("files", "工作区文件", "folder", 0),
+            new("extensions", "扩展中心", "layers", 0),
             new("agents", "Agent Hub", "bot", agents),
             new("usage", "Token 用量", "bar-chart", 0),
             new("terminal", "命令面板", "terminal", 0),
@@ -567,6 +569,7 @@ public partial class MainView
         {
             Store.ToggleTool(r.Tool);
             if (r.Tool == "files") _ = Store.EnsureWorkspaceFilesLoadedAsync();
+            else if (r.Tool == "extensions") _ = Store.EnsureExtensionsLoadedAsync();
         }
     }
 
@@ -575,6 +578,7 @@ public partial class MainView
         "git" => "Git 工作区",
         "changes" => "文件改动",
         "files" => "工作区文件",
+        "extensions" => "扩展中心",
         "agents" => "Agent Hub",
         "usage" => "Token 用量",
         _ => "工具",
@@ -585,6 +589,7 @@ public partial class MainView
         "git" => "git-branch",
         "changes" => "file-diff",
         "files" => "folder",
+        "extensions" => "layers",
         "agents" => "bot",
         "usage" => "bar-chart",
         _ => "wrench",
