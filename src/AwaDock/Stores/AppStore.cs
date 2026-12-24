@@ -33,6 +33,7 @@ public sealed partial class AppStore : IDisposable
     const string PrefBackend = "awadock.backend.v2";
     const string PrefWorkspace = "awadock.workspace.v1";
     const string PrefActiveChat = "awadock.active.chat.v1";
+    const string PrefShowArchived = "awadock.show.archived.v1";
 
     static readonly string[] Accents = ["blue", "violet", "rose", "amber", "emerald", "cyan", "indigo", "teal"];
     static readonly string[] ChatAccents = ["blue", "violet", "rose", "emerald", "amber", "cyan", "indigo", "teal"];
@@ -55,6 +56,7 @@ public sealed partial class AppStore : IDisposable
     public State<string> RightTool { get; } = new("changes");
     public State<bool> BottomOpen { get; } = new(false);
     public State<bool> SidebarOpen { get; } = new(true);
+    public State<bool> ShowArchived { get; } = new(false);
     public State<string?> Dialog { get; } = new((string?)null);
     public State<string> Toast { get; } = new(string.Empty);
     public State<string> ToastKind { get; } = new("info");
@@ -98,6 +100,7 @@ public sealed partial class AppStore : IDisposable
             RightTool.Value = prefs.GetString(PrefRightTool, "changes") is { Length: > 0 } rt ? rt : "changes";
             BottomOpen.Value = prefs.GetBool(PrefBottomOpen, false);
             SidebarOpen.Value = prefs.GetBool(PrefSidebarOpen, true);
+            ShowArchived.Value = prefs.GetBool(PrefShowArchived, false);
             string ws = prefs.GetString(PrefWorkspace, string.Empty) ?? string.Empty;
             Workspace.Value = ws.Length > 0 ? ws : host.DefaultWorkspace;
             string backend = prefs.GetString(PrefBackend, string.Empty) ?? string.Empty;
@@ -124,7 +127,7 @@ public sealed partial class AppStore : IDisposable
         DockState? restored = prefs is null ? null : DockJson.Deserialize(prefs.GetString(PrefDock, string.Empty));
         if (restored is not null)
         {
-            restored = DockEngine.Prune(restored, w => w.Kind != WindowKind.Chat || Session(w.RefId) is not null);
+            restored = DockEngine.Prune(restored, w => w.Kind != WindowKind.Chat || Session(w.RefId) is { Archived.Value: false });
             if (restored.Windows.Length == 0) restored = null;
         }
         if (restored is null)
@@ -140,6 +143,11 @@ public sealed partial class AppStore : IDisposable
         else if (Dock.Value.Active is { Kind: WindowKind.Chat } aw && Session(aw.RefId) is not null) ActiveChatId.Value = aw.RefId;
         else if (Session("demo-auth") is not null) ActiveChatId.Value = "demo-auth";
         else if (Sessions.Value.Count > 0) ActiveChatId.Value = Sessions.Value[0].Id;
+        if (Session(ActiveChatId.Value) is { Archived.Value: true })
+        {
+            var visibleSession = Sessions.Value.FirstOrDefault(s => !s.Archived.Value);
+            ActiveChatId.Value = visibleSession?.Id ?? Sessions.Value[0].Id;
+        }
 
         // 最小化 / 关闭后首次打开：确保首屏工作台里至少有一个可见且有效的对话窗口。
         if (Dock.Value.VisibleWindows().All(w => w.Kind != WindowKind.Chat || Session(w.RefId) is null) && Session(ActiveChatId.Value) is not null)
@@ -160,6 +168,7 @@ public sealed partial class AppStore : IDisposable
             _prefs.SetString(PrefRightTool, RightTool.Value);
             _prefs.SetBool(PrefBottomOpen, BottomOpen.Value);
             _prefs.SetBool(PrefSidebarOpen, SidebarOpen.Value);
+            _prefs.SetBool(PrefShowArchived, ShowArchived.Value);
             _prefs.SetString(PrefBackend, ActiveBackendId.Value);
             _prefs.SetString(PrefWorkspace, Workspace.Value);
             _prefs.SetString(PrefActiveChat, ActiveChatId.Value);

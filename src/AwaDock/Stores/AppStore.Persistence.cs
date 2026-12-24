@@ -212,6 +212,7 @@ public sealed partial class AppStore
             BackendLabel = s.BackendLabel.Value,
             Model = s.Model.Value,
             Status = (int)s.Status.Value,
+            Archived = s.Archived.Value,
             Items = storedItems,
             Usage = new PersistedUsageDto
             {
@@ -305,6 +306,7 @@ public sealed partial class AppStore
         s.Title.Value = string.IsNullOrWhiteSpace(dto.Title) ? "新会话" : dto.Title!;
         s.BackendLabel.Value = string.IsNullOrWhiteSpace(dto.BackendLabel) ? "Demo" : dto.BackendLabel!;
         s.Model.Value = string.IsNullOrWhiteSpace(dto.Model) ? "离线脚本" : dto.Model!;
+        s.Archived.Value = dto.Archived;
 
         SessionStatus status = dto.Status >= (int)SessionStatus.Idle && dto.Status <= (int)SessionStatus.Error
             ? (SessionStatus)dto.Status
@@ -425,6 +427,7 @@ sealed class PersistedSessionDto
     public string? BackendLabel { get; set; }
     public string? Model { get; set; }
     public int Status { get; set; }
+    public bool Archived { get; set; }
     public List<PersistedItemDto>? Items { get; set; }
     public PersistedUsageDto? Usage { get; set; }
     public string? Workspace { get; set; }

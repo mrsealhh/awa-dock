@@ -1,0 +1,204 @@
+@namespace AwaDock.Components
+
+@* ───────────── 重命名会话 ───────────── *@
+@if (Store.Dialog.Value == "rename" && RenameTarget() is { } renameSession)
+{
+    <div class="modal-layer session-dialog-layer">
+        <div class="modal-backdrop session-dialog-backdrop" @onclick="Store.CloseDialog"></div>
+        <div class="modal-card session-dialog-card rename-dialog" role="dialog" aria-label="重命名会话">
+            <div class="modal-head">
+                <span class="modal-ico"><AppIcon Name="pencil" Class="ic-sm" /></span>
+                <div class="modal-title-wrap">
+                    <text class="modal-title">重命名会话</text>
+                    <text class="modal-sub">@renameSession.Title.Value</text>
+                </div>
+                <div class="win-btn" role="button" tabindex="0" title="关闭" @onclick="Store.CloseDialog"><AppIcon Name="x" Class="ic-sm" /></div>
+            </div>
+            <div class="modal-body session-dialog-body">
+                <text class="session-dialog-label">会话标题</text>
+                <input class="session-dialog-input rename-input" value="@Store.RenameDraft.Value" @oninput="OnRenameInput" @onkeydown="OnRenameKey" placeholder="输入新的会话标题…" />
+                <text class="session-dialog-hint">标题会同步更新侧栏、标签页与窗口标题；空白标题不会保存。</text>
+            </div>
+            <div class="modal-foot">
+                <text class="modal-foot-text">Enter 确认 · Esc 取消</text>
+                <div class="session-dialog-actions">
+                    <div class="mini-btn session-dialog-cancel rename-cancel" role="button" tabindex="0" @onclick="Store.CloseDialog"><text>取消</text></div>
+                    <div class="modal-foot-btn rename-confirm" role="button" tabindex="0" @onclick="() => Store.ConfirmRenameDialog()"><text>保存标题</text></div>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@* ───────────── 删除会话确认 ───────────── *@
+@if (Store.Dialog.Value == "delete" && DeleteTarget() is { } deleteSession)
+{
+    <div class="modal-layer session-dialog-layer">
+        <div class="modal-backdrop session-dialog-backdrop" @onclick="Store.CloseDialog"></div>
+        <div class="modal-card session-dialog-card delete-dialog" role="dialog" aria-label="删除会话">
+            <div class="modal-head">
+                <span class="modal-ico session-dialog-ico-danger"><AppIcon Name="trash" Class="ic-sm" /></span>
+                <div class="modal-title-wrap">
+                    <text class="modal-title">删除会话</text>
+                    <text class="modal-sub">@deleteSession.Title.Value</text>
+                </div>
+                <div class="win-btn" role="button" tabindex="0" title="关闭" @onclick="Store.CloseDialog"><AppIcon Name="x" Class="ic-sm" /></div>
+            </div>
+            <div class="modal-body session-dialog-body">
+                <div class="session-dialog-warn">
+                    <AppIcon Name="alert" Class="ic-sm" />
+                    <text class="session-dialog-warn-text">将停止运行中的回合并取消待处理权限，然后从会话列表与本地持久化中永久移除「@deleteSession.Title.Value」。此操作无法撤销。</text>
+                </div>
+                <text class="session-dialog-hint">如果只是想从侧栏收起，可以改用「归档」；归档会话可随时取消归档恢复。</text>
+            </div>
+            <div class="modal-foot">
+                <text class="modal-foot-text">删除后会自动切换到下一个可用会话</text>
+                <div class="session-dialog-actions">
+                    <div class="mini-btn session-dialog-cancel delete-cancel" role="button" tabindex="0" @onclick="Store.CloseDialog"><text>取消</text></div>
+                    <div class="modal-foot-btn session-dialog-danger delete-confirm" role="button" tabindex="0" @onclick="() => Store.ConfirmDeleteDialog()"><text>确认删除</text></div>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@* ───────────── 导出会话 ───────────── *@
+@if (Store.Dialog.Value == "export" && ExportTarget() is { } exportSession)
+{
+    <div class="modal-layer session-dialog-layer">
+        <div class="modal-backdrop session-dialog-backdrop" @onclick="Store.CloseDialog"></div>
+        <div class="modal-card session-dialog-card export-dialog" role="dialog" aria-label="导出会话">
+            <div class="modal-head">
+                <span class="modal-ico"><AppIcon Name="arrow-up-right" Class="ic-sm" /></span>
+                <div class="modal-title-wrap">
+                    <text class="modal-title">导出会话</text>
+                    <text class="modal-sub">@exportSession.Title.Value</text>
+                </div>
+                <div class="win-btn" role="button" tabindex="0" title="关闭" @onclick="Store.CloseDialog"><AppIcon Name="x" Class="ic-sm" /></div>
+            </div>
+            <div class="export-tabs">
+                <div class="@ExportTabClass("markdown")" role="button" tabindex="0" title="导出为可读 Markdown" @onclick="SetExportMarkdown">
+                    <AppIcon Name="file-text" Class="ic-xs" />
+                    <text>Markdown</text>
+                </div>
+                <div class="@ExportTabClass("json")" role="button" tabindex="0" title="导出为结构化 JSON" @onclick="SetExportJson">
+                    <AppIcon Name="code" Class="ic-xs" />
+                    <text>JSON</text>
+                </div>
+                <span class="export-tabs-grow"></span>
+                <span class="export-tabs-meta">@ExportMeta()</span>
+            </div>
+            <div class="modal-body export-body">
+                <div class="export-code-wrap">
+                    <text class="export-code">@Store.CurrentExportText()</text>
+                </div>
+                <text class="session-dialog-hint">文本区域支持直接选择（Ctrl+A / Ctrl+C）；也可以点击右下角「复制内容」。</text>
+            </div>
+            <div class="modal-foot">
+                <text class="modal-foot-text">@(Store.ExportCopied.Value ? "已复制到剪贴板 ✓" : "导出内容仅包含当前会话的本地记录，不会上传网络")</text>
+                <div class="session-dialog-actions">
+                    <div class="mini-btn session-dialog-cancel export-close" role="button" tabindex="0" @onclick="Store.CloseDialog"><text>关闭</text></div>
+                    <div class="@("modal-foot-btn export-copy" + (Store.ExportCopied.Value ? " is-copied" : ""))" role="button" tabindex="0" title="复制导出内容到剪贴板" @onclick="OnCopyExport">
+                        <AppIcon Name="@(Store.ExportCopied.Value ? "check" : "files")" Class="ic-xs" />
+                        <text>@(Store.ExportCopied.Value ? "已复制" : "复制内容")</text>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@* ───────────── 帮助与快捷键 ───────────── *@
+@if (Store.Dialog.Value == "help")
+{
+    <div class="modal-layer session-dialog-layer">
+        <div class="modal-backdrop session-dialog-backdrop" @onclick="Store.CloseDialog"></div>
+        <div class="modal-card session-dialog-card help-dialog" role="dialog" aria-label="帮助与快捷键">
+            <div class="modal-head">
+                <span class="modal-ico"><AppIcon Name="info" Class="ic-sm" /></span>
+                <div class="modal-title-wrap">
+                    <text class="modal-title">帮助与快捷键</text>
+                    <text class="modal-sub">AwaDock 工作台常用操作速查</text>
+                </div>
+                <div class="win-btn" role="button" tabindex="0" title="关闭" @onclick="Store.CloseDialog"><AppIcon Name="x" Class="ic-sm" /></div>
+            </div>
+            <div class="modal-body session-dialog-body">
+                <div class="shortcut-grid">
+                    <div class="shortcut-row"><span class="kbd">Ctrl + K</span><text>打开全局搜索（标题 / 消息 / 工具输出 / 命令）</text></div>
+                    <div class="shortcut-row"><span class="kbd">Ctrl + Shift + P</span><text>打开命令面板（布局 / 主题 / 工具 / 会话操作）</text></div>
+                    <div class="shortcut-row"><span class="kbd">Esc</span><text>关闭命令面板、菜单或对话框</text></div>
+                    <div class="shortcut-row"><span class="kbd">Enter</span><text>在输入框中发送消息；在命令面板执行首个结果</text></div>
+                    <div class="shortcut-row"><span class="kbd">Shift + Enter</span><text>输入框内换行</text></div>
+                    <div class="shortcut-row"><span class="kbd">拖动标题栏</span><text>移动窗口 / 从分屏拖出为浮窗</text></div>
+                    <div class="shortcut-row"><span class="kbd">拖到边缘</span><text>左 / 右半屏吸附，顶部最大化，四角四宫格</text></div>
+                    <div class="shortcut-row"><span class="kbd">拖动分界线</span><text>调整左右 / 上下分屏比例</text></div>
+                    <div class="shortcut-row"><span class="kbd">会话 ···</span><text>在侧栏会话行打开操作菜单：重命名 / 导出 / 归档 / 删除</text></div>
+                </div>
+                <text class="session-dialog-hint">提示：命令面板中的「归档当前会话」会把会话从侧栏项目分组中隐藏，可在侧栏底部「已归档会话」中重新显示并取消归档。</text>
+            </div>
+            <div class="modal-foot">
+                <text class="modal-foot-text">本地优先，凭据沿用各 CLI 自身登录态</text>
+                <div class="session-dialog-actions">
+                    <div class="modal-foot-btn help-close" role="button" tabindex="0" @onclick="Store.CloseDialog"><text>知道了</text></div>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    public AppStore Store { get; set; } = null!;
+
+    ChatSession? RenameTarget() => Store.Session(Store.SessionDialogId.Value);
+
+    ChatSession? DeleteTarget() => Store.Session(Store.SessionDialogId.Value);
+
+    ChatSession? ExportTarget() => Store.Session(Store.ExportSessionId.Value);
+
+    void OnRenameInput(InputEvent e) => Store.SetRenameDraft(e.Value);
+
+    void OnRenameKey(KeyEvent e)
+    {
+        if (e.IsComposing) return;
+        if (e.Key == "Enter") Store.ConfirmRenameDialog();
+        else if (e.Key is "Escape" or "Esc") Store.CloseDialog();
+    }
+
+    string ExportTabClass(string format)
+    {
+        bool on = string.Equals(Store.ExportFormat.Value, format, StringComparison.OrdinalIgnoreCase);
+        return "export-tab export-tab-" + (format == "json" ? "json" : "md") + (on ? " is-on" : "");
+    }
+
+    string ExportMeta()
+    {
+        string format = string.Equals(Store.ExportFormat.Value, "json", StringComparison.OrdinalIgnoreCase)
+            ? "JSON · version " + SessionExport.FormatVersion
+            : "Markdown · 可读文档";
+        int chars = Store.CurrentExportText().Length;
+        return format + " · " + chars.ToString(System.Globalization.CultureInfo.InvariantCulture) + " 字符";
+    }
+
+    void SetExportMarkdown() => Store.SetExportFormat("markdown");
+
+    void SetExportJson() => Store.SetExportFormat("json");
+
+    void OnCopyExport() => _ = CopyExportAsync();
+
+    async Task CopyExportAsync()
+    {
+        string text = Store.CurrentExportText();
+        bool ok = false;
+        try
+        {
+            var platform = Platform;
+            if (platform is not null)
+                ok = await platform.Clipboard.SetTextAsync(text).ConfigureAwait(true);
+        }
+        catch
+        {
+            ok = false;
+        }
+        Store.MarkExportCopied(ok);
+    }
+}

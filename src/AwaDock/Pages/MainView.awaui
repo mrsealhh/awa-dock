@@ -49,6 +49,13 @@
                     <AppIcon Name="plus" Class="ic-sm" />
                     <text>新建会话</text>
                 </div>
+                <div class="tb-btn tb-btn-search" role="button" tabindex="0" title="全局搜索 (Ctrl+K)" aria-label="全局搜索" @onclick="() => Store.OpenPalette(PaletteMode.Search)">
+                    <AppIcon Name="search" Class="ic-sm" />
+                    <span class="tb-kbd">Ctrl K</span>
+                </div>
+                <div class="tb-btn tb-btn-palette" role="button" tabindex="0" title="命令面板 (Ctrl+Shift+P)" aria-label="命令面板" @onclick="() => Store.OpenPalette(PaletteMode.Commands)">
+                    <AppIcon Name="command" Class="ic-sm" />
+                </div>
                 <div class="tb-btn" role="button" tabindex="0" title="@(Store.Dark.Value ? "切换到浅色主题" : "切换到深色主题")" aria-label="切换主题" @onclick="Store.ToggleTheme">
                     <AppIcon Name="@(Store.Dark.Value ? "sun" : "moon")" Class="ic-sm" />
                 </div>
@@ -99,25 +106,26 @@
                             </div>
                             @foreach (var s in g.Sessions)
                             {
-                                <div @key="s.Id" class="@SessionRowClass(s)" role="button" tabindex="0" title="@s.Title.Value" @onclick="() => OnOpenSession(s.Id)">
-                                    <span class="@("sess-bar acc-bg-" + s.Accent)"></span>
-                                    <div class="sess-copy">
-                                        <div class="sess-title-row">
-                                            <text class="sess-title">@s.Title.Value</text>
-                                            @if (IsChatWindowOpen(s))
-                                            {
-                                                <span class="sess-open-dot"></span>
-                                            }
-                                        </div>
-                                        <div class="sess-meta">
-                                            <span class="@("sess-status-dot " + SessionStatusTone(s))"></span>
-                                            <text class="sess-status-text">@SessionStatusText(s)</text>
-                                            <span class="sess-meta-sep"></span>
-                                            <text>@s.BackendLabel.Value</text>
-                                            <span class="sess-meta-sep"></span>
-                                            <text>@AppStore.FmtTokens(s.Usage.Value.TotalTokens)</text>
-                                        </div>
-                                    </div>
+                                <SessionRow @key="s.Id" Store="Store" Session="s" />
+                            }
+                        }
+
+                        @if (Store.ArchivedCount() > 0)
+                        {
+                            <div class="@("archived-toggle" + (Store.ShowArchived.Value ? " is-open" : ""))" role="button" tabindex="0" title="显示 / 隐藏已归档会话" aria-label="显示 / 隐藏已归档会话" @onclick="Store.ToggleShowArchived">
+                                <AppIcon Name="clock" Class="ic-xs" />
+                                <text class="archived-toggle-text">@(Store.ShowArchived.Value ? "隐藏已归档" : "已归档会话")</text>
+                                <span class="archived-count">@Store.ArchivedCount()</span>
+                                <span class="archived-grow"></span>
+                                <AppIcon Name="@(Store.ShowArchived.Value ? "chevron-down" : "chevron-right")" Class="ic-xs archived-chev" />
+                            </div>
+                            @if (Store.ShowArchived.Value)
+                            {
+                                <div class="archived-group">
+                                    @foreach (var s in Store.ArchivedSessions())
+                                    {
+                                        <SessionRow @key="s.Id" Store="Store" Session="s" />
+                                    }
                                 </div>
                             }
                         }
@@ -693,4 +701,10 @@
             </div>
         </div>
     }
+
+    @* ───────────── 命令面板 / 全局搜索 ───────────── *@
+    <CommandPalette Store="Store" />
+
+    @* ───────────── 会话对话框（重命名 / 删除 / 导出 / 帮助）───────────── *@
+    <SessionDialogs Store="Store" />
 </div>

@@ -1,0 +1,252 @@
+@namespace AwaDock.Components
+
+@if (Store.PaletteOpen.Value)
+{
+    <div class="modal-layer palette-layer">
+        <div class="modal-backdrop palette-backdrop" @onclick="Store.ClosePalette"></div>
+        <div class="palette-card" role="dialog" aria-label="命令面板与全局搜索">
+            <div class="palette-head">
+                <span class="palette-head-ico">
+                    <AppIcon Name="@(Store.PaletteMode.Value == PaletteMode.Search ? "search" : "command")" Class="ic-sm" />
+                </span>
+                <input @ref="_inputRef" class="palette-input" value="@Store.PaletteQuery.Value" @oninput="OnQuery" @onkeydown="OnKeyDown" placeholder="@Placeholder()" />
+                <span class="palette-esc"><span class="kbd">Esc</span></span>
+            </div>
+
+            <div class="palette-tabs">
+                <div class="@TabClass(PaletteMode.Search)" role="button" tabindex="0" title="全局搜索 (Ctrl+K)" aria-label="全局搜索" @onclick="() => Store.OpenPalette(PaletteMode.Search)">
+                    <AppIcon Name="search" Class="ic-xs" />
+                    <text>搜索会话</text>
+                    <span class="palette-tab-kbd">Ctrl K</span>
+                </div>
+                <div class="@TabClass(PaletteMode.Commands)" role="button" tabindex="0" title="命令面板 (Ctrl+Shift+P)" aria-label="命令面板" @onclick="() => Store.OpenPalette(PaletteMode.Commands)">
+                    <AppIcon Name="command" Class="ic-xs" />
+                    <text>命令</text>
+                    <span class="palette-tab-kbd">Ctrl Shift P</span>
+                </div>
+            </div>
+
+            <div class="palette-list">
+                @if (Store.PaletteMode.Value == PaletteMode.Search)
+                {
+                    @if (QueryText().Length == 0)
+                    {
+                        <div class="palette-section-label"><text>最近会话</text></div>
+                        @if (Store.RecentSessions().Count == 0)
+                        {
+                            <div class="palette-empty">
+                                <AppIcon Name="search" Class="ic-lg" />
+                                <text class="palette-empty-title">还没有可搜索的会话</text>
+                                <text class="palette-empty-sub">新建会话并发送消息后，可在这里搜索标题、消息、工具输出与命令。</text>
+                            </div>
+                        }
+                        else
+                        {
+                            @foreach (var s in Store.RecentSessions())
+                            {
+                                <div @key="s.Id" class="@RecentRowClass(s)" role="button" tabindex="0" title="@("打开会话：" + s.Title.Value)" @onclick="() => Store.OpenSessionFromPalette(s.Id)">
+                                    <span class="palette-row-ico"><AppIcon Name="clock" Class="ic-sm" /></span>
+                                    <div class="palette-row-copy">
+                                        <div class="palette-row-head">
+                                            <text class="palette-row-title">@s.Title.Value</text>
+                                            <span class="palette-row-meta">@s.BackendLabel.Value</span>
+                                        </div>
+                                        <text class="palette-row-sub">@s.Workspace.Value · @AppStore.FmtTokens(s.Usage.Value.TotalTokens) tokens</text>
+                                    </div>
+                                </div>
+                            }
+                        }
+                        <div class="palette-section-label"><text>快捷命令</text></div>
+                        @foreach (var cmd in Store.QuickPaletteCommands())
+                        {
+                            <div @key="cmd.Id" class="@CmdClass(cmd, true)" role="button" tabindex="0" title="@cmd.Hint" @onclick="() => Store.ExecutePaletteCommand(cmd.Id)">
+                                <span class="palette-row-ico"><AppIcon Name="@cmd.Icon" Class="ic-sm" /></span>
+                                <div class="palette-row-copy">
+                                    <div class="palette-row-head">
+                                        <text class="palette-row-title">@cmd.Title</text>
+                                        <span class="palette-row-meta">@cmd.Group</span>
+                                    </div>
+                                    <text class="palette-row-sub">@cmd.Hint</text>
+                                </div>
+                            </div>
+                        }
+                    }
+                    else
+                    {
+                        var hits = Store.SearchResults();
+                        @if (hits.Count == 0)
+                        {
+                            <div class="palette-empty">
+                                <AppIcon Name="search" Class="ic-lg" />
+                                <text class="palette-empty-title">没有匹配「@QueryText()」的结果</text>
+                                <text class="palette-empty-sub">支持搜索会话标题、消息正文、工具标题 / 输出、Diff 与会话命令（不区分大小写）。</text>
+                            </div>
+                        }
+                        else
+                        {
+                            <div class="palette-section-label"><text>@("搜索结果 · " + hits.Count + " 条")</text></div>
+                            @foreach (var hit in hits)
+                            {
+                                <div @key="hit.Key" class="@HitClass(hit)" role="button" tabindex="0" title="@("定位到会话：" + hit.SessionTitle)" @onclick="() => Store.ActivateSearchHit(hit)">
+                                    <span class="palette-row-ico"><AppIcon Name="@HitIcon(hit)" Class="ic-sm" /></span>
+                                    <div class="palette-row-copy">
+                                        <div class="palette-row-head">
+                                            <text class="palette-row-title">@hit.SessionTitle</text>
+                                            <span class="palette-hit-kind">@HitKindLabel(hit)</span>
+                                            @if (hit.Archived)
+                                            {
+                                                <span class="palette-archived-badge">已归档</span>
+                                            }
+                                        </div>
+                                        <text class="palette-row-sub">@hit.Snippet</text>
+                                    </div>
+                                </div>
+                            }
+                        }
+                    }
+                }
+                else
+                {
+                    var commands = Store.FilteredPaletteCommands();
+                    @if (commands.Count == 0)
+                    {
+                        <div class="palette-empty">
+                            <AppIcon Name="command" Class="ic-lg" />
+                            <text class="palette-empty-title">没有匹配「@QueryText()」的命令</text>
+                            <text class="palette-empty-sub">试试「布局」「主题」「导出」「终端」或「刷新」。</text>
+                        </div>
+                    }
+                    else
+                    {
+                        @foreach (var cmd in commands)
+                        {
+                            <div @key="cmd.Id" class="@CmdClass(cmd, false)" role="button" tabindex="0" title="@cmd.Hint" @onclick="() => Store.ExecutePaletteCommand(cmd.Id)">
+                                <span class="palette-row-ico"><AppIcon Name="@cmd.Icon" Class="ic-sm" /></span>
+                                <div class="palette-row-copy">
+                                    <div class="palette-row-head">
+                                        <text class="palette-row-title">@cmd.Title</text>
+                                        <span class="palette-row-meta">@cmd.Group</span>
+                                    </div>
+                                    <text class="palette-row-sub">@cmd.Hint</text>
+                                </div>
+                            </div>
+                        }
+                    }
+                }
+            </div>
+
+            <div class="palette-foot">
+                <span class="palette-foot-item"><span class="kbd">Enter</span><text>执行首个结果</text></span>
+                <span class="palette-foot-item"><span class="kbd">Esc</span><text>关闭</text></span>
+                <span class="palette-foot-grow"></span>
+                <text class="palette-foot-note">@(Store.PaletteMode.Value == PaletteMode.Search ? "全局搜索覆盖标题、消息、工具输出与命令" : "命令面板支持中文 / 英文关键词筛选")</text>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    public AppStore Store { get; set; } = null!;
+
+    readonly Ref<Element> _inputRef = new();
+
+    protected override void OnMount()
+    {
+        base.OnMount();
+        Root?.RequestAfterLayout(() =>
+        {
+            if (_inputRef.Current is { } el)
+            {
+                try { Root?.FocusManager.Focus(el, new FocusOptions { Origin = FocusOrigin.Programmatic }); } catch { }
+            }
+        });
+    }
+
+    string QueryText() => (Store.PaletteQuery.Value ?? string.Empty).Trim();
+
+    string Placeholder() => Store.PaletteMode.Value == PaletteMode.Search
+        ? "搜索会话标题、消息、工具输出与命令…"
+        : "输入命令名称，例如：新建会话 / 布局 / 主题 / 导出…";
+
+    string TabClass(PaletteMode mode)
+    {
+        string cls = "palette-tab palette-tab-" + (mode == PaletteMode.Search ? "search" : "commands");
+        if (Store.PaletteMode.Value == mode) cls += " is-on";
+        return cls;
+    }
+
+    string RecentRowClass(ChatSession s)
+    {
+        string cls = "palette-row palette-recent-row";
+        if (Store.ActiveChatId.Value == s.Id) cls += " is-active";
+        return cls;
+    }
+
+    string CmdClass(PaletteCommand cmd, bool quick)
+    {
+        string slug = cmd.Id.Replace('.', '-').Replace(' ', '-');
+        return "palette-row palette-command-row cmd-" + slug + (quick ? " palette-quick-row" : "");
+    }
+
+    string HitClass(SessionSearchHit hit)
+    {
+        string kind = hit.Kind switch
+        {
+            SessionSearchKind.Title => "title",
+            SessionSearchKind.Message => "message",
+            SessionSearchKind.Tool => "tool",
+            SessionSearchKind.Command => "command",
+            _ => "other",
+        };
+        return "palette-row palette-hit-row hit-" + kind + (hit.Archived ? " is-archived" : "");
+    }
+
+    string HitIcon(SessionSearchHit hit) => hit.Kind switch
+    {
+        SessionSearchKind.Title => "search",
+        SessionSearchKind.Message => "file-text",
+        SessionSearchKind.Tool => "wrench",
+        SessionSearchKind.Command => "command",
+        _ => "search",
+    };
+
+    string HitKindLabel(SessionSearchHit hit) => hit.Kind switch
+    {
+        SessionSearchKind.Title => "会话标题",
+        SessionSearchKind.Message => "消息",
+        SessionSearchKind.Tool => "工具",
+        SessionSearchKind.Command => "命令",
+        _ => "结果",
+    };
+
+    void OnQuery(InputEvent e) => Store.SetPaletteQuery(e.Value);
+
+    void OnKeyDown(KeyEvent e)
+    {
+        if (e.IsComposing) return;
+        if (e.Key == "Enter")
+        {
+            ExecuteFirst();
+            return;
+        }
+        if (e.Key is "Escape" or "Esc") Store.ClosePalette();
+    }
+
+    void ExecuteFirst()
+    {
+        if (Store.PaletteMode.Value == PaletteMode.Commands)
+        {
+            var list = Store.FilteredPaletteCommands();
+            if (list.Count > 0) Store.ExecutePaletteCommand(list[0].Id);
+            return;
+        }
+        if (QueryText().Length == 0)
+        {
+            var recent = Store.RecentSessions();
+            if (recent.Count > 0) Store.OpenSessionFromPalette(recent[0].Id);
+            return;
+        }
+        var hits = Store.SearchResults();
+        if (hits.Count > 0) Store.ActivateSearchHit(hits[0]);
+    }
+}

@@ -16,6 +16,70 @@ public partial class MainView
 
     readonly Ref<Element> _stageRef = new();
     readonly State<SnapZone> _snapZone = new(SnapZone.None);
+    UIRoot? _keyboardRoot;
+
+    protected override void OnMount()
+    {
+        base.OnMount();
+        AttachKeyboard();
+        Root?.RequestAfterLayout(AttachKeyboard);
+    }
+
+    protected override void OnUnmount()
+    {
+        if (_keyboardRoot is not null)
+        {
+            try { _keyboardRoot.Input.PreviewKeyDown -= OnGlobalPreviewKeyDown; } catch { }
+            _keyboardRoot = null;
+        }
+        base.OnUnmount();
+    }
+
+    void AttachKeyboard()
+    {
+        var root = Root;
+        if (root is null || ReferenceEquals(root, _keyboardRoot)) return;
+        if (_keyboardRoot is not null)
+        {
+            try { _keyboardRoot.Input.PreviewKeyDown -= OnGlobalPreviewKeyDown; } catch { }
+        }
+        _keyboardRoot = root;
+        root.Input.PreviewKeyDown += OnGlobalPreviewKeyDown;
+    }
+
+    void OnGlobalPreviewKeyDown(KeyEvent e)
+    {
+        if (e.IsComposing) return;
+        bool primary = (e.Modifiers & (KeyModifiers.Control | KeyModifiers.Meta)) != 0;
+        bool shift = (e.Modifiers & KeyModifiers.Shift) != 0;
+        bool isK = e.PhysicalKey == PhysicalKey.KeyK || string.Equals(e.Key, "k", StringComparison.OrdinalIgnoreCase);
+        bool isP = e.PhysicalKey == PhysicalKey.KeyP || string.Equals(e.Key, "p", StringComparison.OrdinalIgnoreCase);
+        bool isEsc = e.PhysicalKey == PhysicalKey.Escape || e.Key is "Escape" or "Esc";
+
+        if (primary && isK && !shift)
+        {
+            Store.TogglePalette(PaletteMode.Search);
+            return;
+        }
+        if (primary && isP && shift)
+        {
+            Store.TogglePalette(PaletteMode.Commands);
+            return;
+        }
+        if (isEsc)
+        {
+            if (Store.PaletteOpen.Value)
+            {
+                Store.ClosePalette();
+                return;
+            }
+            if (Store.SessionMenuId.Value is not null)
+            {
+                Store.CloseSessionMenu();
+                return;
+            }
+        }
+    }
 
     enum DragMode { None, MoveWindow, ResizeWindow, SplitColumn, SplitRow }
 
@@ -405,6 +469,7 @@ public partial class MainView
         var groups = new List<SessionGroup>();
         foreach (var s in Store.Sessions.Value)
         {
+            if (s.Archived.Value) continue;
             string ws = s.Workspace.Value;
             string name = ws.TrimEnd('\\', '/');
             int i = name.LastIndexOfAny(['\\', '/']);

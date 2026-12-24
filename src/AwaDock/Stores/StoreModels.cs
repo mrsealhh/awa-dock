@@ -16,6 +16,21 @@ public enum SessionStatus
     Error,
 }
 
+public enum PaletteMode
+{
+    Commands,
+    Search,
+}
+
+/// <summary>命令面板里的一条命令（执行逻辑在 AppStore.ExecutePaletteCommand 中按 Id 分发）。</summary>
+public sealed record PaletteCommand(
+    string Id,
+    string Title,
+    string Hint,
+    string Group,
+    string Icon,
+    string Keywords);
+
 /// <summary>一场对话会话：元数据 + 可响应的条目流 / 状态 / 用量。</summary>
 public sealed class ChatSession
 {
@@ -32,6 +47,7 @@ public sealed class ChatSession
     public State<string> Workspace { get; } = new(string.Empty);
     public State<string> Branch { get; } = new(string.Empty);
     public State<string> CreatedLabel { get; } = new("刚刚");
+    public State<bool> Archived { get; } = new(false);
     public State<IReadOnlyList<PendingPermission>> PendingPermissions { get; } = new(Array.Empty<PendingPermission>());
     public State<IReadOnlyList<AcpConfigOption>> ConfigOptions { get; } = new(Array.Empty<AcpConfigOption>());
     public State<IReadOnlyList<AcpAvailableCommand>> Commands { get; } = new(Array.Empty<AcpAvailableCommand>());
