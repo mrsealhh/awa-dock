@@ -1,0 +1,322 @@
+/* MCP 探测（v1.7.0 incoming）— 仅新增类，合并进 app.css 后生效；沿用全局面板设计令牌，浅色 / .dock-root.dark 自动适配 */
+
+.dock-root .mcp-probe-all {
+    height: 28px;
+    padding: 0 10px;
+    border-radius: 8px;
+    border: 1px solid var(--line);
+    background: var(--panel);
+    color: var(--ink-2);
+    font-size: 11px;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.dock-root .mcp-probe-all:hover {
+    border-color: var(--line-2);
+    color: var(--ink);
+}
+
+.dock-root .mcp-probe-all.is-busy {
+    color: var(--run);
+    background: var(--run-bg);
+    border-color: transparent;
+}
+
+.dock-root .mcp-probe-all.is-busy .app-ico {
+    animation: spin 1s linear infinite;
+}
+
+.dock-root .mcp-probe-notice {
+    display: flex;
+    align-items: flex-start;
+    gap: 6px;
+    padding: 8px 10px;
+    border-radius: 8px;
+    background: var(--warn-bg);
+    color: var(--warn);
+    font-size: 11px;
+    line-height: 1.55;
+}
+
+.dock-root .mcp-probe-notice .app-ico {
+    flex: 0 0 auto;
+    margin-top: 2px;
+}
+
+.dock-root .mcp-probe-bar {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 2px;
+}
+
+.dock-root .mcp-probe-status {
+    display: inline-flex;
+    align-items: center;
+    height: 20px;
+    padding: 0 8px;
+    border-radius: 8px;
+    border: 1px solid var(--line);
+    background: var(--panel-2);
+    color: var(--muted);
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1;
+    white-space: nowrap;
+}
+
+.dock-root .mcp-probe-status.is-idle {
+    background: var(--panel-2);
+    color: var(--muted);
+    border-color: var(--line);
+}
+
+.dock-root .mcp-probe-status.is-busy {
+    background: var(--run-bg);
+    color: var(--run);
+    border-color: transparent;
+}
+
+.dock-root .mcp-probe-status.is-ok {
+    background: var(--ok-bg);
+    color: var(--ok);
+    border-color: transparent;
+}
+
+.dock-root .mcp-probe-status.is-error {
+    background: var(--err-bg);
+    color: var(--err);
+    border-color: transparent;
+}
+
+.dock-root .mcp-probe-status.is-timeout {
+    background: var(--warn-bg);
+    color: var(--warn);
+    border-color: transparent;
+}
+
+.dock-root .mcp-probe-status.is-disabled {
+    background: var(--panel-3);
+    color: var(--muted);
+    border-color: transparent;
+}
+
+.dock-root .mcp-probe-status.is-unsupported {
+    background: var(--violet-bg);
+    color: var(--violet);
+    border-color: transparent;
+}
+
+.dock-root .mcp-probe-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    height: 22px;
+    padding: 0 8px;
+    border-radius: 8px;
+    border: 1px solid var(--line);
+    background: var(--panel);
+    color: var(--ink-2);
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.dock-root .mcp-probe-btn:hover {
+    border-color: var(--line-2);
+    color: var(--ink);
+}
+
+.dock-root .mcp-probe-btn.is-busy {
+    color: var(--run);
+    background: var(--run-bg);
+    border-color: transparent;
+}
+
+.dock-root .mcp-probe-btn.is-busy .app-ico {
+    animation: spin 1s linear infinite;
+}
+
+.dock-root .mcp-probe-btn.is-disabled {
+    opacity: 0.55;
+    cursor: default;
+}
+
+.dock-root .mcp-probe-btn.mcp-probe-retry {
+    color: var(--err);
+    background: var(--err-bg);
+    border-color: transparent;
+}
+
+.dock-root .mcp-tools-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    height: 22px;
+    padding: 0 6px;
+    border-radius: 8px;
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--run);
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.dock-root .mcp-tools-toggle:hover {
+    background: var(--accent-soft);
+}
+
+.dock-root .mcp-tools-toggle.is-open {
+    background: var(--accent-soft);
+    border-color: var(--accent-ring);
+}
+
+.dock-root .mcp-probe-meta {
+    font-size: 11px;
+    color: var(--muted);
+    line-height: 1.45;
+    word-break: break-word;
+}
+
+.dock-root .mcp-probe-error {
+    display: flex;
+    align-items: flex-start;
+    gap: 5px;
+    margin-top: 2px;
+    padding: 6px 8px;
+    border-radius: 8px;
+    background: var(--err-bg);
+    color: var(--err);
+    font-size: 11px;
+    line-height: 1.5;
+}
+
+.dock-root .mcp-probe-error .app-ico {
+    flex: 0 0 auto;
+    margin-top: 2px;
+}
+
+.dock-root .mcp-probe-error-text {
+    flex: 1;
+    min-width: 0;
+    font-size: 11px;
+    word-break: break-word;
+}
+
+.dock-root .mcp-tools {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin-top: 3px;
+    padding: 6px;
+    border-radius: 9px;
+    border: 1px solid var(--line);
+    background: var(--panel-2);
+}
+
+.dock-root .mcp-tool-row {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    padding: 5px 7px;
+    border-radius: 8px;
+    border: 1px solid var(--line);
+    background: var(--panel);
+}
+
+.dock-root .mcp-tool-name {
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--ink);
+    line-height: 1.4;
+    word-break: break-word;
+}
+
+.dock-root .mcp-tool-desc {
+    font-size: 11px;
+    color: var(--ink-2);
+    line-height: 1.5;
+    word-break: break-word;
+}
+
+.dock-root .mcp-tools-more {
+    padding: 2px 4px 0;
+    font-size: 11px;
+    color: var(--muted);
+    line-height: 1.45;
+}
+
+/* 深色主题：边框与浮层底色改用更清晰的层级，文字对比保持一致 */
+.dock-root.dark .mcp-probe-status,
+.dock-root.dark .mcp-probe-btn,
+.dock-root.dark .mcp-probe-all {
+    border-color: var(--line-2);
+}
+
+.dock-root.dark .mcp-probe-status.is-idle {
+    background: var(--panel-3);
+    color: var(--ink-2);
+}
+
+.dock-root.dark .mcp-probe-status.is-disabled {
+    background: var(--panel-3);
+    color: var(--faint);
+}
+
+.dock-root.dark .mcp-probe-status.is-busy {
+    background: rgba(79, 143, 247, 0.18);
+    color: #8fb4ff;
+}
+
+.dock-root.dark .mcp-probe-status.is-ok {
+    background: rgba(52, 188, 136, 0.16);
+    color: #6fe0b0;
+}
+
+.dock-root.dark .mcp-probe-status.is-error {
+    background: rgba(236, 101, 112, 0.16);
+    color: #ff9aa4;
+}
+
+.dock-root.dark .mcp-probe-status.is-timeout {
+    background: rgba(226, 166, 72, 0.16);
+    color: #f2c078;
+}
+
+.dock-root.dark .mcp-probe-btn:hover,
+.dock-root.dark .mcp-probe-all:hover {
+    border-color: var(--accent-ring);
+    color: var(--ink);
+}
+
+.dock-root.dark .mcp-probe-btn.mcp-probe-retry {
+    background: rgba(236, 101, 112, 0.16);
+    color: #ff9aa4;
+}
+
+.dock-root.dark .mcp-probe-error {
+    background: rgba(236, 101, 112, 0.13);
+    color: #ff9aa4;
+}
+
+.dock-root.dark .mcp-probe-notice {
+    background: rgba(226, 166, 72, 0.14);
+    color: #f2c078;
+}
+
+.dock-root.dark .mcp-tools {
+    background: var(--panel-3);
+    border-color: var(--line-2);
+}
+
+.dock-root.dark .mcp-tool-row {
+    background: var(--panel);
+    border-color: var(--line-2);
+}

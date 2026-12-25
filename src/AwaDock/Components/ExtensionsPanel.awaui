@@ -10,6 +10,13 @@
             <text class="extensions-config-path" title="@ConfigPath()">@ConfigPath()</text>
         </div>
         <div class="extensions-head-actions">
+            @if (ShowProbeAll())
+            {
+                <div class="@ProbeAllClass()" role="button" tabindex="0" title="依次探测前 8 个已启用的 MCP 服务器（单次超时 6 秒）" aria-label="探测全部 MCP" @onclick="ProbeAllMcp">
+                    <AppIcon Name="refresh" Class="ic-xs" />
+                    <text>@ProbeAllText()</text>
+                </div>
+            }
             <div class="@ReloadButtonClass()" role="button" tabindex="0" title="重新读取工作区 opencode.json 并清除缓存" aria-label="重载配置" @onclick="Reload">
                 <AppIcon Name="refresh" Class="ic-xs" />
                 <text>@(Store.ExtensionsLoading.Value ? "读取中…" : "重载配置")</text>
@@ -83,6 +90,13 @@
             @if (ActiveTab() == "mcp")
             {
                 <div class="extensions-tab-body extensions-mcp-tab">
+                    @if (Store.McpProbeError.Value.Length > 0)
+                    {
+                        <div class="extensions-banner mcp-probe-notice" role="alert">
+                            <AppIcon Name="alert" Class="ic-xs" />
+                            <text class="extensions-banner-text">@Store.McpProbeError.Value</text>
+                        </div>
+                    }
                     @if (McpServers().Count == 0)
                     {
                         <div class="extensions-empty extensions-mcp-empty">
@@ -104,6 +118,47 @@
                                         </div>
                                         <text class="extensions-row-sub" title="@s.Summary">@SafeSummary(s)</text>
                                         <text class="extensions-row-meta">@McpMeta(s)</text>
+                                        <div class="mcp-probe-bar">
+                                            <span class="@McpProbeStatusClass(s)" role="status" aria-label="@("探测状态 " + s.Name)">@McpProbeStatusText(s)</span>
+                                            <div class="@McpProbeButtonClass(s)" role="button" tabindex="0" title="@McpProbeButtonTitle(s)" aria-label="@("探测 " + s.Name)" @onclick="() => ProbeMcp(s.Name)">
+                                                <AppIcon Name="refresh" Class="ic-xs" />
+                                                <text>@McpProbeButtonText(s)</text>
+                                            </div>
+                                            @if (HasMcpTools(s))
+                                            {
+                                                <div class="@McpToolsToggleClass(s)" role="button" tabindex="0" title="展开或收起发现的工具列表" aria-label="@("查看工具 " + s.Name)" @onclick="() => ToggleMcpTools(s.Name)">
+                                                    <AppIcon Name="@(Store.IsMcpToolsExpanded(s.Name) ? "chevron-down" : "chevron-right")" Class="ic-xs" />
+                                                    <text>@McpToolsToggleText(s)</text>
+                                                </div>
+                                            }
+                                        </div>
+                                        @if (McpProbeMetaText(s) is { } probeMeta)
+                                        {
+                                            <text class="mcp-probe-meta">@probeMeta</text>
+                                        }
+                                        @if (McpProbeErrorText(s) is { } probeError)
+                                        {
+                                            <div class="mcp-probe-error" role="alert">
+                                                <AppIcon Name="alert" Class="ic-xs" />
+                                                <text class="mcp-probe-error-text">@probeError</text>
+                                            </div>
+                                        }
+                                        @if (McpExpandedTools(s) is { } probeTools)
+                                        {
+                                            <div class="mcp-tools" role="list" aria-label="@("工具列表 " + s.Name)">
+                                                @foreach (var tool in probeTools)
+                                                {
+                                                    <div @key="tool.Name" class="mcp-tool-row" role="listitem">
+                                                        <text class="mcp-tool-name">@tool.Name</text>
+                                                        <text class="mcp-tool-desc">@McpToolDescription(tool)</text>
+                                                    </div>
+                                                }
+                                                @if (McpToolsMoreText(s) is { } moreText)
+                                                {
+                                                    <text class="mcp-tools-more">@moreText</text>
+                                                }
+                                            </div>
+                                        }
                                     </div>
                                     <div class="extensions-row-actions">
                                         <div class="@ToggleClass(s.Enabled)" role="button" tabindex="0" title="@(s.Enabled ? "点击禁用该 MCP" : "点击启用该 MCP")" aria-label="@("切换 " + s.Name)" @onclick="() => ToggleMcp(s.Name)">
@@ -429,8 +484,8 @@
     string FootNote()
     {
         if (!Store.CanRunProcesses)
-            return "演示宿主：增删与开关仅保存在当前页面内存中，不会写入本机。真实桌面端仅编辑工作区 opencode.json，AwaDock 不会启动或执行任何 MCP 进程，CLI 会在下一次会话或重启时读取新配置；「重载配置」会重新读取文件并清除缓存。";
-        return "仅编辑当前工作区 opencode.json：AwaDock 不会启动或执行任何 MCP 进程，CLI 会在下一次会话或重启时读取新配置；「重载配置」会重新读取文件并清除缓存。";
+            return "演示宿主：增删与开关仅保存在当前页面内存中，不会写入本机；「探测」返回模拟结果，不启动进程也不访问网络；「重载配置」仅重新读取演示数据并清空探测结果。";
+        return "仅编辑当前工作区 opencode.json；只有点击「探测 / 重试 / 探测全部」时才会按配置启动本地 MCP 进程或请求远程地址（超时 6 秒，最多 10 页 / 50 个工具）；「重载配置」会重新读取文件并清空探测结果。";
     }
 
     void Reload()
@@ -478,6 +533,149 @@
         if (Store.ExtensionsBusy.Value) return;
         _ = Store.RemoveMcpAsync(name);
     }
+
+    // ---------------------------------------------------------------- MCP 探测 UI
+
+    bool ShowProbeAll() => Store.CanProbeMcp && McpServers().Count > 0;
+
+    string ProbeAllClass() =>
+        "mcp-probe-all" +
+        (Store.ExtensionsBusy.Value || Store.McpProbeBusy.Value.Length > 0 ? " is-busy is-disabled" : string.Empty);
+
+    string ProbeAllText()
+    {
+        if (Store.McpProbeBusy.Value.Length == 0) return "探测全部";
+        int total = Store.McpProbeBatchTotal.Value;
+        if (total > 0)
+        {
+            int current = Math.Min(total, Store.McpProbeBatchDone.Value + 1);
+            return "探测中 " + current + "/" + total;
+        }
+        return "探测中…";
+    }
+
+    McpProbeResult? ProbeOf(McpServer s) => Store.CurrentMcpProbe(s.Name);
+
+    bool IsProbingServer(McpServer s) => Store.IsMcpProbing(s.Name);
+
+    string McpProbeStatusText(McpServer s)
+    {
+        if (IsProbingServer(s)) return "探测中…";
+        if (!s.Enabled) return "已禁用";
+        var probe = ProbeOf(s);
+        return probe is null ? "未探测" : McpProtocol.ProbeBadgeText(probe);
+    }
+
+    string McpProbeStatusClass(McpServer s)
+    {
+        const string cls = "mcp-probe-status";
+        if (IsProbingServer(s)) return cls + " is-busy";
+        if (!s.Enabled) return cls + " is-disabled";
+        var probe = ProbeOf(s);
+        if (probe is null) return cls + " is-idle";
+        return probe.Status switch
+        {
+            McpProbeStatus.Ok => cls + " is-ok",
+            McpProbeStatus.Error => cls + " is-error",
+            McpProbeStatus.Timeout => cls + " is-timeout",
+            McpProbeStatus.Disabled => cls + " is-disabled",
+            McpProbeStatus.Unsupported => cls + " is-unsupported",
+            _ => cls + " is-idle",
+        };
+    }
+
+    string McpProbeButtonClass(McpServer s)
+    {
+        string cls = "mcp-probe-btn";
+        if (Store.McpProbeBusy.Value.Length > 0) cls += " is-busy is-disabled";
+        if (!s.Enabled) cls += " is-disabled";
+        var probe = ProbeOf(s);
+        if (probe is not null && probe.Status is McpProbeStatus.Error or McpProbeStatus.Timeout)
+            cls += " mcp-probe-retry";
+        return cls;
+    }
+
+    string McpProbeButtonText(McpServer s)
+    {
+        if (IsProbingServer(s)) return "探测中…";
+        var probe = ProbeOf(s);
+        if (probe is not null && probe.Status is McpProbeStatus.Error or McpProbeStatus.Timeout) return "重试";
+        if (probe is not null) return "重新探测";
+        return "探测";
+    }
+
+    string McpProbeButtonTitle(McpServer s)
+    {
+        if (!s.Enabled) return "MCP 已禁用，启用后可探测";
+        if (IsProbingServer(s)) return "正在探测…";
+        var probe = ProbeOf(s);
+        if (probe is not null && probe.Status is McpProbeStatus.Error or McpProbeStatus.Timeout) return "重新探测该 MCP 服务器";
+        return "连接 MCP 并列出可用工具（超时 6 秒）";
+    }
+
+    string? McpProbeMetaText(McpServer s)
+    {
+        var probe = ProbeOf(s);
+        if (probe is null) return null;
+        string meta = McpProtocol.FormatMeta(probe);
+        return meta.Length > 0 ? meta : null;
+    }
+
+    string? McpProbeErrorText(McpServer s)
+    {
+        var probe = ProbeOf(s);
+        if (probe is null) return null;
+        if (probe.Status is McpProbeStatus.Error or McpProbeStatus.Timeout or McpProbeStatus.Unsupported)
+            return probe.Error.Length > 0 ? probe.Error : McpProtocol.StatusLabel(probe.Status);
+        return null;
+    }
+
+    bool HasMcpTools(McpServer s)
+    {
+        var probe = ProbeOf(s);
+        return probe is not null && probe.Status == McpProbeStatus.Ok && probe.Tools.Count > 0;
+    }
+
+    IReadOnlyList<McpToolInfo>? McpExpandedTools(McpServer s)
+    {
+        if (!HasMcpTools(s) || !Store.IsMcpToolsExpanded(s.Name)) return null;
+        return ProbeOf(s)!.Tools;
+    }
+
+    string McpToolsToggleClass(McpServer s) =>
+        "mcp-tools-toggle" + (Store.IsMcpToolsExpanded(s.Name) ? " is-open" : string.Empty);
+
+    string McpToolsToggleText(McpServer s)
+    {
+        if (Store.IsMcpToolsExpanded(s.Name)) return "收起工具";
+        var probe = ProbeOf(s);
+        int shown = probe?.Tools.Count ?? 0;
+        return "展开工具 (" + shown + ")";
+    }
+
+    string? McpToolsMoreText(McpServer s)
+    {
+        var probe = ProbeOf(s);
+        if (probe is null || probe.ToolCount <= probe.Tools.Count) return null;
+        return "仅显示前 " + probe.Tools.Count + " 个，共 " + probe.ToolCount + " 个工具";
+    }
+
+    static string McpToolDescription(McpToolInfo tool) =>
+        tool.Description.Length > 0 ? tool.Description : "（无描述）";
+
+    void ProbeAllMcp()
+    {
+        if (Store.ExtensionsBusy.Value || Store.McpProbeBusy.Value.Length > 0) return;
+        _ = Store.ProbeAllMcpAsync();
+    }
+
+    void ProbeMcp(string name)
+    {
+        if (Store.McpProbeBusy.Value.Length > 0) return;
+        _ = Store.ProbeMcpServerAsync(name);
+    }
+
+    void ToggleMcpTools(string name) => Store.ToggleMcpTools(name);
 
     void PreviewSkill(string name) => Store.SelectSkill(name);
 
