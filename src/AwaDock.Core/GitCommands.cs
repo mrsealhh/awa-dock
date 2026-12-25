@@ -453,6 +453,14 @@ public static class GitCommands
 
         string lower = text.ToLowerInvariant();
 
+        // git commit 成功时首行形如 `[main abc1234] 提交信息`；提交信息本身可能包含
+        // "failed" / "conflict" / "nothing to commit" 等词，必须先按成功处理，避免误判。
+        foreach (string line in SplitLines(text))
+        {
+            if (line.StartsWith("[", StringComparison.Ordinal) && line.Contains(']'))
+                return (true, act + "成功：" + Clip(line, 88));
+        }
+
         foreach (string marker in NothingToCommitMarkers)
         {
             if (lower.Contains(marker, StringComparison.Ordinal))

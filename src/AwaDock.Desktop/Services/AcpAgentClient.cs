@@ -56,11 +56,13 @@ public sealed class AcpProcessClient : IAsyncDisposable
     readonly StringBuilder _stderrTail = new();
     readonly List<JsonElement> _pendingUpdates = [];
     readonly object _pendingUpdateLock = new();
+    readonly object _mapperGate = new();
+    const long MaxReadTextFileBytes = 4 * 1024 * 1024;
     readonly Task _readLoop;
     readonly Task _stderrLoop;
     readonly Func<AgentPermissionRequest, CancellationToken, Task<AgentPermissionDecision>>? _permissionHandler;
     readonly CancellationTokenSource _lifetime = new();
-    AcpSessionMapper? _mapper;
+    volatile AcpSessionMapper? _mapper;
     string _rootSessionId = string.Empty;
     bool _supportsChildUpdates;
     int _nextId;
@@ -293,18 +295,22 @@ public sealed class AcpProcessClient : IAsyncDisposable
     /// <summary>绑定根会话；会话建立前的 session/update 会在这里补发。</summary>
     public void AttachSession(string sessionId)
     {
-        _rootSessionId = sessionId;
-        _mapper = new AcpSessionMapper(sessionId, _supportsChildUpdates);
-        List<JsonElement> buffered;
-        lock (_pendingUpdateLock)
+        lock (_mapperGate)
         {
-            buffered = _pendingUpdates.ToList();
-            _pendingUpdates.Clear();
-        }
-        foreach (var p in buffered)
-        {
-            if (_suppressUpdates) continue;
-            Emit(_mapper.HandleUpdate(p));
+            _rootSessionId = sessionId;
+            var mapper = new AcpSessionMapper(sessionId, _supportsChildUpdates);
+            _mapper = mapper;
+            List<JsonElement> buffered;
+            lock (_pendingUpdateLock)
+            {
+                buffered = _pendingUpdates.ToList();
+                _pendingUpdates.Clear();
+            }
+            foreach (var p in buffered)
+            {
+                if (_suppressUpdates) continue;
+                Emit(mapper.HandleUpdate(p));
+            }
         }
     }
 
@@ -442,7 +448,8 @@ public sealed class AcpProcessClient : IAsyncDisposable
 
     async Task HandleAgentRequestAsync(int id, string method, JsonElement root)
     {
-        var param = root.TryGetProperty("params", out var p) && p.ValueKind == JsonValueKind.Object ? p : default;
+        // ReadLoop 在派发后立即释放 JsonDocument；异步处理期间继续访问的 JsonElement 必须先 Clone。
+        var param = root.TryGetProperty("params", out var p) && p.ValueKind == JsonValueKind.Object ? p.Clone() : default;
         try
         {
             switch (method)
@@ -470,25 +477,43 @@ public sealed class AcpProcessClient : IAsyncDisposable
                     }
                     string chosen = decision.OptionId ?? string.Empty;
                     bool selected = !decision.Cancelled && chosen.Length > 0;
+                    if (selected && !options.Any(o => string.Equals(o.OptionId, chosen, StringComparison.Ordinal)))
+                    {
+                        // 只允许回复 Agent 实际提供的选项，避免把未知 / 越权选项 id 回传给 Agent。
+                        selected = false;
+                        chosen = string.Empty;
+                    }
                     await SendRawAsync(selected ? AcpProtocol.PermissionSelected(id, chosen) : AcpProtocol.PermissionCancelled(id)).ConfigureAwait(false);
                     break;
                 }
                 case "fs/read_text_file":
                 {
                     string path = AcpProtocol.JsonStr(param, "path");
-                    if (path.Length == 0 || !PathAllowed(path))
+                    if (path.Length == 0 || !TryResolveAllowedPath(path, out string fullPath))
                     {
                         await SendRawAsync(AcpProtocol.JsonRpcError(id, -32000, "Path outside workspace or missing: " + path)).ConfigureAwait(false);
                         break;
                     }
-                    if (!File.Exists(path))
+                    if (!File.Exists(fullPath))
                     {
                         await SendRawAsync(AcpProtocol.JsonRpcError(id, -32000, "File not found: " + path)).ConfigureAwait(false);
                         break;
                     }
-                    string[] lines = await File.ReadAllLinesAsync(path).ConfigureAwait(false);
+                    long size;
+                    try { size = new FileInfo(fullPath).Length; }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                    {
+                        await SendRawAsync(AcpProtocol.JsonRpcError(id, -32000, "Cannot stat file: " + ex.Message)).ConfigureAwait(false);
+                        break;
+                    }
+                    if (size > MaxReadTextFileBytes)
+                    {
+                        await SendRawAsync(AcpProtocol.JsonRpcError(id, -32000, "File too large for fs/read_text_file: " + size.ToString(System.Globalization.CultureInfo.InvariantCulture) + " bytes")).ConfigureAwait(false);
+                        break;
+                    }
                     int start = (int)Math.Max(0, AcpProtocol.JsonLong(param, "line") - 1);
                     int limit = (int)AcpProtocol.JsonLong(param, "limit");
+                    string[] lines = await File.ReadAllLinesAsync(fullPath).ConfigureAwait(false);
                     if (limit <= 0) limit = Math.Max(0, lines.Length - start);
                     string content = string.Join("\n", lines.Skip(start).Take(limit));
                     await SendRawAsync(AcpProtocol.JsonRpcResult(id, "{\"content\":" + AcpProtocol.Quote(content) + "}")).ConfigureAwait(false);
@@ -640,28 +665,63 @@ public sealed class AcpProcessClient : IAsyncDisposable
         if (!root.TryGetProperty("params", out var param) || param.ValueKind != JsonValueKind.Object) return;
         if (_suppressUpdates) return;
         var clone = param.Clone();
-        var mapper = _mapper;
-        if (mapper is null)
+        lock (_mapperGate)
         {
-            if (method == "session/update")
+            if (_suppressUpdates) return;
+            var mapper = _mapper;
+            if (mapper is null)
             {
-                lock (_pendingUpdateLock) _pendingUpdates.Add(clone);
+                if (method == "session/update")
+                {
+                    lock (_pendingUpdateLock) _pendingUpdates.Add(clone);
+                }
+                return;
             }
-            return;
+            Touch();
+            if (method == "opencode/session/child_update")
+                Emit(mapper.HandleOpenCodeChildUpdate(clone));
+            else
+                Emit(mapper.HandleUpdate(clone));
         }
-        Touch();
-        if (method == "opencode/session/child_update")
-            Emit(mapper.HandleOpenCodeChildUpdate(clone));
-        else
-            Emit(mapper.HandleUpdate(clone));
     }
 
-    bool PathAllowed(string path)
+    /// <summary>
+    /// 解析并校验 Agent 请求读取的路径：必须位于工作区根目录内、相对路径安全（拒绝 ADS / 穿越 / 保留设备名），
+    /// 且路径中任何已存在的组件都不能是符号链接 / 重解析点，避免借链接读取工作区外的文件。
+    /// </summary>
+    bool TryResolveAllowedPath(string path, out string fullPath)
     {
+        fullPath = string.Empty;
+        if (string.IsNullOrWhiteSpace(path) || path.IndexOf('\0') >= 0) return false;
         try
         {
-            string full = Path.GetFullPath(path);
-            return full.StartsWith(_rootPath, OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
+            string candidate = Path.GetFullPath(path);
+            var cmp = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+            if (!candidate.StartsWith(_rootPath, cmp)) return false;
+            string rootDir = Path.TrimEndingDirectorySeparator(_rootPath);
+            string rel = Path.GetRelativePath(rootDir, candidate);
+            if (!TimeTravelRules.IsSafeRelativePath(rel)) return false;
+            string current = rootDir;
+            foreach (string seg in rel.Split(new[] { Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                current = Path.Combine(current, seg);
+                FileAttributes attrs;
+                try
+                {
+                    attrs = File.GetAttributes(current);
+                }
+                catch (FileNotFoundException)
+                {
+                    break;
+                }
+                catch (DirectoryNotFoundException)
+                {
+                    break;
+                }
+                if ((attrs & FileAttributes.ReparsePoint) != 0) return false;
+            }
+            fullPath = candidate;
+            return true;
         }
         catch
         {

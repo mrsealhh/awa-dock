@@ -250,12 +250,19 @@ public sealed partial class AppStore
             s.Usage.Update(u => u with { DurationMs = u.DurationMs + elapsed });
             if (ReferenceEquals(s.Cts, cts))
             {
+                // 清理本轮未收到 ToolEnd 的工具起始计时，避免取消的调用在字典中永久残留。
+                string prefix = s.Id + "|";
+                foreach (var key in _toolStarts.Keys)
+                {
+                    if (key.StartsWith(prefix, StringComparison.Ordinal)) _toolStarts.TryRemove(key, out _);
+                }
                 try { cts.Dispose(); } catch { }
                 s.Cts = null;
             }
             ScheduleSaveSessions();
             RecordTurnOutcome(s, sawError, cancelled, errorText, elapsed, text);
-            if (_host is ITimeTravelHost) _ = CaptureTurnSnapshotAsync(s);
+            // 会话在回合进行中被删除时不再为其创建孤儿快照。
+            if (_host is ITimeTravelHost && Session(s.Id) is not null) _ = CaptureTurnSnapshotAsync(s);
         }
     }
 

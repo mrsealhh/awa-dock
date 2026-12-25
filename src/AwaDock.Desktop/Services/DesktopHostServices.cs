@@ -351,7 +351,13 @@ public sealed partial class DesktopHostServices : IHostServices
 
     public Task OpenUrlAsync(string url)
     {
-        try { Process.Start(new ProcessStartInfo { FileName = url, UseShellExecute = true }); }
+        try
+        {
+            // 仅允许 http/https，拒绝 file:、可执行文件路径或其它危险协议交给 ShellExecute。
+            if (!Uri.TryCreate((url ?? string.Empty).Trim(), UriKind.Absolute, out var uri)) return Task.CompletedTask;
+            if (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps) return Task.CompletedTask;
+            Process.Start(new ProcessStartInfo { FileName = uri.AbsoluteUri, UseShellExecute = true });
+        }
         catch { }
         return Task.CompletedTask;
     }

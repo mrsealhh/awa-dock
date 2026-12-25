@@ -30,6 +30,7 @@ public sealed partial class AppStore
 
     readonly SemaphoreSlim _ttGate = new(1, 1);
     readonly Dictionary<string, List<TimeTravelSnapshotMeta>> _ttCache = new(StringComparer.Ordinal);
+    readonly HashSet<string> _ttDeleting = new(StringComparer.Ordinal);
     int _ttListSeq;
     int _ttPreviewSeq;
 
@@ -419,14 +420,26 @@ public sealed partial class AppStore
             bool convFailed = false;
             if (TimeTravelRules.RestoresConversation(mode))
             {
-                var plan = TimeTravelRules.PlanConversationRestore(s.Items.Value.Count, meta.ItemCount);
+                int hidden = HiddenItemsBefore(s);
+                var itemsNow = s.Items.Value;
+                int effectiveCount = itemsNow.Count + hidden;
+                var plan = TimeTravelRules.PlanConversationRestore(effectiveCount, meta.ItemCount);
+                if (plan.Kind == ConversationRestoreKind.Truncate && plan.KeepCount < hidden)
+                {
+                    plan = new ConversationRestorePlan(
+                        ConversationRestoreKind.Invalid,
+                        0,
+                        0,
+                        $"快照记录的对话边界（{meta.ItemCount} 条）早于当前保留的历史窗口（前 {hidden} 条已省略），无法精确回退");
+                }
                 switch (plan.Kind)
                 {
                     case ConversationRestoreKind.Truncate:
                     {
-                        var items = s.Items.Value;
-                        var kept = new List<ChatItem>(plan.KeepCount);
-                        for (int i = 0; i < plan.KeepCount && i < items.Count; i++) kept.Add(items[i]);
+                        int keepInMemory = Math.Max(0, plan.KeepCount - hidden);
+                        var items = itemsNow;
+                        var kept = new List<ChatItem>(Math.Min(keepInMemory, items.Count));
+                        for (int i = 0; i < keepInMemory && i < items.Count; i++) kept.Add(items[i]);
                         s.Items.Value = kept;
                         s.Status.Value = SessionStatus.Idle;
                         s.Turn = meta.TurnNumber;
@@ -516,58 +529,66 @@ public sealed partial class AppStore
     public async Task DeleteSnapshotAsync(string snapshotId)
     {
         if (_disposed || string.IsNullOrWhiteSpace(snapshotId) || TimeTravelRestoring.Value || TimeTravelBusy.Value) return;
-        var meta = Snapshots.Value.FirstOrDefault(m => string.Equals(m.SnapshotId, snapshotId, StringComparison.Ordinal));
-        if (meta is null) return;
-        if (_host is not ITimeTravelHost tt)
-        {
-            TimeTravelError.Value = "当前宿主不支持时间旅行快照";
-            return;
-        }
-        string sessionId = meta.SessionId.Length > 0 ? meta.SessionId : TimeTravelSessionId.Value;
-        var s = Session(sessionId);
-        if (s is null) return;
-        string ws = WorkspaceForSession(s);
+        if (!_ttDeleting.Add(snapshotId)) return;
         try
         {
-            bool ok = await tt.DeleteTimeTravelSnapshotAsync(ws, s.Id, snapshotId, CancellationToken.None).ConfigureAwait(false);
-            if (_disposed) return;
-            if (!ok)
+            var meta = Snapshots.Value.FirstOrDefault(m => string.Equals(m.SnapshotId, snapshotId, StringComparison.Ordinal));
+            if (meta is null) return;
+            if (_host is not ITimeTravelHost tt)
             {
-                TimeTravelError.Value = "删除快照失败";
-                ShowToast(TimeTravelError.Value, "warn");
+                TimeTravelError.Value = "当前宿主不支持时间旅行快照";
                 return;
             }
-            string key = TtCacheKey(s.Id, ws);
-            bool hadCache = _ttCache.TryGetValue(key, out var cached);
-            List<TimeTravelSnapshotMeta>? updated = null;
-            if (hadCache)
+            string sessionId = meta.SessionId.Length > 0 ? meta.SessionId : TimeTravelSessionId.Value;
+            var s = Session(sessionId);
+            if (s is null) return;
+            string ws = WorkspaceForSession(s);
+            try
             {
-                updated = new List<TimeTravelSnapshotMeta>(cached!.Count);
-                foreach (var m in cached)
-                    if (!string.Equals(m.SnapshotId, snapshotId, StringComparison.Ordinal)) updated.Add(m);
-                _ttCache[key] = updated;
-                BumpSnapshotsRevision();
+                bool ok = await tt.DeleteTimeTravelSnapshotAsync(ws, s.Id, snapshotId, CancellationToken.None).ConfigureAwait(false);
+                if (_disposed) return;
+                if (!ok)
+                {
+                    TimeTravelError.Value = "删除快照失败";
+                    ShowToast(TimeTravelError.Value, "warn");
+                    return;
+                }
+                string key = TtCacheKey(s.Id, ws);
+                bool hadCache = _ttCache.TryGetValue(key, out var cached);
+                List<TimeTravelSnapshotMeta>? updated = null;
+                if (hadCache)
+                {
+                    updated = new List<TimeTravelSnapshotMeta>(cached!.Count);
+                    foreach (var m in cached)
+                        if (!string.Equals(m.SnapshotId, snapshotId, StringComparison.Ordinal)) updated.Add(m);
+                    _ttCache[key] = updated;
+                    BumpSnapshotsRevision();
+                }
+                if (TtCanUpdateVisibleFor(s))
+                {
+                    if (updated is not null) ApplySnapshotsToVisible(s, ws, updated);
+                    else RemoveSnapshotFromVisible(snapshotId);
+                }
+                if (string.Equals(SelectedSnapshotId.Value, snapshotId, StringComparison.Ordinal))
+                {
+                    SelectedSnapshotId.Value = string.Empty;
+                    SnapshotPreview.Value = null;
+                }
+                TimeTravelError.Value = string.Empty;
+                ShowToast("已删除快照", "ok");
             }
-            if (TtCanUpdateVisibleFor(s))
+            catch (Exception ex)
             {
-                if (updated is not null) ApplySnapshotsToVisible(s, ws, updated);
-                else RemoveSnapshotFromVisible(snapshotId);
+                if (!_disposed)
+                {
+                    TimeTravelError.Value = string.IsNullOrWhiteSpace(ex.Message) ? "删除快照失败" : ex.Message;
+                    ShowToast(TimeTravelError.Value, "warn");
+                }
             }
-            if (string.Equals(SelectedSnapshotId.Value, snapshotId, StringComparison.Ordinal))
-            {
-                SelectedSnapshotId.Value = string.Empty;
-                SnapshotPreview.Value = null;
-            }
-            TimeTravelError.Value = string.Empty;
-            ShowToast("已删除快照", "ok");
         }
-        catch (Exception ex)
+        finally
         {
-            if (!_disposed)
-            {
-                TimeTravelError.Value = string.IsNullOrWhiteSpace(ex.Message) ? "删除快照失败" : ex.Message;
-                ShowToast(TimeTravelError.Value, "warn");
-            }
+            _ttDeleting.Remove(snapshotId);
         }
     }
 }

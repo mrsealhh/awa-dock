@@ -86,9 +86,9 @@ public static class DiagnosticLog
     {
         string src = CleanSingleLine(source, 40);
         if (src.Length == 0) src = "app";
-        string t = CleanSingleLine(title, MaxTitleLength);
+        string t = CleanSingleLine(RedactSecrets(title), MaxTitleLength);
         if (t.Length == 0) t = "（无标题）";
-        string d = CleanDetail(detail);
+        string d = CleanDetail(RedactSecrets(detail));
         return new DiagnosticEntry(
             id,
             timestamp ?? DateTimeOffset.Now,
@@ -148,6 +148,153 @@ public static class DiagnosticLog
         }
         return next;
     }
+
+    // ---------------------------------------------------------------- secret redaction
+
+    static readonly string[] SecretTokenPrefixes =
+    [
+        "sk-", "sk_live_", "sk_test_",
+        "ghp_", "gho_", "ghu_", "ghs_", "ghr_", "github_pat_",
+        "xoxb-", "xoxp-", "xoxa-", "xoxr-",
+    ];
+
+    static readonly HashSet<string> SensitiveKeyNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "token", "access_token", "refresh_token", "id_token", "auth_token", "session_token",
+        "api_key", "apikey", "api-key", "secret", "client_secret", "private_key",
+        "password", "passwd", "pwd", "authorization", "cookie",
+    };
+
+    /// <summary>
+    /// 对诊断文本做保守的凭据脱敏：Bearer 令牌、常见供应商密钥前缀（sk-/ghp_/github_pat_/xoxb- 等）
+    /// 与 key=value / key: value 形式的口令字段。用于防止导出的诊断报告泄露密钥。
+    /// </summary>
+    public static string RedactSecrets(string? text)
+    {
+        if (string.IsNullOrEmpty(text)) return string.Empty;
+        var sb = new StringBuilder(text.Length);
+        int i = 0;
+        while (i < text.Length)
+        {
+            if (StartsWithWord(text, i, "Bearer"))
+            {
+                int j = i + 6;
+                int wsStart = j;
+                while (j < text.Length && char.IsWhiteSpace(text[j])) j++;
+                int tokenStart = j;
+                while (j < text.Length && IsSecretTokenChar(text[j], stopAtColonSlash: true)) j++;
+                if (j - tokenStart >= 6)
+                {
+                    sb.Append(text, i, tokenStart - i).Append("***");
+                    i = j;
+                    continue;
+                }
+                j = wsStart;
+            }
+
+            string? prefix = SecretPrefixAt(text, i);
+            if (prefix is not null)
+            {
+                int j = i + prefix.Length;
+                int tokenStart = j;
+                while (j < text.Length && IsSecretTokenChar(text[j], stopAtColonSlash: prefix == "sk-" ? false : true)) j++;
+                if (j - tokenStart >= 8)
+                {
+                    sb.Append(prefix).Append("***");
+                    i = j;
+                    continue;
+                }
+            }
+
+            if (IsWordStart(text, i))
+            {
+                int k = i;
+                while (k < text.Length && (char.IsLetter(text[k]) || char.IsDigit(text[k]) || text[k] == '_' || text[k] == '-')) k++;
+                if (k > i)
+                {
+                    string key = text[i..k];
+                    if (IsSensitiveKeyName(key))
+                    {
+                        int sep = k;
+                        while (sep < text.Length && (text[sep] == ' ' || text[sep] == '\t')) sep++;
+                        if (sep < text.Length && (text[sep] == '=' || text[sep] == ':'))
+                        {
+                            int valStart = sep + 1;
+                            while (valStart < text.Length && (text[valStart] == ' ' || text[valStart] == '\t')) valStart++;
+                            int valEnd = valStart;
+                            while (valEnd < text.Length && !char.IsWhiteSpace(text[valEnd]) &&
+                                   text[valEnd] != '&' && text[valEnd] != '"' && text[valEnd] != '\'' &&
+                                   text[valEnd] != ',' && text[valEnd] != ')' && text[valEnd] != ']')
+                                valEnd++;
+                            // Authorization: Bearer <token> / Basic <token>：连同方案后的令牌一起脱敏。
+                            if (valEnd < text.Length && char.IsWhiteSpace(text[valEnd]) &&
+                                (IsAsciiWordAt(text, valStart, valEnd - valStart, "Bearer") ||
+                                 IsAsciiWordAt(text, valStart, valEnd - valStart, "Basic")))
+                            {
+                                int nextStart = valEnd;
+                                while (nextStart < text.Length && (text[nextStart] == ' ' || text[nextStart] == '\t')) nextStart++;
+                                int nextEnd = nextStart;
+                                while (nextEnd < text.Length && IsSecretTokenChar(text[nextEnd], stopAtColonSlash: true)) nextEnd++;
+                                if (nextEnd - nextStart >= 4) valEnd = nextEnd;
+                            }
+                            if (valEnd - valStart >= 4)
+                            {
+                                sb.Append(text, i, valStart - i).Append("***");
+                                i = valEnd;
+                                continue;
+                            }
+                        }
+                    }
+                }
+            }
+
+            sb.Append(text[i]);
+            i++;
+        }
+        return sb.ToString();
+    }
+
+    static bool IsSensitiveKeyName(string key) =>
+        SensitiveKeyNames.Contains(key) ||
+        key.EndsWith("_api_key", StringComparison.OrdinalIgnoreCase) ||
+        key.EndsWith("-api-key", StringComparison.OrdinalIgnoreCase) ||
+        key.EndsWith("_token", StringComparison.OrdinalIgnoreCase) ||
+        key.EndsWith("-token", StringComparison.OrdinalIgnoreCase) ||
+        key.EndsWith("_secret", StringComparison.OrdinalIgnoreCase) ||
+        key.EndsWith("_password", StringComparison.OrdinalIgnoreCase);
+
+    static bool IsAsciiWordAt(string s, int start, int length, string word) =>
+        length == word.Length &&
+        start + length <= s.Length &&
+        string.Compare(s, start, word, 0, length, StringComparison.OrdinalIgnoreCase) == 0;
+
+    static bool IsWordStart(string s, int i) =>
+        i == 0 || (!char.IsLetterOrDigit(s[i - 1]) && s[i - 1] != '_' && s[i - 1] != '-');
+
+    static bool StartsWithWord(string s, int i, string word)
+    {
+        if (i + word.Length > s.Length) return false;
+        if (string.Compare(s, i, word, 0, word.Length, StringComparison.OrdinalIgnoreCase) != 0) return false;
+        if (!IsWordStart(s, i)) return false;
+        int after = i + word.Length;
+        return after >= s.Length || (!char.IsLetterOrDigit(s[after]) && s[after] != '_');
+    }
+
+    static string? SecretPrefixAt(string s, int i)
+    {
+        if (!IsWordStart(s, i)) return null;
+        foreach (string prefix in SecretTokenPrefixes)
+        {
+            if (i + prefix.Length <= s.Length &&
+                string.Compare(s, i, prefix, 0, prefix.Length, StringComparison.OrdinalIgnoreCase) == 0)
+                return prefix;
+        }
+        return null;
+    }
+
+    static bool IsSecretTokenChar(char c, bool stopAtColonSlash) =>
+        !char.IsWhiteSpace(c) && c != '"' && c != '\'' && c != ',' && c != ')' && c != ']' &&
+        (!stopAtColonSlash || (c != ':' && c != '/' && c != '?' && c != '&'));
 
     // ---------------------------------------------------------------- filtering / counts / formatting
 

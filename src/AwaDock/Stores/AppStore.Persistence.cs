@@ -23,8 +23,18 @@ public sealed partial class AppStore
     const int MaxPersistSmall = 256;
 
     readonly object _persistLock = new();
+    // 记录每个会话在内存条目之前被持久化裁剪掉的历史条目数（重启后用于对齐时间旅行对话边界）。
+    readonly Dictionary<string, int> _hiddenItemsBySession = new(StringComparer.Ordinal);
     Timer? _saveTimer;
     volatile bool _restoringSessions;
+
+    /// <summary>会话当前内存条目前面被持久化窗口省略的历史条目数。</summary>
+    internal int HiddenItemsBefore(ChatSession s)
+    {
+        if (s is null) return 0;
+        lock (_persistLock)
+            return _hiddenItemsBySession.TryGetValue(s.Id, out int hidden) ? hidden : 0;
+    }
 
     /// <summary>序列化当前全部会话（测试 / 调试用，不依赖平台 PreferencesStore）。</summary>
     public string? SerializeSessionsForTest()
@@ -63,6 +73,7 @@ public sealed partial class AppStore
 
         int nextItemSeq = maxItemSeq;
         var restored = new List<ChatSession>(doc.Sessions.Count);
+        var restoredHidden = new Dictionary<string, int>(StringComparer.Ordinal);
         var seen = new HashSet<string>(StringComparer.Ordinal);
         foreach (var dto in doc.Sessions)
         {
@@ -71,10 +82,17 @@ public sealed partial class AppStore
             if (id.Length == 0 || !seen.Add(id)) continue;
             bool isSeed = dto.IsSeed && IsKnownDemoSeedId(id);
             restored.Add(BuildRestoredSession(dto, id, isSeed, ref nextItemSeq));
+            int hidden = Math.Max(0, dto.HiddenItemCount);
+            if (hidden > 0) restoredHidden[id] = hidden;
         }
         if (restored.Count == 0) return false;
 
-        lock (_persistLock) { _restoringSessions = true; }
+        lock (_persistLock)
+        {
+            _restoringSessions = true;
+            _hiddenItemsBySession.Clear();
+            foreach (var kv in restoredHidden) _hiddenItemsBySession[kv.Key] = kv.Value;
+        }
         try
         {
             Sessions.Value = restored;
@@ -171,10 +189,11 @@ public sealed partial class AppStore
         return JsonSerializer.Serialize(doc, SessionPersistenceJsonContext.Default.PersistedSessionsDoc);
     }
 
-    static PersistedSessionDto ToDto(ChatSession s)
+    PersistedSessionDto ToDto(ChatSession s)
     {
         var items = s.Items.Value;
         int skip = Math.Max(0, items.Count - MaxPersistedItemsPerSession);
+        int hiddenBefore = _hiddenItemsBySession.TryGetValue(s.Id, out int priorHidden) ? Math.Max(0, priorHidden) : 0;
         var storedItems = new List<PersistedItemDto>(Math.Min(items.Count, MaxPersistedItemsPerSession));
         for (int i = skip; i < items.Count; i++)
         {
@@ -230,6 +249,7 @@ public sealed partial class AppStore
             CreatedLabel = s.CreatedLabel.Value,
             ExternalSessionId = s.ExternalSessionId,
             Turn = s.Turn,
+            HiddenItemCount = (int)Math.Min(int.MaxValue, (long)hiddenBefore + skip),
             ConfigOptions = ToConfigOptionDtos(s.ConfigOptions.Value),
         };
     }
@@ -435,6 +455,7 @@ sealed class PersistedSessionDto
     public string? CreatedLabel { get; set; }
     public string? ExternalSessionId { get; set; }
     public int Turn { get; set; }
+    public int HiddenItemCount { get; set; }
     public List<PersistedConfigOptionDto>? ConfigOptions { get; set; }
 }
 

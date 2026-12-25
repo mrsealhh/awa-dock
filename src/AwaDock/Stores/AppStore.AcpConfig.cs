@@ -14,6 +14,7 @@ public sealed partial class AppStore
     public const int MaxSessionCommands = 200;
 
     static readonly IReadOnlyList<AcpConfigOption> NoConfigOptions = Array.Empty<AcpConfigOption>();
+    int _acpConfigSwitching;
 
     /// <summary>把 Agent 下发的完整配置列表写入会话，并同步顶栏模型显示。</summary>
     void ApplyConfigOptions(ChatSession s, IReadOnlyList<AcpConfigOption> options)
@@ -71,33 +72,42 @@ public sealed partial class AppStore
             return new AcpConfigSetOutcome(false, "当前会话不支持 ACP 配置调整", "info");
         if (string.IsNullOrWhiteSpace(s.ExternalSessionId))
             return new AcpConfigSetOutcome(false, "请先发送一条消息建立 ACP 会话后再调整配置", "info");
-        string ws = string.IsNullOrWhiteSpace(s.Workspace.Value) ? Workspace.Value : s.Workspace.Value;
-        AcpConfigChangeResult result;
+        if (Interlocked.CompareExchange(ref _acpConfigSwitching, 1, 0) != 0)
+            return new AcpConfigSetOutcome(false, "正在切换其它配置项，请稍候", "info");
         try
         {
-            result = await _host.SetAcpConfigOptionAsync(s.BackendId, ws, s.ExternalSessionId, configId, value, CancellationToken.None)
-                .ConfigureAwait(true);
+            string ws = string.IsNullOrWhiteSpace(s.Workspace.Value) ? Workspace.Value : s.Workspace.Value;
+            AcpConfigChangeResult result;
+            try
+            {
+                result = await _host.SetAcpConfigOptionAsync(s.BackendId, ws, s.ExternalSessionId, configId, value, CancellationToken.None)
+                    .ConfigureAwait(true);
+            }
+            catch (Exception ex)
+            {
+                return new AcpConfigSetOutcome(false, "切换配置失败：" + ex.Message, "warn");
+            }
+
+            if (!result.Ok)
+                return new AcpConfigSetOutcome(false, string.IsNullOrWhiteSpace(result.Message) ? "切换配置失败" : result.Message, "warn");
+
+            var options = result.ConfigOptions is { Count: > 0 }
+                ? result.ConfigOptions
+                : PatchConfigOptions(s.ConfigOptions.Value, configId, value);
+            ApplyConfigOptions(s, options);
+
+            AcpConfigOption? changed = null;
+            for (int i = 0; i < options.Count; i++)
+            {
+                if (string.Equals(options[i].Id, configId, StringComparison.Ordinal)) { changed = options[i]; break; }
+            }
+            string label = changed is not null && changed.Name.Length > 0 ? changed.Name : configId;
+            return new AcpConfigSetOutcome(true, "已切换 " + label + "：" + ConfigValueDisplay(changed, value), "ok");
         }
-        catch (Exception ex)
+        finally
         {
-            return new AcpConfigSetOutcome(false, "切换配置失败：" + ex.Message, "warn");
+            Interlocked.Exchange(ref _acpConfigSwitching, 0);
         }
-
-        if (!result.Ok)
-            return new AcpConfigSetOutcome(false, string.IsNullOrWhiteSpace(result.Message) ? "切换配置失败" : result.Message, "warn");
-
-        var options = result.ConfigOptions is { Count: > 0 }
-            ? result.ConfigOptions
-            : PatchConfigOptions(s.ConfigOptions.Value, configId, value);
-        ApplyConfigOptions(s, options);
-
-        AcpConfigOption? changed = null;
-        for (int i = 0; i < options.Count; i++)
-        {
-            if (string.Equals(options[i].Id, configId, StringComparison.Ordinal)) { changed = options[i]; break; }
-        }
-        string label = changed is not null && changed.Name.Length > 0 ? changed.Name : configId;
-        return new AcpConfigSetOutcome(true, "已切换 " + label + "：" + ConfigValueDisplay(changed, value), "ok");
     }
 }
 

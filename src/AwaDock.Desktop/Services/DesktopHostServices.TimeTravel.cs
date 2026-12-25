@@ -46,9 +46,69 @@ public sealed partial class DesktopHostServices : ITimeTravelHost
         {
             return string.Empty;
         }
-        ws = ws.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-        if (ws.Length == 0) ws = Path.GetPathRoot(Path.GetFullPath(workspace!.Trim()))?.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) ?? ws;
+        // 保留盘符根目录（如 C:\ 或 /），避免 TrimEnd 把 "C:\" 变成会按当前目录解析的 "C:"。
+        ws = Path.TrimEndingDirectorySeparator(ws);
         return OperatingSystem.IsWindows() ? ws.ToLowerInvariant() : ws;
+    }
+
+    static string? ReadTextBoundedCore(string path, int maxBytes)
+    {
+        try
+        {
+            var info = new FileInfo(path);
+            if (!info.Exists || info.Length > maxBytes) return null;
+            return File.ReadAllText(path);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    /// <summary>目标路径（或其已存在的任一父级组件）是符号链接 / 重解析点时返回 true，避免恢复写入逃逸工作区。</summary>
+    static bool PathHasReparsePointUnderRoot(string workspaceRoot, string fullPath)
+    {
+        try
+        {
+            string root = Path.GetFullPath(workspaceRoot);
+            string rel = Path.GetRelativePath(root, fullPath);
+            if (rel.Length == 0 || rel == "." || rel == ".." ||
+                rel.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal) ||
+                Path.IsPathRooted(rel))
+                return true;
+            string current = root;
+            foreach (string seg in rel.Split(new[] { Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                current = Path.Combine(current, seg);
+                FileAttributes attrs;
+                try
+                {
+                    attrs = File.GetAttributes(current);
+                }
+                catch (FileNotFoundException)
+                {
+                    break;
+                }
+                catch (DirectoryNotFoundException)
+                {
+                    break;
+                }
+                catch
+                {
+                    return true;
+                }
+                if ((attrs & FileAttributes.ReparsePoint) != 0) return true;
+            }
+            return false;
+        }
+        catch
+        {
+            return true;
+        }
     }
 
     static bool SameWorkspace(string? a, string? b)
@@ -271,7 +331,8 @@ public sealed partial class DesktopHostServices : ITimeTravelHost
         {
             if (File.Exists(indexPath))
             {
-                var index = TimeTravelJson.DeserializeIndex(File.ReadAllText(indexPath));
+                string? indexText = ReadTextBoundedCore(indexPath, 4 * 1024 * 1024);
+                var index = TimeTravelJson.DeserializeIndex(indexText);
                 if (index is not null)
                 {
                     var list = new List<TimeTravelSnapshotMeta>(index.Snapshots.Length);
@@ -307,7 +368,8 @@ public sealed partial class DesktopHostServices : ITimeTravelHost
                     ct.ThrowIfCancellationRequested();
                     try
                     {
-                        var snap = TimeTravelJson.DeserializeSnapshot(File.ReadAllText(file));
+                        string? snapText = ReadTextBoundedCore(file, TimeTravelPolicy.MaxSnapshotFileBytes);
+                        var snap = TimeTravelJson.DeserializeSnapshot(snapText);
                         if (snap?.Meta is not null && IsSafeId(snap.Meta.SnapshotId)) scanned.Add(snap.Meta);
                     }
                     catch (OperationCanceledException)
@@ -411,6 +473,12 @@ public sealed partial class DesktopHostServices : ITimeTravelHost
         TimeTravelSnapshot? snapshot;
         try
         {
+            var fileInfo = new FileInfo(path);
+            if (fileInfo.Length > TimeTravelPolicy.MaxSnapshotFileBytes)
+            {
+                error = "快照文件超过 32 MB 上限，已拒绝读取";
+                return null;
+            }
             snapshot = TimeTravelJson.DeserializeSnapshot(File.ReadAllText(path));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
@@ -478,7 +546,7 @@ public sealed partial class DesktopHostServices : ITimeTravelHost
             {
                 if (f is null || !f.Captured) continue;
                 string key = WorkspaceFiles.ToDisplayPath(f.RelativePath);
-                if (key.Length > 0) snapByPath[key] = f;
+                if (key.Length > 0 && TimeTravelRules.IsSafeRelativePath(key)) snapByPath[key] = f;
             }
 
             var writePlan = new List<(string Rel, TimeTravelFileSnapshot Entry, string Full)>();
@@ -489,9 +557,13 @@ public sealed partial class DesktopHostServices : ITimeTravelHost
             {
                 ct.ThrowIfCancellationRequested();
                 string rel = WorkspaceFiles.ToDisplayPath(change.RelativePath);
+                if (!TimeTravelRules.IsSafeRelativePath(rel))
+                    return TimeTravelRestoreResult.Fail("快照包含非法文件路径，已中止恢复：" + change.RelativePath);
                 string? full = WorkspaceFiles.NormalizeWorkspacePath(ws, rel);
                 if (full is null)
                     return TimeTravelRestoreResult.Fail("快照包含非法文件路径，已中止恢复：" + change.RelativePath);
+                if (PathHasReparsePointUnderRoot(ws, full))
+                    return TimeTravelRestoreResult.Fail("目标路径包含符号链接或重解析点，已中止恢复：" + rel);
                 if (change.Kind == TimeTravelChangeKind.Added)
                 {
                     deletePlan.Add((rel, full));
@@ -553,6 +625,8 @@ public sealed partial class DesktopHostServices : ITimeTravelHost
                 foreach (var (rel, entry, full) in writePlan)
                 {
                     ct.ThrowIfCancellationRequested();
+                    if (PathHasReparsePointUnderRoot(ws, full))
+                        throw new InvalidOperationException("目标路径在恢复过程中变成符号链接或重解析点：" + rel);
                     string? parent = Path.GetDirectoryName(full);
                     if (!string.IsNullOrEmpty(parent)) Directory.CreateDirectory(parent);
                     byte[] bytes = entry.ReadBytes();
@@ -572,6 +646,8 @@ public sealed partial class DesktopHostServices : ITimeTravelHost
                 foreach (var (rel, full) in deletePlan)
                 {
                     ct.ThrowIfCancellationRequested();
+                    if (PathHasReparsePointUnderRoot(ws, full))
+                        throw new InvalidOperationException("目标路径包含符号链接或重解析点：" + rel);
                     if (File.Exists(full))
                     {
                         File.Delete(full);

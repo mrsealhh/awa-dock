@@ -343,9 +343,17 @@
         _ = Store.CaptureSnapshotAsync(Session);
     }
 
-    void Select(TimeTravelSnapshotMeta snap) => _ = Store.SelectSnapshotAsync(snap.SnapshotId);
+    void Select(TimeTravelSnapshotMeta snap)
+    {
+        if (Store.TimeTravelRestoring.Value) return;
+        _ = Store.SelectSnapshotAsync(snap.SnapshotId);
+    }
 
-    void Delete(TimeTravelSnapshotMeta snap) => _ = Store.DeleteSnapshotAsync(snap.SnapshotId);
+    void Delete(TimeTravelSnapshotMeta snap)
+    {
+        if (Store.TimeTravelRestoring.Value || Store.TimeTravelBusy.Value) return;
+        _ = Store.DeleteSnapshotAsync(snap.SnapshotId);
+    }
 
     void RestoreCode()
     {

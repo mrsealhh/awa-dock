@@ -201,6 +201,10 @@ public sealed class UpdateService
             return new UpdateDownloadResult(false, string.Empty, string.Empty, "该版本未提供 AwaDock.exe 安装包");
         if (string.IsNullOrWhiteSpace(release.ChecksumsUrl))
             return new UpdateDownloadResult(false, string.Empty, string.Empty, "该版本缺少 SHA256SUMS.txt，无法校验更新包");
+        if (!UpdateLogic.IsHttpsUrl(release.ExeUrl) || !UpdateLogic.IsHttpsUrl(release.ChecksumsUrl))
+            return new UpdateDownloadResult(false, string.Empty, string.Empty, "更新包下载地址必须是 HTTPS 链接");
+        if (release.SizeBytes > UpdateLogic.MaxUpdateBytes)
+            return new UpdateDownloadResult(false, string.Empty, string.Empty, "该版本安装包超过 512 MB 上限，已拒绝下载");
 
         string dir = UpdatesDirectory();
         string finalPath = TargetPathFor(release.Version);
@@ -220,6 +224,8 @@ public sealed class UpdateService
 
                 long total = resp.Content.Headers.ContentLength ?? release.SizeBytes;
                 if (total < 0) total = 0;
+                if (total > UpdateLogic.MaxUpdateBytes)
+                    return new UpdateDownloadResult(false, string.Empty, string.Empty, "更新包超过 512 MB 上限，已拒绝下载");
                 onProgress?.Invoke(new UpdateProgress(0, 0, total, "下载中"));
 
                 var buffer = new byte[81920];
@@ -235,6 +241,8 @@ public sealed class UpdateService
                         if (read <= 0) break;
                         await dst.WriteAsync(buffer.AsMemory(0, read), ct).ConfigureAwait(false);
                         received += read;
+                        if (received > UpdateLogic.MaxUpdateBytes)
+                            throw new InvalidDataException("更新包超过 512 MB 上限，已中止下载");
                         int pct = total > 0 ? (int)Math.Clamp(received * 100L / total, 0, 100) : 0;
                         long now = sw.ElapsedMilliseconds;
                         if (now - lastReportMs >= 120 || pct != lastPct && now - lastReportMs >= 60)
@@ -291,6 +299,11 @@ public sealed class UpdateService
         {
             TryDelete(partPath);
             return new UpdateDownloadResult(false, string.Empty, string.Empty, "下载更新失败：无法连接网络或下载被中断");
+        }
+        catch (InvalidDataException ex)
+        {
+            TryDelete(partPath);
+            return new UpdateDownloadResult(false, string.Empty, string.Empty, ex.Message);
         }
         catch (IOException ex)
         {

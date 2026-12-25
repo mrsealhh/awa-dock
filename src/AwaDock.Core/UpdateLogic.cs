@@ -33,6 +33,16 @@ public static class UpdateLogic
     public const string CheckSumsFileName = "SHA256SUMS.txt";
     public const string ExeFileName = "AwaDock.exe";
 
+    /// <summary>单个更新包允许的最大字节数（512 MB），防止异常响应写满磁盘。</summary>
+    public const long MaxUpdateBytes = 512L * 1024 * 1024;
+
+    /// <summary>只允许通过 HTTPS 下载更新包与校验文件。</summary>
+    public static bool IsHttpsUrl(string? url) =>
+        !string.IsNullOrWhiteSpace(url) &&
+        Uri.TryCreate(url.Trim(), UriKind.Absolute, out var uri) &&
+        uri.Scheme == Uri.UriSchemeHttps &&
+        !string.IsNullOrWhiteSpace(uri.Host);
+
     /// <summary>去掉可选的 v 前缀与 +build 元数据，保留预发布后缀。</summary>
     public static string NormalizeVersion(string? raw)
     {

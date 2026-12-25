@@ -435,7 +435,12 @@ public sealed partial class AppStore
                         var change = changes[i];
                         var outcome = await SetAcpConfigOptionCoreAsync(s, change.ConfigId, change.Value).ConfigureAwait(true);
                         if (!outcome.Ok)
-                            return FailApply(outcome.Message.Length > 0 ? outcome.Message : "应用模型配置失败");
+                        {
+                            string failure = outcome.Message.Length > 0 ? outcome.Message : "应用模型配置失败";
+                            if (applied > 0)
+                                failure = "已应用 " + applied + "/" + changes.Count + " 项 ACP 配置后失败（" + change.ConfigId + "）：" + failure;
+                            return FailApply(failure);
+                        }
                         applied++;
                     }
                     string note = "已应用「" + profile.Name + "」到当前会话（" + applied + " 项 ACP 配置）";
@@ -446,6 +451,7 @@ public sealed partial class AppStore
             }
 
             s.Model.Value = profile.Model;
+            ScheduleSaveSessions();
             string fallbackNote = canAcp
                 ? "当前会话的配置项与「" + profile.Name + "」不匹配，已更新会话显示"
                 : "已应用模型配置（仅更新会话显示）：" + profile.Name;

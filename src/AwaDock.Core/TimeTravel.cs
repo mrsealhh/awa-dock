@@ -30,6 +30,9 @@ public static class TimeTravelPolicy
 
     /// <summary>逐行 LCS 计算的单元格上限，超过时退化为整段替换统计。</summary>
     public const int MaxLcsCells = 200_000;
+
+    /// <summary>单个快照 / 索引 JSON 文件读取上限（32 MB），防止损坏或被篡改的文件耗尽内存。</summary>
+    public const int MaxSnapshotFileBytes = 32 * 1024 * 1024;
 }
 
 /// <summary>时间旅行恢复目标：只恢复代码、只恢复对话，或两者一起。</summary>
@@ -324,6 +327,48 @@ public static class TimeTravelRules
 {
     public const string RunningSessionMessage = "会话正在运行，请先停止本轮生成后再恢复";
 
+    /// <summary>
+    /// 校验快照中的相对路径是否可安全用于恢复：拒绝绝对路径、穿越段、控制字符，
+    /// Windows 下额外拒绝 ADS（冒号）、非法文件名字符、保留设备名与尾随点/空格。
+    /// </summary>
+    public static bool IsSafeRelativePath(string? relativePath)
+    {
+        if (string.IsNullOrWhiteSpace(relativePath)) return false;
+        string raw = relativePath;
+        if (raw.Length > 1024) return false;
+        foreach (char ch in raw)
+        {
+            if (ch == '\0' || ch < 0x20 || ch == 0x7F) return false;
+        }
+        string rel = raw.Replace('\\', '/');
+        if (rel.StartsWith('/') || System.IO.Path.IsPathRooted(rel)) return false;
+        if (rel.Length >= 2 && rel[1] == ':') return false;
+        bool windows = OperatingSystem.IsWindows();
+        string[] parts = rel.Split('/');
+        foreach (string part in parts)
+        {
+            if (part.Length == 0 || part == "." || part == "..") return false;
+            if (windows)
+            {
+                if (part.IndexOf(':') >= 0) return false;
+                foreach (char ch in part)
+                {
+                    if (ch is '<' or '>' or '"' or '|' or '?' or '*') return false;
+                }
+                if (part.EndsWith('.') || part.EndsWith(' ')) return false;
+                string stem = part;
+                int dot = stem.IndexOf('.');
+                if (dot >= 0) stem = stem[..dot];
+                string upper = stem.TrimEnd().ToUpperInvariant();
+                if (upper is "CON" or "PRN" or "AUX" or "NUL") return false;
+                if (upper.Length == 4 && (upper.StartsWith("COM", StringComparison.Ordinal) || upper.StartsWith("LPT", StringComparison.Ordinal)) &&
+                    upper[3] >= '1' && upper[3] <= '9')
+                    return false;
+            }
+        }
+        return true;
+    }
+
     public static bool RestoresCode(TimeTravelRestoreMode mode) =>
         mode is TimeTravelRestoreMode.Code or TimeTravelRestoreMode.Both;
 
@@ -385,7 +430,7 @@ public static class TimeTravelDiffCalculator
         {
             if (f is null) continue;
             string key = WorkspaceFiles.ToDisplayPath(f.RelativePath);
-            if (key.Length == 0) continue;
+            if (key.Length == 0 || !TimeTravelRules.IsSafeRelativePath(key)) continue;
             if (!f.Captured)
             {
                 oldSkipped.Add(key);
@@ -401,7 +446,7 @@ public static class TimeTravelDiffCalculator
             {
                 if (f is null) continue;
                 string key = WorkspaceFiles.ToDisplayPath(f.RelativePath);
-                if (key.Length == 0) continue;
+                if (key.Length == 0 || !TimeTravelRules.IsSafeRelativePath(key)) continue;
                 if (!f.Captured)
                 {
                     curSkipped.Add(key);

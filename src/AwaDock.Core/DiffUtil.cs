@@ -24,9 +24,21 @@ public static class DiffUtil
     {
         if (string.IsNullOrEmpty(diff)) return (0, 0);
         int added = 0, removed = 0;
-        foreach (var raw in diff.Replace("\r\n", "\n").Split('\n'))
+        string[] lines = diff.Replace("\r\n", "\n").Split('\n');
+        for (int i = 0; i < lines.Length; i++)
         {
-            if (raw.StartsWith("+++", StringComparison.Ordinal) || raw.StartsWith("---", StringComparison.Ordinal)) continue;
+            string raw = lines[i];
+            // 文件头只在 `--- ` 紧跟 `+++ ` 时成立；hunk 中删除以 `--` 开头的行会产出 `---...`，
+            // 新增以 `++` 开头的行会产出 `+++...`，不能误当成文件头吞掉。
+            if (raw.StartsWith("--- ", StringComparison.Ordinal) && i + 1 < lines.Length &&
+                lines[i + 1].StartsWith("+++ ", StringComparison.Ordinal))
+            {
+                i++;
+                continue;
+            }
+            if (raw.StartsWith("+++ ", StringComparison.Ordinal) && i > 0 &&
+                lines[i - 1].StartsWith("--- ", StringComparison.Ordinal))
+                continue;
             if (raw.StartsWith('+')) added++;
             else if (raw.StartsWith('-')) removed++;
         }
@@ -46,10 +58,18 @@ public static class DiffUtil
         if (string.IsNullOrEmpty(diff)) return list;
         int oldNo = 0, newNo = 0;
         bool inHunk = false;
-        foreach (var raw in diff.Replace("\r\n", "\n").TrimEnd('\n').Split('\n'))
+        string[] lines = diff.Replace("\r\n", "\n").TrimEnd('\n').Split('\n');
+        for (int li = 0; li < lines.Length; li++)
         {
+            string raw = lines[li];
             string line = raw.TrimEnd('\r');
-            if (line.StartsWith("--- ", StringComparison.Ordinal) || line.StartsWith("+++ ", StringComparison.Ordinal))
+            if (IsFileHeaderPair(lines, li, line))
+            {
+                list.Add(new DiffLine(DiffLineKind.File, line, null, null));
+                continue;
+            }
+            if (line.StartsWith("+++ ", StringComparison.Ordinal) && li > 0 &&
+                lines[li - 1].TrimEnd('\r').StartsWith("--- ", StringComparison.Ordinal))
             {
                 list.Add(new DiffLine(DiffLineKind.File, line, null, null));
                 continue;
@@ -98,6 +118,15 @@ public static class DiffUtil
             list.Add(new DiffLine(DiffLineKind.Meta, line, null, null));
         }
         return list;
+    }
+
+    static bool IsFileHeaderPair(string[] lines, int index, string line)
+    {
+        if (line.StartsWith("--- ", StringComparison.Ordinal) &&
+            index + 1 < lines.Length &&
+            lines[index + 1].TrimEnd('\r').StartsWith("+++ ", StringComparison.Ordinal))
+            return true;
+        return false;
     }
 
     static (int Old, int New) ParseHunkHeader(string line)
