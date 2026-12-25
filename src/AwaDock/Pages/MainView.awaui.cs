@@ -21,6 +21,7 @@ public partial class MainView
     protected override void OnMount()
     {
         base.OnMount();
+        Store.EnsureLocalizationLoaded();
         AttachKeyboard();
         Root?.RequestAfterLayout(AttachKeyboard);
     }
@@ -99,6 +100,10 @@ public partial class MainView
 
     // ---------------------------------------------------------------- root / chrome helpers
 
+    string T(string key) => Store.T(key);
+
+    string TFormat(string key, params object?[] args) => Store.FormatT(key, args);
+
     string RootClass() => "dock-root" + (Store.Dark.Value ? " dark" : "");
 
     string WorkspaceName()
@@ -110,18 +115,50 @@ public partial class MainView
 
     sealed record LayoutItem(StageLayout Layout, string Label, string Icon);
 
-    static readonly LayoutItem[] LayoutItems =
+    static readonly (StageLayout Layout, string Key, string Icon)[] LayoutDefs =
     [
-        new(StageLayout.Single, "单窗", "layout-single"),
-        new(StageLayout.Columns2, "左右分屏", "layout-cols2"),
-        new(StageLayout.Quad, "四宫格", "layout-quad"),
-        new(StageLayout.Columns3, "三列", "layout-cols3"),
-        new(StageLayout.LeftStackRight, "左一右二", "layout-left-stack"),
-        new(StageLayout.LeftRightStack, "左二右一", "layout-left-right-stack"),
-        new(StageLayout.Rows2, "上下分屏", "layout-rows2"),
+        (StageLayout.Single, "layout.single", "layout-single"),
+        (StageLayout.Columns2, "layout.cols2", "layout-cols2"),
+        (StageLayout.Quad, "layout.quad", "layout-quad"),
+        (StageLayout.Columns3, "layout.cols3", "layout-cols3"),
+        (StageLayout.LeftStackRight, "layout.left-stack", "layout-left-stack"),
+        (StageLayout.LeftRightStack, "layout.left-right-stack", "layout-left-right-stack"),
+        (StageLayout.Rows2, "layout.rows2", "layout-rows2"),
     ];
 
-    IReadOnlyList<LayoutItem> LayoutTemplates() => LayoutItems;
+    IReadOnlyList<LayoutItem> LayoutTemplates() =>
+        LayoutDefs.Select(d => new LayoutItem(d.Layout, T(d.Key), d.Icon)).ToList();
+
+    string LayoutLabelFor(StageLayout layout) => layout switch
+    {
+        StageLayout.Single => T("layout.single"),
+        StageLayout.Columns2 => T("layout.cols2"),
+        StageLayout.Rows2 => T("layout.rows2"),
+        StageLayout.Columns3 => T("layout.cols3"),
+        StageLayout.LeftStackRight => T("layout.left-stack"),
+        StageLayout.LeftRightStack => T("layout.left-right-stack"),
+        StageLayout.Quad => T("layout.quad"),
+        _ => T("layout.default"),
+    };
+
+    string SnapZoneLabel(SnapZone zone) => zone switch
+    {
+        SnapZone.Left => T("snap.left"),
+        SnapZone.Right => T("snap.right"),
+        SnapZone.Top => T("snap.top"),
+        SnapZone.TopLeft => T("snap.topLeft"),
+        SnapZone.TopRight => T("snap.topRight"),
+        SnapZone.BottomLeft => T("snap.bottomLeft"),
+        SnapZone.BottomRight => T("snap.bottomRight"),
+        _ => string.Empty,
+    };
+
+    string LangOptionClass(string code)
+    {
+        string current = Localization.Normalize(Store.Language.Value);
+        string option = Localization.Normalize(code) == Localization.EnUs ? "en" : "zh";
+        return "lang-option lang-option-" + option + (current == Localization.Normalize(code) ? " is-on" : "");
+    }
 
     string LayoutButtonClass(StageLayout layout)
     {
@@ -181,14 +218,16 @@ public partial class MainView
         return cls;
     }
 
-    string WinTitle(DockWindow w) => w.Kind == WindowKind.Chat ? (Store.Session(w.RefId)?.Title.Value ?? w.Title) : w.Title;
+    string WinTitle(DockWindow w) => w.Kind == WindowKind.Chat
+        ? (Store.Session(w.RefId)?.Title.Value ?? w.Title)
+        : Store.LocalizeToolWindowTitle(w.Title);
 
     string WinSubtitle(DockWindow w)
     {
         if (w.Kind != WindowKind.Chat) return string.Empty;
         var s = Store.Session(w.RefId);
         if (s is null) return string.Empty;
-        return s.BackendLabel.Value + "，" + s.Model.Value;
+        return s.BackendLabel.Value + T("session.winSubtitle.sep") + s.Model.Value;
     }
 
     string WinTone(DockWindow w)
@@ -252,7 +291,7 @@ public partial class MainView
         if (zone == SnapZone.None || _dragMode != DragMode.MoveWindow) return null;
         var r = DockEngine.ZoneRect(zone, 0.5, 0.5);
         string style = TileStyle(r);
-        return new SnapPreview(1, style, DockEngine.ZoneLabel(zone));
+        return new SnapPreview(1, style, SnapZoneLabel(zone));
     }
 
     // ---------------------------------------------------------------- window button handlers
@@ -514,10 +553,10 @@ public partial class MainView
 
     string SessionStatusText(ChatSession s) => s.Status.Value switch
     {
-        SessionStatus.Running => "运行中",
-        SessionStatus.Error => "出错",
-        SessionStatus.Idle => "空闲",
-        _ => "已完成",
+        SessionStatus.Running => T("session.status.running"),
+        SessionStatus.Error => T("session.status.error"),
+        SessionStatus.Idle => T("session.status.idle"),
+        _ => T("session.status.done"),
     };
 
     string SideBackendClass(BackendInfo b)
@@ -540,13 +579,13 @@ public partial class MainView
         // 右侧工具栏顺序：changes / git / files / extensions / agents / usage / terminal
         return
         [
-            new("changes", "改动 Changes", "file-diff", changes),
-            new("git", "Git 工作区", "git-branch", Store.Git.Value.Files.Count),
-            new("files", "工作区文件", "folder", 0),
-            new("extensions", "扩展中心", "layers", 0),
-            new("agents", "Agent Hub", "bot", agents),
-            new("usage", "Token 用量", "bar-chart", 0),
-            new("terminal", "命令面板", "terminal", 0),
+            new("changes", T("tool.changes"), "file-diff", changes),
+            new("git", T("tool.git"), "git-branch", Store.Git.Value.Files.Count),
+            new("files", T("tool.files"), "folder", 0),
+            new("extensions", T("tool.extensions"), "layers", 0),
+            new("agents", T("tool.agents"), "bot", agents),
+            new("usage", T("tool.usage"), "bar-chart", 0),
+            new("terminal", T("tool.terminal"), "terminal", 0),
         ];
     }
 
@@ -575,13 +614,13 @@ public partial class MainView
 
     string RightToolTitle() => Store.RightTool.Value switch
     {
-        "git" => "Git 工作区",
-        "changes" => "文件改动",
-        "files" => "工作区文件",
-        "extensions" => "扩展中心",
-        "agents" => "Agent Hub",
-        "usage" => "Token 用量",
-        _ => "工具",
+        "git" => T("dock.git.title"),
+        "changes" => T("dock.changes.title"),
+        "files" => T("dock.files.title"),
+        "extensions" => T("dock.extensions.title"),
+        "agents" => T("dock.agents.title"),
+        "usage" => T("dock.usage.title"),
+        _ => T("dock.default.title"),
     };
 
     string RightToolIcon() => Store.RightTool.Value switch
@@ -598,7 +637,7 @@ public partial class MainView
     // ---------------------------------------------------------------- status / dialogs
 
     string HostStatusText() =>
-        Store.CanRunProcesses ? "本地 CLI 就绪，进程与命令只在本机执行" : "浏览器演示，数据不离开当前页面";
+        Store.CanRunProcesses ? T("status.ready.host") : T("status.ready.browser");
 
     string TotalTokensText() => AppStore.FmtTokens(Store.Sessions.Value.Sum(s => s.Usage.Value.TotalTokens));
 
@@ -622,21 +661,21 @@ public partial class MainView
     string ThemeCardClass(bool dark) => "theme-card" + (Store.Dark.Value == dark ? " is-on" : "");
 
     string BackendFootNote() => Store.CanRunProcesses
-        ? "凭据沿用各 CLI 自身登录态，AwaDock 不保存任何密钥"
-        : "离线演示模式，桌面端可接入真实 Agent CLI";
+        ? T("status.foot.local")
+        : T("status.foot.demo");
 
     string UpdateStatusText()
     {
         if (!Store.SupportsAutoUpdate)
-            return "浏览器端不支持应用内更新";
-        if (Store.UpdateChecking.Value) return "正在检查更新…";
-        if (Store.UpdateDownloading.Value) return "正在下载更新… " + Store.UpdateProgress.Value + "%";
-        if (Store.UpdateReadyPath.Value.Length > 0) return "更新已下载并校验，可重启安装";
+            return T("settings.update.status.browser");
+        if (Store.UpdateChecking.Value) return T("settings.update.status.checking");
+        if (Store.UpdateDownloading.Value) return TFormat("settings.update.status.downloading", Store.UpdateProgress.Value);
+        if (Store.UpdateReadyPath.Value.Length > 0) return T("settings.update.status.ready");
         if (Store.UpdateMessage.Value.Length > 0) return Store.UpdateMessage.Value;
-        return Store.UpdateAutoCheck.Value ? "启动时会自动检查更新" : "启动时自动检查已关闭";
+        return Store.UpdateAutoCheck.Value ? T("settings.update.status.autoOn") : T("settings.update.status.autoOff");
     }
 
-    static string UpdateReleaseMeta(UpdateRelease rel)
+    string UpdateReleaseMeta(UpdateRelease rel)
     {
         string date = string.Empty;
         if (DateTimeOffset.TryParse(rel.PublishedAt, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var published))
@@ -644,9 +683,9 @@ public partial class MainView
         string size = string.Empty;
         if (rel.SizeBytes > 0)
             size = (rel.SizeBytes / 1024d / 1024d).ToString("0.0", CultureInfo.InvariantCulture) + " MB";
-        if (date.Length > 0 && size.Length > 0) return "发布于 " + date + " · " + size;
-        if (date.Length > 0) return "发布于 " + date;
-        if (size.Length > 0) return "安装包 " + size;
+        if (date.Length > 0 && size.Length > 0) return TFormat("settings.update.meta.published", date, size);
+        if (date.Length > 0) return TFormat("settings.update.meta.publishedOnly", date);
+        if (size.Length > 0) return TFormat("settings.update.meta.size", size);
         return "GitHub Releases";
     }
 

@@ -15,11 +15,11 @@
                         <text class="brand-name">AwaDock</text>
                         <span class="brand-ver">v@(AppStore.AppVersion)</span>
                     </div>
-                    <text class="brand-sub">AI coding workbench for C#, built on AwAUI</text>
+                    <text class="brand-sub">@Store.T("brand.tagline")</text>
                 </div>
             </div>
 
-            <div class="titlebar-ws" role="button" tabindex="0" title="切换工作区（桌面端可选择本机文件夹）" @onclick="() => Store.PickWorkspaceAsync()">
+            <div class="titlebar-ws" role="button" tabindex="0" title="@Store.T("titlebar.ws.title")" @onclick="() => Store.PickWorkspaceAsync()">
                 <span class="ws-ico"><AppIcon Name="folder-open" Class="ic-sm" /></span>
                 <div class="ws-copy">
                     <text class="ws-name">@WorkspaceName()</text>
@@ -30,7 +30,7 @@
 
             <div class="titlebar-grow"></div>
 
-            <div class="layout-group" title="布局模板：点一下把打开的窗口按模板排好">
+            <div class="layout-group" title="@Store.T("layout.group.title")">
                 @foreach (var t in LayoutTemplates())
                 {
                     <div @key="t.Layout" class="@LayoutButtonClass(t.Layout)" role="button" tabindex="0" title="@t.Label" aria-label="@t.Label" @onclick="() => Store.ApplyLayout(t.Layout)">
@@ -38,28 +38,28 @@
                     </div>
                 }
                 <span class="layout-sep"></span>
-                <div class="layout-btn layout-btn-arrange" role="button" tabindex="0" title="整理：按可见窗口数自动填入最佳模板" @onclick="Store.ArrangeAll">
+                <div class="layout-btn layout-btn-arrange" role="button" tabindex="0" title="@Store.T("layout.arrange.title")" @onclick="Store.ArrangeAll">
                     <AppIcon Name="arrange" Class="ic-sm" />
-                    <text>整理</text>
+                    <text>@Store.T("layout.arrange")</text>
                 </div>
             </div>
 
             <div class="titlebar-actions">
-                <div class="tb-btn tb-btn-primary" role="button" tabindex="0" title="新建对话窗口" @onclick="OnNewSession">
+                <div class="tb-btn tb-btn-primary" role="button" tabindex="0" title="@Store.T("titlebar.new.title")" @onclick="OnNewSession">
                     <AppIcon Name="plus" Class="ic-sm" />
-                    <text>新建会话</text>
+                    <text>@Store.T("titlebar.new")</text>
                 </div>
-                <div class="tb-btn tb-btn-search" role="button" tabindex="0" title="全局搜索 (Ctrl+K)" aria-label="全局搜索" @onclick="() => Store.OpenPalette(PaletteMode.Search)">
+                <div class="tb-btn tb-btn-search" role="button" tabindex="0" title="@Store.T("titlebar.search.title")" aria-label="@Store.T("titlebar.search.aria")" @onclick="() => Store.OpenPalette(PaletteMode.Search)">
                     <AppIcon Name="search" Class="ic-sm" />
                     <span class="tb-kbd">Ctrl K</span>
                 </div>
-                <div class="tb-btn tb-btn-palette" role="button" tabindex="0" title="命令面板 (Ctrl+Shift+P)" aria-label="命令面板" @onclick="() => Store.OpenPalette(PaletteMode.Commands)">
+                <div class="tb-btn tb-btn-palette" role="button" tabindex="0" title="@Store.T("titlebar.palette.title")" aria-label="@Store.T("titlebar.palette.aria")" @onclick="() => Store.OpenPalette(PaletteMode.Commands)">
                     <AppIcon Name="command" Class="ic-sm" />
                 </div>
-                <div class="tb-btn" role="button" tabindex="0" title="@(Store.Dark.Value ? "切换到浅色主题" : "切换到深色主题")" aria-label="切换主题" @onclick="Store.ToggleTheme">
+                <div class="tb-btn" role="button" tabindex="0" title="@(Store.Dark.Value ? Store.T("titlebar.theme.toLight") : Store.T("titlebar.theme.toDark"))" aria-label="@Store.T("titlebar.theme.aria")" @onclick="Store.ToggleTheme">
                     <AppIcon Name="@(Store.Dark.Value ? "sun" : "moon")" Class="ic-sm" />
                 </div>
-                <div class="tb-btn" role="button" tabindex="0" title="设置与关于" aria-label="设置与关于" @onclick="OpenSettings">
+                <div class="tb-btn" role="button" tabindex="0" title="@Store.T("titlebar.settings")" aria-label="@Store.T("titlebar.settings")" @onclick="OpenSettings">
                     <AppIcon Name="settings" Class="ic-sm" />
                 </div>
             </div>
@@ -73,14 +73,14 @@
             {
                 <div class="sidebar">
                     <div class="side-top">
-                        <div class="side-new" role="button" tabindex="0" title="新建会话（当前后端：@Store.BackendName(Store.ActiveBackendId.Value)）" @onclick="OnNewSession">
+                        <div class="side-new" role="button" tabindex="0" title="@Store.FormatT("sidebar.new.title", Store.BackendName(Store.ActiveBackendId.Value))" @onclick="OnNewSession">
                             <span class="side-new-ico"><AppIcon Name="plus" Class="ic-sm" /></span>
-                            <text class="side-new-text">新建会话</text>
+                            <text class="side-new-text">@Store.T("sidebar.new")</text>
                             <span class="side-new-hint">@Store.BackendName(Store.ActiveBackendId.Value)</span>
                         </div>
                         <div class="side-block-label">
-                            <text>新会话后端</text>
-                            <span class="side-block-hint">@(Store.CanRunProcesses ? "本机 CLI" : "浏览器演示")</span>
+                            <text>@Store.T("sidebar.backend.label")</text>
+                            <span class="side-block-hint">@(Store.CanRunProcesses ? Store.T("sidebar.backend.local") : Store.T("sidebar.backend.demo"))</span>
                         </div>
                         <div class="side-backends">
                             @foreach (var b in Store.Backends.Value)
@@ -112,9 +112,9 @@
 
                         @if (Store.ArchivedCount() > 0)
                         {
-                            <div class="@("archived-toggle" + (Store.ShowArchived.Value ? " is-open" : ""))" role="button" tabindex="0" title="显示 / 隐藏已归档会话" aria-label="显示 / 隐藏已归档会话" @onclick="Store.ToggleShowArchived">
+                            <div class="@("archived-toggle" + (Store.ShowArchived.Value ? " is-open" : ""))" role="button" tabindex="0" title="@Store.T("sidebar.archived.toggle.title")" aria-label="@Store.T("sidebar.archived.toggle.title")" @onclick="Store.ToggleShowArchived">
                                 <AppIcon Name="clock" Class="ic-xs" />
-                                <text class="archived-toggle-text">@(Store.ShowArchived.Value ? "隐藏已归档" : "已归档会话")</text>
+                                <text class="archived-toggle-text">@(Store.ShowArchived.Value ? Store.T("sidebar.archived.hide") : Store.T("sidebar.archived.show"))</text>
                                 <span class="archived-count">@Store.ArchivedCount()</span>
                                 <span class="archived-grow"></span>
                                 <AppIcon Name="@(Store.ShowArchived.Value ? "chevron-down" : "chevron-right")" Class="ic-xs archived-chev" />
@@ -137,21 +137,21 @@
                                 <span class="side-foot-ico"><AppIcon Name="star-fill" Class="ic-sm" /></span>
                                 <div class="side-foot-copy">
                                     <text class="side-foot-title">AwaDock v@(AppStore.AppVersion)</text>
-                                    <text class="side-foot-sub">AwAUI 24h 造物赛参赛作品</text>
+                                    <text class="side-foot-sub">@Store.T("sidebar.footer.tagline")</text>
                                 </div>
                             </div>
                             @if (Store.UpdateAvailable.Value is { } upd)
                             {
-                                <div class="mini-btn update-side-btn" role="button" tabindex="0" title="@("发现新版本 v" + upd.Version + "，点击查看更新详情")" @onclick="OpenSettings">
-                                    <span class="update-dot"></span><text>有新版本 v@(upd.Version)</text>
+                                <div class="mini-btn update-side-btn" role="button" tabindex="0" title="@Store.FormatT("sidebar.update.title", upd.Version)" @onclick="OpenSettings">
+                                    <span class="update-dot"></span><text>@Store.FormatT("sidebar.update", upd.Version)</text>
                                 </div>
                             }
                             <div class="side-foot-actions">
-                                <div class="mini-btn" role="button" tabindex="0" title="打开 GitHub 仓库" @onclick="() => OpenLink(AppStore.RepoUrl)">
+                                <div class="mini-btn" role="button" tabindex="0" title="@Store.T("sidebar.github.title")" @onclick="() => OpenLink(AppStore.RepoUrl)">
                                     <AppIcon Name="star" Class="ic-xs" /><text>GitHub</text>
                                 </div>
-                                <div class="mini-btn" role="button" tabindex="0" title="打开在线版（浏览器 WASM）" @onclick="() => OpenLink(AppStore.PagesUrl)">
-                                    <AppIcon Name="globe" Class="ic-xs" /><text>在线版</text>
+                                <div class="mini-btn" role="button" tabindex="0" title="@Store.T("sidebar.online.title")" @onclick="() => OpenLink(AppStore.PagesUrl)">
+                                    <AppIcon Name="globe" Class="ic-xs" /><text>@Store.T("sidebar.online")</text>
                                 </div>
                             </div>
                         </div>
@@ -166,7 +166,7 @@
             @* ───────────── 工作台 ───────────── *@
             <div class="workbench">
                 <div class="tabstrip">
-                    <div class="sidebar-toggle" role="button" tabindex="0" title="@(Store.SidebarOpen.Value ? "收起侧栏" : "展开侧栏")" @onclick="Store.ToggleSidebar">
+                    <div class="sidebar-toggle" role="button" tabindex="0" title="@(Store.SidebarOpen.Value ? Store.T("sidebar.collapse") : Store.T("sidebar.expand"))" @onclick="Store.ToggleSidebar">
                         <AppIcon Name="panel-left" Class="ic-sm" />
                     </div>
                     <div class="tabstrip-scroll">
@@ -183,23 +183,23 @@
                                 {
                                     <span class="@("tab-state-dot " + WinTone(w))"></span>
                                 }
-                                <div class="tab-close" role="button" tabindex="0" title="关闭视图" @onclick="e => OnTabClose(e, w.Id)">
+                                <div class="tab-close" role="button" tabindex="0" title="@Store.T("tab.close.title")" @onclick="e => OnTabClose(e, w.Id)">
                                     <AppIcon Name="x" Class="ic-xs" />
                                 </div>
                             </div>
                         }
-                        <div class="tab-add" role="button" tabindex="0" title="新建会话窗口" @onclick="OnNewSession">
+                        <div class="tab-add" role="button" tabindex="0" title="@Store.T("tab.add.title")" @onclick="OnNewSession">
                             <AppIcon Name="plus" Class="ic-sm" />
                         </div>
                     </div>
                     <div class="tabstrip-right">
                         @if (MinimizedCount() > 0)
                         {
-                            <div class="tab-restore" role="button" tabindex="0" title="恢复全部最小化的窗口" @onclick="RestoreAllMinimized">
-                                <AppIcon Name="layers" Class="ic-xs" /><text>@MinimizedCount() 个最小化</text>
+                            <div class="tab-restore" role="button" tabindex="0" title="@Store.T("tab.restore.title")" @onclick="RestoreAllMinimized">
+                                <AppIcon Name="layers" Class="ic-xs" /><text>@Store.FormatT("tab.minimized", MinimizedCount())</text>
                             </div>
                         }
-                        <span class="tab-layout-chip" title="当前布局模板">@DockEngine.LayoutLabel(Store.Dock.Value.Layout)</span>
+                        <span class="tab-layout-chip" title="@Store.T("tab.layout.title")">@LayoutLabelFor(Store.Dock.Value.Layout)</span>
                     </div>
                 </div>
 
@@ -214,20 +214,20 @@
                                     <span class="stage-empty-ring"></span>
                                     <AppIcon Name="dock" Class="ic-xl" />
                                 </div>
-                                <text class="stage-empty-title">工作区空着</text>
-                                <text class="stage-empty-sub">拖动浮窗到左 / 右 / 顶部或四角即可吸附分屏，也可以直接点顶栏的 1 / 2 / 3 / 4 宫格模板。</text>
+                                <text class="stage-empty-title">@Store.T("stage.empty.title")</text>
+                                <text class="stage-empty-sub">@Store.T("stage.empty.sub")</text>
                                 <div class="stage-empty-actions">
                                     <div class="stage-empty-btn stage-empty-btn-primary" role="button" tabindex="0" @onclick="OnNewSession">
-                                        <AppIcon Name="plus" Class="ic-sm" /><text>新建会话窗口</text>
+                                        <AppIcon Name="plus" Class="ic-sm" /><text>@Store.T("stage.empty.new")</text>
                                     </div>
                                     @if (MinimizedCount() > 0)
                                     {
                                         <div class="stage-empty-btn" role="button" tabindex="0" @onclick="RestoreAllMinimized">
-                                            <AppIcon Name="layers" Class="ic-sm" /><text>恢复 @MinimizedCount() 个最小化窗口</text>
+                                            <AppIcon Name="layers" Class="ic-sm" /><text>@Store.FormatT("stage.empty.restore", MinimizedCount())</text>
                                         </div>
                                     }
                                     <div class="stage-empty-btn" role="button" tabindex="0" @onclick="Store.ResetLayout">
-                                        <AppIcon Name="refresh" Class="ic-sm" /><text>恢复默认布局</text>
+                                        <AppIcon Name="refresh" Class="ic-sm" /><text>@Store.T("stage.empty.reset")</text>
                                     </div>
                                 </div>
                             </div>
@@ -241,7 +241,7 @@
                                     {
                                         <div class="win-head acc-head-@w.Accent">
                                             <span class="win-grip"><span class="@("win-dot acc-bg-" + w.Accent)"></span></span>
-                                            <div class="win-drag" @onpointerdown="e => OnTitlePointerDown(e, w.Id)" title="拖动标题栏移动窗口；拖到边缘 / 四角可吸附分屏">
+                                            <div class="win-drag" @onpointerdown="e => OnTitlePointerDown(e, w.Id)" title="@Store.T("window.drag.title")">
                                                 <text class="win-title">@WinTitle(w)</text>
                                                 @if (w.Kind == WindowKind.Chat)
                                                 {
@@ -250,19 +250,19 @@
                                                 <span class="@("win-state-dot " + WinTone(w))"></span>
                                             </div>
                                             <div class="win-actions">
-                                                <div class="win-btn" role="button" tabindex="0" title="拖出 / 浮动为窗口" @onclick="() => OnFloatWindow(w.Id)">
+                                                <div class="win-btn" role="button" tabindex="0" title="@Store.T("window.float.title")" @onclick="() => OnFloatWindow(w.Id)">
                                                     <AppIcon Name="external" Class="ic-xs" />
                                                 </div>
                                                 @if (!IsMaximizedWindow(w))
                                                 {
-                                                    <div class="win-btn" role="button" tabindex="0" title="最大化到主区（吸附顶部）" @onclick="() => OnMaximizeWindow(w.Id)">
+                                                    <div class="win-btn" role="button" tabindex="0" title="@Store.T("window.maximize.title")" @onclick="() => OnMaximizeWindow(w.Id)">
                                                         <AppIcon Name="maximize" Class="ic-xs" />
                                                     </div>
                                                 }
-                                                <div class="win-btn" role="button" tabindex="0" title="最小化到标签栏" @onclick="() => OnMinimizeWindow(w.Id)">
+                                                <div class="win-btn" role="button" tabindex="0" title="@Store.T("window.minimize.title")" @onclick="() => OnMinimizeWindow(w.Id)">
                                                     <AppIcon Name="minus" Class="ic-xs" />
                                                 </div>
-                                                <div class="win-btn win-btn-close" role="button" tabindex="0" title="关闭窗口视图（会话保留）" @onclick="() => OnCloseWindow(w.Id)">
+                                                <div class="win-btn win-btn-close" role="button" tabindex="0" title="@Store.T("window.close.title")" @onclick="() => OnCloseWindow(w.Id)">
                                                     <AppIcon Name="x" Class="ic-xs" />
                                                 </div>
                                             </div>
@@ -275,8 +275,8 @@
                                     {
                                         <div class="win-empty-inner">
                                             <span class="win-empty-ico"><AppIcon Name="arrange" Class="ic-sm" /></span>
-                                            <text class="win-empty-text">空分区</text>
-                                            <text class="win-empty-hint">点左侧会话，或把浮窗拖到边缘 / 四角吸附到这里</text>
+                                            <text class="win-empty-text">@Store.T("window.empty.title")</text>
+                                            <text class="win-empty-hint">@Store.T("window.empty.hint")</text>
                                         </div>
                                     }
                                 </div>
@@ -287,7 +287,7 @@
                                 <div @key="w.Id" class="@FloatClass(w)" style="@FloatStyle(w)" @onpointerdown="() => FocusIfNeeded(w.Id)">
                                     <div class="win-head acc-head-@w.Accent">
                                         <span class="win-grip"><span class="@("win-dot acc-bg-" + w.Accent)"></span></span>
-                                        <div class="win-drag" @onpointerdown="e => OnTitlePointerDown(e, w.Id)" title="拖动浮窗；拖到左 / 右 / 顶部或四角吸附分屏">
+                                        <div class="win-drag" @onpointerdown="e => OnTitlePointerDown(e, w.Id)" title="@Store.T("window.drag.float")">
                                             <text class="win-title">@WinTitle(w)</text>
                                             @if (w.Kind == WindowKind.Chat)
                                             {
@@ -298,14 +298,14 @@
                                         <div class="win-actions">
                                             @if (!IsMaximizedWindow(w))
                                             {
-                                                <div class="win-btn" role="button" tabindex="0" title="最大化到主区（吸附顶部）" @onclick="() => OnMaximizeWindow(w.Id)">
+                                                <div class="win-btn" role="button" tabindex="0" title="@Store.T("window.maximize.title")" @onclick="() => OnMaximizeWindow(w.Id)">
                                                     <AppIcon Name="maximize" Class="ic-xs" />
                                                 </div>
                                             }
-                                            <div class="win-btn" role="button" tabindex="0" title="最小化到标签栏" @onclick="() => OnMinimizeWindow(w.Id)">
+                                            <div class="win-btn" role="button" tabindex="0" title="@Store.T("window.minimize.title")" @onclick="() => OnMinimizeWindow(w.Id)">
                                                 <AppIcon Name="minus" Class="ic-xs" />
                                             </div>
-                                            <div class="win-btn win-btn-close" role="button" tabindex="0" title="关闭窗口视图（会话保留）" @onclick="() => OnCloseWindow(w.Id)">
+                                            <div class="win-btn win-btn-close" role="button" tabindex="0" title="@Store.T("window.close.title")" @onclick="() => OnCloseWindow(w.Id)">
                                                 <AppIcon Name="x" Class="ic-xs" />
                                             </div>
                                         </div>
@@ -313,14 +313,14 @@
                                     <div class="win-body">
                                         <WindowBody Store="Store" Window="w" @key="w.Id" />
                                     </div>
-                                    <div class="win-resize-grip" @onpointerdown="e => OnResizePointerDown(e, w.Id)" title="拖动右下角调整窗口大小"></div>
+                                    <div class="win-resize-grip" @onpointerdown="e => OnResizePointerDown(e, w.Id)" title="@Store.T("window.resize.title")"></div>
                                 </div>
                             }
                         }
 
                         @foreach (var sp in Splitters())
                         {
-                            <div @key="sp.Key" class="@("splitter " + (sp.IsColumn ? "splitter-col" : "splitter-row"))" style="@sp.Style" @onpointerdown="e => OnSplitPointerDown(e, sp.IsColumn)" title="拖动调整分屏比例"></div>
+                            <div @key="sp.Key" class="@("splitter " + (sp.IsColumn ? "splitter-col" : "splitter-row"))" style="@sp.Style" @onpointerdown="e => OnSplitPointerDown(e, sp.IsColumn)" title="@Store.T("splitter.title")"></div>
                         }
 
                         @if (Preview() is { } pv)
@@ -329,7 +329,7 @@
                                 <div class="snap-preview-inner">
                                     <AppIcon Name="layout-quad" Class="ic-lg" />
                                     <text class="snap-preview-label">@pv.Label</text>
-                                    <text class="snap-preview-sub">松手即吸附，保留原窗口状态与草稿</text>
+                                    <text class="snap-preview-sub">@Store.T("snap.release")</text>
                                 </div>
                             </div>
                         }
@@ -359,11 +359,11 @@
                                 <span class="dock-grow"></span>
                                 @if (Store.RightTool.Value != "files" && Store.RightTool.Value != "extensions")
                                 {
-                                    <div class="dock-btn" role="button" tabindex="0" title="弹出为浮窗（可再吸附 / 分屏）" @onclick="() => Store.PopOutTool(Store.RightTool.Value)">
+                                    <div class="dock-btn" role="button" tabindex="0" title="@Store.T("dock.popout.title")" @onclick="() => Store.PopOutTool(Store.RightTool.Value)">
                                         <AppIcon Name="external" Class="ic-xs" />
                                     </div>
                                 }
-                                <div class="dock-btn" role="button" tabindex="0" title="收起面板" @onclick="Store.ToggleRight">
+                                <div class="dock-btn" role="button" tabindex="0" title="@Store.T("dock.collapse.title")" @onclick="Store.ToggleRight">
                                     <AppIcon Name="x" Class="ic-xs" />
                                 </div>
                             </div>
@@ -414,10 +414,10 @@
                 <span class="status-sep"></span>
                 <span class="status-item"><AppIcon Name="folder" Class="ic-xs" /><text>@Store.Workspace.Value</text></span>
                 <span class="status-sep"></span>
-                <span class="status-item"><AppIcon Name="git-branch" Class="ic-xs" /><text>@(Store.Git.Value.IsRepo ? Store.Git.Value.Branch : "非 Git 仓库")</text></span>
+                <span class="status-item"><AppIcon Name="git-branch" Class="ic-xs" /><text>@(Store.Git.Value.IsRepo ? Store.Git.Value.Branch : Store.T("status.notGit"))</text></span>
             </div>
             <div class="status-right">
-                <span class="status-item"><AppIcon Name="sparkles" Class="ic-xs" /><text>@TotalTokensText() tokens</text></span>
+                <span class="status-item"><AppIcon Name="sparkles" Class="ic-xs" /><text>@Store.FormatT("status.tokens", TotalTokensText())</text></span>
                 <span class="status-sep"></span>
                 <span class="status-item">@BackendFootNote()</span>
                 <span class="status-sep"></span>
@@ -444,30 +444,45 @@
                 <div class="modal-head">
                     <span class="modal-ico"><AppIcon Name="settings" Class="ic-sm" /></span>
                     <div class="modal-title-wrap">
-                        <text class="modal-title">设置与关于</text>
-                        <text class="modal-sub">AwaDock v@(AppStore.AppVersion)，纯 C# + AwAUI 打造的本地优先 AI Coding Agent 工作台</text>
+                        <text class="modal-title">@Store.T("settings.title")</text>
+                        <text class="modal-sub">@Store.FormatT("settings.subtitle", AppStore.AppVersion)</text>
                     </div>
-                    <div class="win-btn" role="button" tabindex="0" title="关闭" @onclick="Store.CloseDialog"><AppIcon Name="x" Class="ic-sm" /></div>
+                    <div class="win-btn" role="button" tabindex="0" title="@Store.T("common.close")" @onclick="Store.CloseDialog"><AppIcon Name="x" Class="ic-sm" /></div>
                 </div>
                 <div class="modal-body">
                     <div class="modal-section">
-                        <text class="modal-section-title">外观主题</text>
+                        <text class="modal-section-title">@Store.T("settings.theme.section")</text>
                         <div class="theme-grid">
                             <div class="@ThemeCardClass(false)" role="button" tabindex="0" @onclick="() => SetTheme(false)">
                                 <span class="theme-preview theme-preview-light"><span class="tp-side"></span><span class="tp-main"><span class="tp-a"></span><span class="tp-b"></span></span></span>
-                                <text class="theme-name">浅色晴空</text>
-                                <text class="theme-sub">清透白面与系统蓝强调，适合白天与投屏</text>
+                                <text class="theme-name">@Store.T("settings.theme.light.name")</text>
+                                <text class="theme-sub">@Store.T("settings.theme.light.sub")</text>
                             </div>
                             <div class="@ThemeCardClass(true)" role="button" tabindex="0" @onclick="() => SetTheme(true)">
                                 <span class="theme-preview theme-preview-dark"><span class="tp-side"></span><span class="tp-main"><span class="tp-a"></span><span class="tp-b"></span></span></span>
-                                <text class="theme-name">深色午夜</text>
-                                <text class="theme-sub">低眩光石墨与系统蓝强调，久盯 Agent 更舒服</text>
+                                <text class="theme-name">@Store.T("settings.theme.dark.name")</text>
+                                <text class="theme-sub">@Store.T("settings.theme.dark.sub")</text>
                             </div>
                         </div>
                     </div>
 
                     <div class="modal-section">
-                        <text class="modal-section-title">工作台布局</text>
+                        <text class="modal-section-title">@Store.T("settings.language.section")</text>
+                        <div class="lang-switch">
+                            <div class="@LangOptionClass(Localization.ZhCn)" role="button" tabindex="0" title="@Store.T("settings.language.zh")" aria-label="@Store.T("settings.language.zh")" @onclick="() => Store.SetLanguage(Localization.ZhCn)">
+                                <AppIcon Name="globe" Class="ic-sm" />
+                                <text>@Store.T("settings.language.zh")</text>
+                            </div>
+                            <div class="@LangOptionClass(Localization.EnUs)" role="button" tabindex="0" title="@Store.T("settings.language.en")" aria-label="@Store.T("settings.language.en")" @onclick="() => Store.SetLanguage(Localization.EnUs)">
+                                <AppIcon Name="globe" Class="ic-sm" />
+                                <text>@Store.T("settings.language.en")</text>
+                            </div>
+                        </div>
+                        <text class="modal-hint">@Store.T("settings.language.hint")</text>
+                    </div>
+
+                    <div class="modal-section">
+                        <text class="modal-section-title">@Store.T("settings.layout.section")</text>
                         <div class="modal-layout-grid">
                             @foreach (var t in LayoutTemplates())
                             {
@@ -477,21 +492,21 @@
                             }
                         </div>
                         <div class="modal-row-actions">
-                            <div class="mini-btn" role="button" tabindex="0" @onclick="Store.ResetLayout"><AppIcon Name="refresh" Class="ic-xs" /><text>恢复默认布局</text></div>
-                            <text class="modal-hint">布局会自动记住：重启后恢复打开窗口、吸附分屏与比例。</text>
+                            <div class="mini-btn" role="button" tabindex="0" @onclick="Store.ResetLayout"><AppIcon Name="refresh" Class="ic-xs" /><text>@Store.T("stage.empty.reset")</text></div>
+                            <text class="modal-hint">@Store.T("settings.layout.hint")</text>
                         </div>
                     </div>
 
                     <div class="modal-section">
-                        <text class="modal-section-title">工作区与 Agent 后端</text>
+                        <text class="modal-section-title">@Store.T("settings.workspace.section")</text>
                         <div class="modal-ws-row">
                             <span class="modal-ws-ico"><AppIcon Name="folder-open" Class="ic-sm" /></span>
                             <div class="modal-ws-copy">
                                 <text class="modal-ws-name">@WorkspaceName()</text>
                                 <text class="modal-ws-path">@Store.Workspace.Value</text>
                             </div>
-                            <div class="mini-btn" role="button" tabindex="0" @onclick="() => Store.PickWorkspaceAsync()"><AppIcon Name="folder" Class="ic-xs" /><text>选择本机文件夹</text></div>
-                            <div class="mini-btn" role="button" tabindex="0" @onclick="Store.UseDemoWorkspace"><text>演示工作区</text></div>
+                            <div class="mini-btn" role="button" tabindex="0" @onclick="() => Store.PickWorkspaceAsync()"><AppIcon Name="folder" Class="ic-xs" /><text>@Store.T("settings.workspace.pick")</text></div>
+                            <div class="mini-btn" role="button" tabindex="0" @onclick="Store.UseDemoWorkspace"><text>@Store.T("settings.workspace.demo")</text></div>
                         </div>
                         <div class="modal-backend-list">
                             @foreach (var b in Store.Backends.Value)
@@ -509,24 +524,24 @@
                                         <text class="modal-backend-tag">@b.Tagline</text>
                                         @if (b.Id != AgentEventParser.BackendDemo && b.Id != AgentEventParser.BackendOpenCode && b.Installed && !(b.Vendor == "ACP Agent" || b.Tagline.Contains("ACP")))
                                         {
-                                            <text class="modal-backend-note">可安装 ACP 适配器（claude-agent-acp / codex-acp），否则走 JSONL 回退</text>
+                                            <text class="modal-backend-note">@Store.T("settings.backend.acpNote")</text>
                                         }
                                     </div>
                                     @if (b.Installed || b.IsDemo)
                                     {
-                                        <span class="backend-tag ok">可用</span>
+                                        <span class="backend-tag ok">@Store.T("settings.backend.available")</span>
                                     }
                                     else
                                     {
-                                        <span class="backend-tag off">@(Store.CanRunProcesses ? "未检测到" : "需桌面端")</span>
+                                        <span class="backend-tag off">@(Store.CanRunProcesses ? Store.T("settings.backend.missing") : Store.T("settings.backend.desktopOnly"))</span>
                                     }
                                     @if (Store.ActiveBackendId.Value == b.Id)
                                     {
-                                        <span class="mini-btn mini-btn-on">新会话默认</span>
+                                        <span class="mini-btn mini-btn-on">@Store.T("settings.backend.default")</span>
                                     }
                                     else if (b.Installed || b.IsDemo)
                                     {
-                                        <div class="mini-btn" role="button" tabindex="0" @onclick="() => Store.SetBackend(b.Id)">设为默认</div>
+                                        <div class="mini-btn" role="button" tabindex="0" @onclick="() => Store.SetBackend(b.Id)">@Store.T("settings.backend.setDefault")</div>
                                     }
                                 </div>
                             }
@@ -534,7 +549,7 @@
                     </div>
 
                     <div class="modal-section">
-                        <text class="modal-section-title">ACP 协议连接</text>
+                        <text class="modal-section-title">@Store.T("settings.acp.section")</text>
                         <div class="acp-info-card">
                             <div class="acp-info-row">
                                 <div class="acp-info-label">
@@ -547,11 +562,11 @@
                                         <span class="acp-badge">ACP v1</span>
                                     </div>
                                     <div class="acp-cap-grid">
-                                        <span class="acp-cap"><span class="acp-cap-mark"></span><text>流式文本与思考</text></span>
-                                        <span class="acp-cap"><span class="acp-cap-mark"></span><text>工具调用与 Diff</text></span>
-                                        <span class="acp-cap"><span class="acp-cap-mark"></span><text>权限审批</text></span>
-                                        <span class="acp-cap"><span class="acp-cap-mark"></span><text>多轮 session 与 resume</text></span>
-                                        <span class="acp-cap"><span class="acp-cap-mark"></span><text>子 Agent 子会话事件</text></span>
+                                        <span class="acp-cap"><span class="acp-cap-mark"></span><text>@Store.T("acp.cap.stream")</text></span>
+                                        <span class="acp-cap"><span class="acp-cap-mark"></span><text>@Store.T("acp.cap.tools")</text></span>
+                                        <span class="acp-cap"><span class="acp-cap-mark"></span><text>@Store.T("acp.cap.permissions")</text></span>
+                                        <span class="acp-cap"><span class="acp-cap-mark"></span><text>@Store.T("acp.cap.sessions")</text></span>
+                                        <span class="acp-cap"><span class="acp-cap-mark"></span><text>@Store.T("acp.cap.subagents")</text></span>
                                     </div>
                                 </div>
                             </div>
@@ -560,27 +575,27 @@
                                     <text class="acp-info-name">Claude Code / Codex</text>
                                 </div>
                                 <div class="acp-info-body">
-                                    <text class="acp-note">可选 ACP 适配器 claude-agent-acp、claude-code-acp、codex-acp；检测到即自动切到 ACP，否则回退 JSONL 一次性执行（AWADOCK_LEGACY_CLI=1 可强制回退 OpenCode）。</text>
+                                    <text class="acp-note">@Store.T("acp.note.adapters")</text>
                                 </div>
                             </div>
                             <div class="acp-info-row">
                                 <div class="acp-info-label">
-                                    <text class="acp-info-name">运行边界</text>
+                                    <text class="acp-info-name">@Store.T("acp.boundary")</text>
                                 </div>
                                 <div class="acp-info-body">
-                                    <text class="acp-note">浏览器端为离线演示；桌面端 ACP 进程只在本机运行，密钥沿用各 CLI 登录态。</text>
+                                    <text class="acp-note">@Store.T("acp.note.boundary")</text>
                                 </div>
                             </div>
                         </div>
                     </div>
 
                     <div class="modal-section modal-section-profiles">
-                        <text class="modal-section-title">模型与账户</text>
+                        <text class="modal-section-title">@Store.T("settings.profiles.section")</text>
                         <ProfilesPanel Store="Store" />
                     </div>
 
                     <div class="modal-section">
-                        <text class="modal-section-title">软件更新</text>
+                        <text class="modal-section-title">@Store.T("settings.update.section")</text>
                         <div class="update-card">
                             <div class="update-head">
                                 <div class="update-head-copy">
@@ -589,25 +604,25 @@
                                 </div>
                                 @if (Store.SupportsAutoUpdate)
                                 {
-                                    <div class="@("mini-btn update-check-btn" + (Store.UpdateChecking.Value || Store.UpdateDownloading.Value || Store.UpdateAvailable.Value is not null ? " update-btn-busy" : ""))" role="button" tabindex="0" title="检查 GitHub Releases 上的最新版本" @onclick="() => Store.CheckForUpdatesAsync(true)">
-                                        <AppIcon Name="refresh" Class="ic-xs" /><text>@(Store.UpdateChecking.Value ? "检查中…" : "检查更新")</text>
+                                    <div class="@("mini-btn update-check-btn" + (Store.UpdateChecking.Value || Store.UpdateDownloading.Value || Store.UpdateAvailable.Value is not null ? " update-btn-busy" : ""))" role="button" tabindex="0" title="@Store.T("settings.update.check.title")" @onclick="() => Store.CheckForUpdatesAsync(true)">
+                                        <AppIcon Name="refresh" Class="ic-xs" /><text>@(Store.UpdateChecking.Value ? Store.T("settings.update.checking") : Store.T("settings.update.check"))</text>
                                     </div>
                                 }
                             </div>
                             @if (!Store.SupportsAutoUpdate)
                             {
-                                <text class="update-note">浏览器端不支持应用内更新，请前往 GitHub Releases 下载最新桌面端安装包。</text>
+                                <text class="update-note">@Store.T("settings.update.browserNote")</text>
                                 <div class="update-actions">
-                                    <div class="mini-btn" role="button" tabindex="0" title="打开 GitHub Releases" @onclick="Store.OpenReleasePage"><AppIcon Name="globe" Class="ic-xs" /><text>前往 Releases</text></div>
+                                    <div class="mini-btn" role="button" tabindex="0" title="@Store.T("settings.update.releases.title")" @onclick="Store.OpenReleasePage"><AppIcon Name="globe" Class="ic-xs" /><text>@Store.T("settings.update.releases")</text></div>
                                 </div>
                             }
                             else
                             {
-                                <div class="update-toggle-row" role="button" tabindex="0" title="启动后自动检查 GitHub 最新版本" @onclick="Store.ToggleUpdateAutoCheck">
+                                <div class="update-toggle-row" role="button" tabindex="0" title="@Store.T("settings.update.auto.title")" @onclick="Store.ToggleUpdateAutoCheck">
                                     <span class="@("update-check" + (Store.UpdateAutoCheck.Value ? " is-on" : ""))"><span class="update-check-mark"></span></span>
                                     <div class="update-toggle-copy">
-                                        <text class="update-toggle-title">启动时自动检查更新</text>
-                                        <text class="update-toggle-sub">后台静默查询 GitHub Releases，发现新版本时仅提示，不会自动下载或安装。</text>
+                                        <text class="update-toggle-title">@Store.T("settings.update.auto")</text>
+                                        <text class="update-toggle-sub">@Store.T("settings.update.auto.sub")</text>
                                     </div>
                                 </div>
                                 @if (Store.UpdateMessage.Value.Length > 0)
@@ -619,7 +634,7 @@
                                     <div class="update-release">
                                         <div class="update-release-head">
                                             <span class="update-ver-badge">v@(rel.Version)</span>
-                                            <text class="update-release-title">@(string.IsNullOrWhiteSpace(rel.Title) ? "新版本 v" + rel.Version : rel.Title)</text>
+                                            <text class="update-release-title">@(string.IsNullOrWhiteSpace(rel.Title) ? Store.FormatT("settings.update.newVersion", rel.Version) : rel.Title)</text>
                                         </div>
                                         <text class="update-release-meta">@UpdateReleaseMeta(rel)</text>
                                         @if (!string.IsNullOrWhiteSpace(rel.Notes))
@@ -630,27 +645,27 @@
                                         }
                                         else
                                         {
-                                            <text class="update-note">该版本未附发布说明，可打开发布页查看详情。</text>
+                                            <text class="update-note">@Store.T("settings.update.noNotes")</text>
                                         }
                                         <div class="update-actions">
                                             @if (Store.UpdateReadyPath.Value.Length > 0)
                                             {
-                                                <div class="mini-btn mini-btn-on update-primary" role="button" tabindex="0" title="退出应用、替换可执行文件并自动重启" @onclick="() => Store.InstallUpdateAsync()">
-                                                    <AppIcon Name="refresh" Class="ic-xs" /><text>下载并重启更新</text>
+                                                <div class="mini-btn mini-btn-on update-primary" role="button" tabindex="0" title="@Store.T("settings.update.install.title")" @onclick="() => Store.InstallUpdateAsync()">
+                                                    <AppIcon Name="refresh" Class="ic-xs" /><text>@Store.T("settings.update.install")</text>
                                                 </div>
                                             }
                                             else
                                             {
-                                                <div class="@("mini-btn update-download-btn" + (Store.UpdateDownloading.Value ? " update-btn-busy" : ""))" role="button" tabindex="0" title="下载 AwaDock.exe 并校验 SHA-256" @onclick="() => Store.DownloadUpdateAsync()">
-                                                    <AppIcon Name="chevron-down" Class="ic-xs" /><text>@(Store.UpdateDownloading.Value ? "下载中…" : "下载更新")</text>
+                                                <div class="@("mini-btn update-download-btn" + (Store.UpdateDownloading.Value ? " update-btn-busy" : ""))" role="button" tabindex="0" title="@Store.T("settings.update.download.title")" @onclick="() => Store.DownloadUpdateAsync()">
+                                                    <AppIcon Name="chevron-down" Class="ic-xs" /><text>@(Store.UpdateDownloading.Value ? Store.T("settings.update.downloading") : Store.T("settings.update.download"))</text>
                                                 </div>
                                             }
-                                            <div class="mini-btn" role="button" tabindex="0" title="打开 GitHub Releases 页面" @onclick="Store.OpenReleasePage"><AppIcon Name="globe" Class="ic-xs" /><text>打开发布页</text></div>
-                                            <div class="mini-btn" role="button" tabindex="0" title="跳过此版本，不再自动提示" @onclick="Store.SkipUpdateVersion"><text>跳过此版本</text></div>
+                                            <div class="mini-btn" role="button" tabindex="0" title="@Store.T("settings.update.open.title")" @onclick="Store.OpenReleasePage"><AppIcon Name="globe" Class="ic-xs" /><text>@Store.T("settings.update.open")</text></div>
+                                            <div class="mini-btn" role="button" tabindex="0" title="@Store.T("settings.update.skip.title")" @onclick="Store.SkipUpdateVersion"><text>@Store.T("settings.update.skip")</text></div>
                                         </div>
                                         @if (Store.UpdateReadyPath.Value.Length > 0)
                                         {
-                                            <text class="update-note">应用将退出并自动替换重启；更新包已通过 SHA-256 校验。</text>
+                                            <text class="update-note">@Store.T("settings.update.readyNote")</text>
                                         }
                                     </div>
                                 }
@@ -666,8 +681,8 @@
                                 @if (Store.UpdateAvailable.Value is null && Store.UpdateSkippedTag.Value.Length > 0)
                                 {
                                     <div class="update-skipped-row">
-                                        <text class="update-note">已跳过 @Store.UpdateSkippedTag.Value，不再自动提示该版本。</text>
-                                        <div class="mini-btn" role="button" tabindex="0" title="恢复该版本的更新提示并重新检查" @onclick="Store.RecheckUpdateAfterSkip"><text>重新检查</text></div>
+                                        <text class="update-note">@Store.FormatT("settings.update.skipped", Store.UpdateSkippedTag.Value)</text>
+                                        <div class="mini-btn" role="button" tabindex="0" title="@Store.T("settings.update.recheck.title")" @onclick="Store.RecheckUpdateAfterSkip"><text>@Store.T("settings.update.recheck")</text></div>
                                     </div>
                                 }
                             }
@@ -675,14 +690,14 @@
                     </div>
 
                     <div class="modal-section">
-                        <text class="modal-section-title">快捷键与手势</text>
+                        <text class="modal-section-title">@Store.T("settings.shortcuts.section")</text>
                         <div class="shortcut-grid">
-                            <div class="shortcut-row"><span class="kbd">Enter</span><text>发送消息</text></div>
-                            <div class="shortcut-row"><span class="kbd">Shift + Enter</span><text>输入框内换行</text></div>
-                            <div class="shortcut-row"><span class="kbd">拖动标题栏</span><text>移动窗口 / 从分屏拖出为浮窗</text></div>
-                            <div class="shortcut-row"><span class="kbd">拖到边缘</span><text>左 / 右半屏吸附，顶部最大化，四角四宫格</text></div>
-                            <div class="shortcut-row"><span class="kbd">拖动分界线</span><text>调整左右 / 上下分屏比例</text></div>
-                            <div class="shortcut-row"><span class="kbd">点标签 ×</span><text>关闭窗口视图，会话保留在侧栏</text></div>
+                            <div class="shortcut-row"><span class="kbd">Enter</span><text>@Store.T("shortcuts.send")</text></div>
+                            <div class="shortcut-row"><span class="kbd">Shift + Enter</span><text>@Store.T("shortcuts.newline")</text></div>
+                            <div class="shortcut-row"><span class="kbd">@Store.T("shortcuts.dragTitlebar")</span><text>@Store.T("shortcuts.dragTitlebar.hint")</text></div>
+                            <div class="shortcut-row"><span class="kbd">@Store.T("shortcuts.edge")</span><text>@Store.T("shortcuts.edge.hint")</text></div>
+                            <div class="shortcut-row"><span class="kbd">@Store.T("shortcuts.splitter")</span><text>@Store.T("shortcuts.splitter.hint")</text></div>
+                            <div class="shortcut-row"><span class="kbd">@Store.T("shortcuts.tabClose")</span><text>@Store.T("shortcuts.tabClose.hint")</text></div>
                         </div>
                     </div>
 
@@ -690,22 +705,22 @@
                         <div class="modal-about-brand">
                             <span class="modal-about-mark"><AppIcon Name="dock" Class="ic-lg" /></span>
                             <div class="modal-about-copy">
-                                <text class="modal-about-title">把 AI Coding Agent 装进一张随你摆放的工作台</text>
-                                <text class="modal-about-text">致敬 OMP Studio 的窗口化工作台体验：多会话并排、应用内浮窗、边缘吸附、六种布局模板；通过 Agent Client Protocol（ACP）直连本机 OpenCode（opencode acp），实时呈现思考、Markdown 回答、工具调用 Diff、权限请求、Token 用量与子 Agent 会话，全程本地运行、零数据上传。</text>
-                                <text class="modal-about-text">技术：.NET 10 / C# 14，AwAUI 0.3.8（纯 C# 原生 UI、Shadcn + Tailwind v4 设计令牌、DevTools），NativeAOT 单文件桌面端 + WebAssembly 浏览器端，无 WebView 套壳。Claude Code / Codex 检测到 ACP 适配器时自动切换协议，否则回退 JSONL 一次性执行。</text>
-                                <text class="modal-about-text modal-about-ai">AI 工具声明：本项目由 AI 编程助手（opencode + DeepSeek V4.1）在 AwAUI 24 小时 AI 造物赛中辅助完成；界面截图使用内置演示数据，不含任何真实账号或密钥。</text>
+                                <text class="modal-about-title">@Store.T("settings.about.title")</text>
+                                <text class="modal-about-text">@Store.T("settings.about.text1")</text>
+                                <text class="modal-about-text">@Store.T("settings.about.text2")</text>
+                                <text class="modal-about-text modal-about-ai">@Store.T("settings.about.text3")</text>
                             </div>
                         </div>
                         <div class="modal-about-links">
-                            <div class="mini-btn" role="button" tabindex="0" @onclick="() => OpenLink(AppStore.RepoUrl)"><AppIcon Name="star" Class="ic-xs" /><text>GitHub 仓库</text></div>
-                            <div class="mini-btn" role="button" tabindex="0" @onclick="() => OpenLink(AppStore.PagesUrl)"><AppIcon Name="globe" Class="ic-xs" /><text>在线试玩</text></div>
-                            <div class="mini-btn" role="button" tabindex="0" @onclick="() => OpenLink(AppStore.AwaUiUrl)"><AppIcon Name="sparkles" Class="ic-xs" /><text>AwAUI 官网</text></div>
+                            <div class="mini-btn" role="button" tabindex="0" @onclick="() => OpenLink(AppStore.RepoUrl)"><AppIcon Name="star" Class="ic-xs" /><text>@Store.T("settings.about.github")</text></div>
+                            <div class="mini-btn" role="button" tabindex="0" @onclick="() => OpenLink(AppStore.PagesUrl)"><AppIcon Name="globe" Class="ic-xs" /><text>@Store.T("settings.about.online")</text></div>
+                            <div class="mini-btn" role="button" tabindex="0" @onclick="() => OpenLink(AppStore.AwaUiUrl)"><AppIcon Name="sparkles" Class="ic-xs" /><text>@Store.T("settings.about.awaui")</text></div>
                         </div>
                     </div>
                 </div>
                 <div class="modal-foot">
-                    <text class="modal-foot-text">本地优先，凭据沿用各 CLI 自身登录态，AwaDock 不保存任何密钥</text>
-                    <div class="modal-foot-btn" role="button" tabindex="0" @onclick="Store.CloseDialog"><text>完成</text></div>
+                    <text class="modal-foot-text">@Store.T("settings.foot.note")</text>
+                    <div class="modal-foot-btn" role="button" tabindex="0" @onclick="Store.CloseDialog"><text>@Store.T("common.done")</text></div>
                 </div>
             </div>
         </div>

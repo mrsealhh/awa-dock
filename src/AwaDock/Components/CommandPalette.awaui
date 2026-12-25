@@ -4,7 +4,7 @@
 {
     <div class="modal-layer palette-layer">
         <div class="modal-backdrop palette-backdrop" @onclick="Store.ClosePalette"></div>
-        <div class="palette-card" role="dialog" aria-label="命令面板与全局搜索">
+        <div class="palette-card" role="dialog" aria-label="@Store.T("palette.aria")">
             <div class="palette-head">
                 <span class="palette-head-ico">
                     <AppIcon Name="@(Store.PaletteMode.Value == PaletteMode.Search ? "search" : "command")" Class="ic-sm" />
@@ -14,14 +14,14 @@
             </div>
 
             <div class="palette-tabs">
-                <div class="@TabClass(PaletteMode.Search)" role="button" tabindex="0" title="全局搜索 (Ctrl+K)" aria-label="全局搜索" @onclick="() => Store.OpenPalette(PaletteMode.Search)">
+                <div class="@TabClass(PaletteMode.Search)" role="button" tabindex="0" title="@Store.T("palette.tab.search.title")" aria-label="@Store.T("titlebar.search.aria")" @onclick="() => Store.OpenPalette(PaletteMode.Search)">
                     <AppIcon Name="search" Class="ic-xs" />
-                    <text>搜索会话</text>
+                    <text>@Store.T("palette.tab.search")</text>
                     <span class="palette-tab-kbd">Ctrl K</span>
                 </div>
-                <div class="@TabClass(PaletteMode.Commands)" role="button" tabindex="0" title="命令面板 (Ctrl+Shift+P)" aria-label="命令面板" @onclick="() => Store.OpenPalette(PaletteMode.Commands)">
+                <div class="@TabClass(PaletteMode.Commands)" role="button" tabindex="0" title="@Store.T("palette.tab.commands.title")" aria-label="@Store.T("titlebar.palette.aria")" @onclick="() => Store.OpenPalette(PaletteMode.Commands)">
                     <AppIcon Name="command" Class="ic-xs" />
-                    <text>命令</text>
+                    <text>@Store.T("palette.tab.commands")</text>
                     <span class="palette-tab-kbd">Ctrl Shift P</span>
                 </div>
             </div>
@@ -31,20 +31,20 @@
                 {
                     @if (QueryText().Length == 0)
                     {
-                        <div class="palette-section-label"><text>最近会话</text></div>
+                        <div class="palette-section-label"><text>@Store.T("palette.section.recent")</text></div>
                         @if (Store.RecentSessions().Count == 0)
                         {
                             <div class="palette-empty">
                                 <AppIcon Name="search" Class="ic-lg" />
-                                <text class="palette-empty-title">还没有可搜索的会话</text>
-                                <text class="palette-empty-sub">新建会话并发送消息后，可在这里搜索标题、消息、工具输出与命令。</text>
+                                <text class="palette-empty-title">@Store.T("palette.empty.recent.title")</text>
+                                <text class="palette-empty-sub">@Store.T("palette.empty.recent.sub")</text>
                             </div>
                         }
                         else
                         {
                             @foreach (var s in Store.RecentSessions())
                             {
-                                <div @key="s.Id" class="@RecentRowClass(s)" role="button" tabindex="0" title="@("打开会话：" + s.Title.Value)" @onclick="() => Store.OpenSessionFromPalette(s.Id)">
+                                <div @key="s.Id" class="@RecentRowClass(s)" role="button" tabindex="0" title="@Store.FormatT("palette.openSession.title", s.Title.Value)" @onclick="() => Store.OpenSessionFromPalette(s.Id)">
                                     <span class="palette-row-ico"><AppIcon Name="clock" Class="ic-sm" /></span>
                                     <div class="palette-row-copy">
                                         <div class="palette-row-head">
@@ -56,17 +56,17 @@
                                 </div>
                             }
                         }
-                        <div class="palette-section-label"><text>快捷命令</text></div>
+                        <div class="palette-section-label"><text>@Store.T("palette.section.quick")</text></div>
                         @foreach (var cmd in Store.QuickPaletteCommands())
                         {
-                            <div @key="cmd.Id" class="@CmdClass(cmd, true)" role="button" tabindex="0" title="@cmd.Hint" @onclick="() => Store.ExecutePaletteCommand(cmd.Id)">
+                            <div @key="cmd.Id" class="@CmdClass(cmd, true)" role="button" tabindex="0" title="@Store.LocalizeCommandHint(cmd)" @onclick="() => Store.ExecutePaletteCommand(cmd.Id)">
                                 <span class="palette-row-ico"><AppIcon Name="@cmd.Icon" Class="ic-sm" /></span>
                                 <div class="palette-row-copy">
                                     <div class="palette-row-head">
-                                        <text class="palette-row-title">@cmd.Title</text>
-                                        <span class="palette-row-meta">@cmd.Group</span>
+                                        <text class="palette-row-title">@Store.LocalizeCommandTitle(cmd)</text>
+                                        <span class="palette-row-meta">@Store.LocalizeCommandGroup(cmd)</span>
                                     </div>
-                                    <text class="palette-row-sub">@cmd.Hint</text>
+                                    <text class="palette-row-sub">@Store.LocalizeCommandHint(cmd)</text>
                                 </div>
                             </div>
                         }
@@ -78,16 +78,16 @@
                         {
                             <div class="palette-empty">
                                 <AppIcon Name="search" Class="ic-lg" />
-                                <text class="palette-empty-title">没有匹配「@QueryText()」的结果</text>
-                                <text class="palette-empty-sub">支持搜索会话标题、消息正文、工具标题 / 输出、Diff 与会话命令（不区分大小写）。</text>
+                                <text class="palette-empty-title">@Store.FormatT("palette.empty.noHits.title", QueryText())</text>
+                                <text class="palette-empty-sub">@Store.T("palette.empty.noHits.sub")</text>
                             </div>
                         }
                         else
                         {
-                            <div class="palette-section-label"><text>@("搜索结果 · " + hits.Count + " 条")</text></div>
+                            <div class="palette-section-label"><text>@Store.FormatT("palette.section.results", hits.Count)</text></div>
                             @foreach (var hit in hits)
                             {
-                                <div @key="hit.Key" class="@HitClass(hit)" role="button" tabindex="0" title="@("定位到会话：" + hit.SessionTitle)" @onclick="() => Store.ActivateSearchHit(hit)">
+                                <div @key="hit.Key" class="@HitClass(hit)" role="button" tabindex="0" title="@Store.FormatT("palette.locate.title", hit.SessionTitle)" @onclick="() => Store.ActivateSearchHit(hit)">
                                     <span class="palette-row-ico"><AppIcon Name="@HitIcon(hit)" Class="ic-sm" /></span>
                                     <div class="palette-row-copy">
                                         <div class="palette-row-head">
@@ -95,7 +95,7 @@
                                             <span class="palette-hit-kind">@HitKindLabel(hit)</span>
                                             @if (hit.Archived)
                                             {
-                                                <span class="palette-archived-badge">已归档</span>
+                                                <span class="palette-archived-badge">@Store.T("palette.archived")</span>
                                             }
                                         </div>
                                         <text class="palette-row-sub">@hit.Snippet</text>
@@ -112,22 +112,22 @@
                     {
                         <div class="palette-empty">
                             <AppIcon Name="command" Class="ic-lg" />
-                            <text class="palette-empty-title">没有匹配「@QueryText()」的命令</text>
-                            <text class="palette-empty-sub">试试「布局」「主题」「导出」「终端」或「刷新」。</text>
+                            <text class="palette-empty-title">@Store.FormatT("palette.empty.commands.title", QueryText())</text>
+                            <text class="palette-empty-sub">@Store.T("palette.empty.commands.sub")</text>
                         </div>
                     }
                     else
                     {
                         @foreach (var cmd in commands)
                         {
-                            <div @key="cmd.Id" class="@CmdClass(cmd, false)" role="button" tabindex="0" title="@cmd.Hint" @onclick="() => Store.ExecutePaletteCommand(cmd.Id)">
+                            <div @key="cmd.Id" class="@CmdClass(cmd, false)" role="button" tabindex="0" title="@Store.LocalizeCommandHint(cmd)" @onclick="() => Store.ExecutePaletteCommand(cmd.Id)">
                                 <span class="palette-row-ico"><AppIcon Name="@cmd.Icon" Class="ic-sm" /></span>
                                 <div class="palette-row-copy">
                                     <div class="palette-row-head">
-                                        <text class="palette-row-title">@cmd.Title</text>
-                                        <span class="palette-row-meta">@cmd.Group</span>
+                                        <text class="palette-row-title">@Store.LocalizeCommandTitle(cmd)</text>
+                                        <span class="palette-row-meta">@Store.LocalizeCommandGroup(cmd)</span>
                                     </div>
-                                    <text class="palette-row-sub">@cmd.Hint</text>
+                                    <text class="palette-row-sub">@Store.LocalizeCommandHint(cmd)</text>
                                 </div>
                             </div>
                         }
@@ -136,10 +136,10 @@
             </div>
 
             <div class="palette-foot">
-                <span class="palette-foot-item"><span class="kbd">Enter</span><text>执行首个结果</text></span>
-                <span class="palette-foot-item"><span class="kbd">Esc</span><text>关闭</text></span>
+                <span class="palette-foot-item"><span class="kbd">Enter</span><text>@Store.T("palette.foot.enter")</text></span>
+                <span class="palette-foot-item"><span class="kbd">Esc</span><text>@Store.T("palette.foot.esc")</text></span>
                 <span class="palette-foot-grow"></span>
-                <text class="palette-foot-note">@(Store.PaletteMode.Value == PaletteMode.Search ? "全局搜索覆盖标题、消息、工具输出与命令" : "命令面板支持中文 / 英文关键词筛选")</text>
+                <text class="palette-foot-note">@(Store.PaletteMode.Value == PaletteMode.Search ? Store.T("palette.foot.searchNote") : Store.T("palette.foot.commandsNote"))</text>
             </div>
         </div>
     </div>
@@ -165,8 +165,8 @@
     string QueryText() => (Store.PaletteQuery.Value ?? string.Empty).Trim();
 
     string Placeholder() => Store.PaletteMode.Value == PaletteMode.Search
-        ? "搜索会话标题、消息、工具输出与命令…"
-        : "输入命令名称，例如：新建会话 / 布局 / 主题 / 导出…";
+        ? Store.T("palette.placeholder.search")
+        : Store.T("palette.placeholder.commands");
 
     string TabClass(PaletteMode mode)
     {
@@ -212,11 +212,11 @@
 
     string HitKindLabel(SessionSearchHit hit) => hit.Kind switch
     {
-        SessionSearchKind.Title => "会话标题",
-        SessionSearchKind.Message => "消息",
-        SessionSearchKind.Tool => "工具",
-        SessionSearchKind.Command => "命令",
-        _ => "结果",
+        SessionSearchKind.Title => Store.T("palette.hit.title"),
+        SessionSearchKind.Message => Store.T("palette.hit.message"),
+        SessionSearchKind.Tool => Store.T("palette.hit.tool"),
+        SessionSearchKind.Command => Store.T("palette.hit.command"),
+        _ => Store.T("palette.hit.result"),
     };
 
     void OnQuery(InputEvent e) => Store.SetPaletteQuery(e.Value);

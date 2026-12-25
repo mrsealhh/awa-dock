@@ -7,7 +7,7 @@
             <text class="sess-title">@Session.Title.Value</text>
             @if (Session.Archived.Value)
             {
-                <span class="sess-archived-badge">已归档</span>
+                <span class="sess-archived-badge">@Store.T("sidebar.archived.badge")</span>
             }
             @if (IsChatWindowOpen())
             {
@@ -23,7 +23,7 @@
             <text>@AppStore.FmtTokens(Session.Usage.Value.TotalTokens)</text>
         </div>
     </div>
-    <div class="sess-more-btn" role="button" tabindex="0" title="会话操作" aria-label="会话操作" @onclick="e => OnMore(e)">
+    <div class="sess-more-btn" role="button" tabindex="0" title="@Store.T("session.actions")" aria-label="@Store.T("session.actions")" @onclick="e => OnMore(e)">
         <AppIcon Name="more" Class="ic-xs" />
     </div>
 
@@ -32,24 +32,24 @@
         <div class="sess-menu" role="menu" @onclick="e => Stop(e)">
             <div class="sess-menu-head">
                 <text class="sess-menu-title">@Session.Title.Value</text>
-                <text class="sess-menu-sub">会话操作</text>
+                <text class="sess-menu-sub">@Store.T("session.actions")</text>
             </div>
-            <div class="sess-menu-item menu-rename" role="button" tabindex="0" title="重命名会话" @onclick="e => OnRename(e)">
+            <div class="sess-menu-item menu-rename" role="button" tabindex="0" title="@Store.T("session.menu.rename.title")" @onclick="e => OnRename(e)">
                 <AppIcon Name="pencil" Class="ic-xs" />
-                <text>重命名</text>
+                <text>@Store.T("session.menu.rename")</text>
             </div>
-            <div class="sess-menu-item menu-export" role="button" tabindex="0" title="导出会话为 Markdown / JSON" @onclick="e => OnExport(e)">
+            <div class="sess-menu-item menu-export" role="button" tabindex="0" title="@Store.T("session.menu.export.title")" @onclick="e => OnExport(e)">
                 <AppIcon Name="arrow-up-right" Class="ic-xs" />
-                <text>导出</text>
+                <text>@Store.T("session.menu.export")</text>
             </div>
-            <div class="sess-menu-item menu-archive" role="button" tabindex="0" title="@(Session.Archived.Value ? "取消归档" : "归档会话")" @onclick="e => OnArchive(e)">
+            <div class="sess-menu-item menu-archive" role="button" tabindex="0" title="@(Session.Archived.Value ? Store.T("session.menu.unarchive.title") : Store.T("session.menu.archive.title"))" @onclick="e => OnArchive(e)">
                 <AppIcon Name="layers" Class="ic-xs" />
-                <text>@(Session.Archived.Value ? "取消归档" : "归档")</text>
+                <text>@(Session.Archived.Value ? Store.T("session.menu.unarchive") : Store.T("session.menu.archive"))</text>
             </div>
             <div class="sess-menu-sep"></div>
-            <div class="sess-menu-item sess-menu-danger menu-delete" role="button" tabindex="0" title="删除会话" @onclick="e => OnDelete(e)">
+            <div class="sess-menu-item sess-menu-danger menu-delete" role="button" tabindex="0" title="@Store.T("session.menu.delete.title")" @onclick="e => OnDelete(e)">
                 <AppIcon Name="trash" Class="ic-xs" />
-                <text>删除</text>
+                <text>@Store.T("session.menu.delete")</text>
             </div>
         </div>
     }
@@ -87,10 +87,10 @@
 
     string StatusText() => Session.Status.Value switch
     {
-        SessionStatus.Running => "运行中",
-        SessionStatus.Error => "出错",
-        SessionStatus.Idle => "空闲",
-        _ => "已完成",
+        SessionStatus.Running => Store.T("session.status.running"),
+        SessionStatus.Error => Store.T("session.status.error"),
+        SessionStatus.Idle => Store.T("session.status.idle"),
+        _ => Store.T("session.status.done"),
     };
 
     void Open() => Store.OpenChat(Session.Id);
