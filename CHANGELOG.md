@@ -1,5 +1,30 @@
 ﻿# Changelog
 
+## v1.9.0 — 2026-12-25
+
+### 产品化品牌与文档
+- README 全面改写为正式产品文档并新增英文版 `README.en.md`：去赛事化定位为「本地优先的多 Agent 编程工作台 / Local-first multi-agent coding workbench」，移除参赛、24 小时造物赛等表述；补全产品定位、下载与快速开始、功能指南、架构与技术栈、安全与隐私、构建测试、已知限制、路线图、开发说明与第三方许可。
+- 应用内品牌副标题 / 页脚 / 关于 / 在线演示文案去赛事化，中英词条同步更新；关于弹窗移除致敬与赛事措辞，保留独立开源实现与 AI 协作开发说明。
+
+### Tool Hub 工作区接入
+- 新增 `ToolHubApply`：生成工作区 `.awadock/toolhub/manifest.json`（仅固定工具 + 预算 + `tool_search` 规格与指引）、`.awadock/toolhub/tool-search-spec.json` 与 `.opencode/skills/awa-tool-search/SKILL.md`（frontmatter + 延迟加载说明 + 固定工具列表）。
+- 新增 `IToolHubHost` 与桌面 / 演示实现：桌面端原子写入、受管路径限制、重解析点拒绝、大小上限（manifest 256 KB / skill 32 KB / spec 32 KB）、失败回滚、状态比对（忽略时间戳与换行）、移除仅清理所有权匹配文件并清理空子目录。
+- Tool Hub 面板新增「工作区接入」区：未写入 / 已写入 / 需要更新 / 不支持 / 错误状态、写入 / 更新 / 移除 / 刷新状态、已写入文件列表；固定项或预算变化后提示需要更新。
+
+### MCP 探测增强
+- `McpProtocol` 解析服务器 `capabilities`（tools / resources / prompts）、`instructions`、`resources/list` 与 `prompts/list`（游标分页、去重、畸形项跳过、数量与描述 / MIME / URI 裁剪上限）。
+- 桌面探测按声明的能力调用额外列表，方法不存在 / 失败作为非致命部分提示；演示宿主 `context7` / `filesystem` 返回 3 资源 + 2 提示与完整能力标志。
+- 扩展面板探测行新增能力摘要（工具·资源·提示计数）与提示说明，展开详情新增工具 / 资源 / 提示页签及资源 / 提示条目。
+
+### 诊断包导出
+- 新增 `SupportBundle`：生成脱敏的 Markdown / JSON 诊断包（应用 / 宿主 / 系统架构 / 工作区 / 语言摘要，会话 / 归档 / MCP / Skills / Plugins / 能力库 / Tool Hub / 后端计数，日志级别统计，最近 20 条错误与警告，最多 200 条有界日志）。
+- 额外脱敏：复用凭据脱敏并移除 PEM 私钥块、掩码 Windows / macOS / Linux 用户目录用户名；限制总长 120,000 字符、单条详情 2,000 字符，裁剪在 Markdown 与 JSON 中明确标注。
+- 诊断日志面板新增「导出诊断包」按钮与 Markdown / JSON 预览、复制、关闭、错误态；与既有导出预览互斥。
+
+### 质量与版本
+- 新增 14 个诊断包 Core 测试 + 3 个 UI 测试、6 个 MCP 协议 Core 测试 + 4 个 UI 测试、9 个 Tool Hub 工作区接入 Core 测试 + 4 个 UI 测试。
+- 合计 **657 core + 253 headless UI = 910 条全部通过**，版本号升至 v1.9.0。
+
 ## v1.8.0 — 2026-12-25
 
 ### 按需能力接入：能力库（参考 Magpie Library 下载能力接入）
