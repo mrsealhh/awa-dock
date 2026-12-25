@@ -5,6 +5,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using AwaDock.Core;
 using AwaDock.Services;
+using AwAUI.Platform;
 using AwAUI.UI;
 
 namespace AwaDock.Stores;
@@ -23,6 +24,38 @@ public sealed partial class AppStore
     public State<string> ExtensionsTab { get; } = new("mcp");
     public State<string> ExtensionsMessage { get; } = new(string.Empty);
     public State<string> ExtensionsSelectedSkill { get; } = new(string.Empty);
+
+    // ---------------------------------------------------------------- 能力库（Extensions Hub · Capability Library）
+
+    public const string CapabilityLibraryUnsupportedMessage = "当前宿主不支持能力库";
+    public const string CapabilityLibraryBusyMessage = "已有能力操作正在进行，请稍候";
+    public const string CapabilityLibraryExtensionBusyMessage = "扩展配置正在保存，请稍候再操作能力库";
+    public const string CapabilityLibraryProbeBusyMessage = "MCP 探测进行中，请稍候再操作能力库";
+    public const string PrefLibraryCatalogUrl = "awadock.library.catalog.v1";
+
+    public State<CapabilityCatalog?> CapabilityCatalog { get; } = new((CapabilityCatalog?)null);
+    public State<bool> CapabilityCatalogLoading { get; } = new(false);
+    public State<string> CapabilityCatalogError { get; } = new(string.Empty);
+    public State<string> CapabilityCatalogUrl { get; } = new(string.Empty);
+    public State<string> CapabilityLibraryQuery { get; } = new(string.Empty);
+    public State<string> CapabilityLibraryKindFilter { get; } = new("all");
+    public State<IReadOnlyList<InstalledCapability>> InstalledCapabilities { get; } = new(Array.Empty<InstalledCapability>());
+    public State<string> CapabilityBusyId { get; } = new(string.Empty);
+    public State<CapabilityDownloadProgress?> CapabilityInstallProgress { get; } = new((CapabilityDownloadProgress?)null);
+    public State<string> CapabilityMessage { get; } = new(string.Empty);
+    public State<string> CapabilityError { get; } = new(string.Empty);
+    public State<bool> CapabilityLibraryLoaded { get; } = new(false);
+
+    /// <summary>当前宿主是否实现能力库可选能力。</summary>
+    public bool CanUseCapabilityLibrary => _host is ICapabilityLibraryHost;
+
+    int _capabilitySeq;
+    int _capabilityEpoch;
+    PreferencesStore? _capabilityPrefsSource;
+    string _capabilityLoadedWorkspace = string.Empty;
+    string _capabilityLoadedCatalogUrl = string.Empty;
+    string _capabilityCatalogBaseUrl = string.Empty;
+    string _capabilityLoadingKey = string.Empty;
 
     // MCP 实时探测（临时态，不持久化；重载 / 工作区切换 / 编辑服务器后清理）
     public const int MaxProbeBatch = 8;
@@ -148,7 +181,7 @@ public sealed partial class AppStore
     public void SetExtensionsTab(string? tab)
     {
         string normalized = (tab ?? string.Empty).Trim().ToLowerInvariant();
-        if (normalized is not ("mcp" or "skills" or "plugins")) return;
+        if (normalized is not ("mcp" or "skills" or "plugins" or "library")) return;
         ExtensionsTab.Value = normalized;
     }
 
@@ -408,8 +441,473 @@ public sealed partial class AppStore
         ExtensionsMcpFormError.Value = string.Empty;
         ExtensionsPluginError.Value = string.Empty;
         ClearMcpProbeState();
+        ResetWorkspaceCapabilityLibrary();
         if (RightOpen.Value && RightTool.Value == "extensions")
+        {
             _ = EnsureExtensionsLoadedAsync(force: true);
+            if (string.Equals(ExtensionsTab.Value, "library", StringComparison.Ordinal))
+                _ = EnsureCapabilityLibraryLoadedAsync(force: true);
+        }
+    }
+
+    // ---------------------------------------------------------------- 能力库（Capability Library）
+
+    void EnsureCapabilityPrefsLoaded()
+    {
+        if (ReferenceEquals(_capabilityPrefsSource, _prefs)) return;
+        _capabilityPrefsSource = _prefs;
+        string url = string.Empty;
+        try
+        {
+            url = _prefs?.GetString(PrefLibraryCatalogUrl, string.Empty) ?? string.Empty;
+        }
+        catch
+        {
+            url = string.Empty;
+        }
+        CapabilityCatalogUrl.Value = (url ?? string.Empty).Trim();
+    }
+
+    void SaveCapabilityCatalogUrlPreference(string url)
+    {
+        try
+        {
+            _prefs?.SetString(PrefLibraryCatalogUrl, url ?? string.Empty);
+        }
+        catch
+        {
+            // 偏好写入失败不影响当前会话
+        }
+    }
+
+    void ResetWorkspaceCapabilityLibrary()
+    {
+        _capabilitySeq++;
+        _capabilityEpoch++;
+        _capabilityLoadedWorkspace = string.Empty;
+        _capabilityLoadedCatalogUrl = string.Empty;
+        _capabilityCatalogBaseUrl = string.Empty;
+        _capabilityLoadingKey = string.Empty;
+        CapabilityCatalogLoading.Value = false;
+        CapabilityCatalogError.Value = string.Empty;
+        CapabilityCatalog.Value = null;
+        CapabilityLibraryLoaded.Value = false;
+        InstalledCapabilities.Value = Array.Empty<InstalledCapability>();
+        CapabilityBusyId.Value = string.Empty;
+        CapabilityInstallProgress.Value = null;
+        CapabilityMessage.Value = string.Empty;
+        CapabilityError.Value = string.Empty;
+    }
+
+    public void SetCapabilityCatalogUrl(string? url)
+    {
+        CapabilityCatalogUrl.Value = CapabilityLibrary.ClipText((url ?? string.Empty).Trim(), CapabilityLibrary.MaxUrlLength);
+        if (CapabilityCatalogError.Value.Length > 0) CapabilityCatalogError.Value = string.Empty;
+    }
+
+    public void SetCapabilityLibraryQuery(string? query)
+    {
+        CapabilityLibraryQuery.Value = CapabilityLibrary.ClipText(query ?? string.Empty, 100);
+    }
+
+    public void SetCapabilityLibraryKindFilter(string? kind)
+    {
+        CapabilityLibraryKindFilter.Value = CapabilityLibrary.NormalizeKindFilter(kind);
+    }
+
+    public void ClearCapabilityLibraryErrors()
+    {
+        CapabilityError.Value = string.Empty;
+        CapabilityCatalogError.Value = string.Empty;
+    }
+
+    /// <summary>当前目录经搜索词与类型过滤后的能力包（保持目录原始顺序）。</summary>
+    public IReadOnlyList<CapabilityPack> FilteredCapabilityPacks() =>
+        CapabilityLibrary.FilterPacks(CapabilityCatalog.Value?.Packs, CapabilityLibraryQuery.Value, CapabilityLibraryKindFilter.Value);
+
+    public InstalledCapability? InstalledCapabilityOf(string? packId) =>
+        CapabilityLibrary.FindInstalled(InstalledCapabilities.Value, packId);
+
+    public CapabilityInstallStatus CapabilityStatusOf(CapabilityPack? pack) =>
+        CapabilityLibrary.GetInstallStatus(pack, InstalledCapabilityOf(pack?.Id));
+
+    public bool IsCapabilityBusy(string? packId) =>
+        !string.IsNullOrEmpty(packId) && string.Equals(CapabilityBusyId.Value, packId, StringComparison.Ordinal);
+
+    /// <summary>按当前目录地址与工作区加载能力目录与已安装清单；同一条件下已加载且非 force 时复用缓存。</summary>
+    public async Task EnsureCapabilityLibraryLoadedAsync(bool force = false)
+    {
+        if (_disposed) return;
+        EnsureCapabilityPrefsLoaded();
+        if (_host is not ICapabilityLibraryHost lib)
+        {
+            CapabilityCatalogLoading.Value = false;
+            CapabilityCatalogError.Value = CapabilityLibraryUnsupportedMessage;
+            CapabilityLibraryLoaded.Value = false;
+            return;
+        }
+        string ws = Workspace.Value ?? string.Empty;
+        string url = (CapabilityCatalogUrl.Value ?? string.Empty).Trim();
+        string key = ws + "\u001f" + url;
+        if (!force)
+        {
+            if (CapabilityLibraryLoaded.Value &&
+                CapabilityCatalog.Value is not null &&
+                string.Equals(_capabilityLoadedWorkspace, ws, StringComparison.Ordinal) &&
+                string.Equals(_capabilityLoadedCatalogUrl, url, StringComparison.Ordinal))
+                return;
+            if (CapabilityCatalogLoading.Value && string.Equals(_capabilityLoadingKey, key, StringComparison.Ordinal))
+                return;
+        }
+        int seq = ++_capabilitySeq;
+        _capabilityLoadingKey = key;
+        bool needCatalog = force || CapabilityCatalog.Value is null || !string.Equals(_capabilityLoadedCatalogUrl, url, StringComparison.Ordinal);
+        CapabilityCatalogLoading.Value = true;
+        CapabilityCatalogError.Value = string.Empty;
+        try
+        {
+            if (needCatalog)
+            {
+                var result = await lib.LoadCatalogAsync(url, CancellationToken.None).ConfigureAwait(false);
+                if (_disposed || seq != _capabilitySeq) return;
+                if (result is null)
+                {
+                    CapabilityCatalogError.Value = "加载能力目录失败";
+                }
+                else if (!result.Ok || result.Catalog is null)
+                {
+                    CapabilityCatalogError.Value = string.IsNullOrWhiteSpace(result.Error) ? "加载能力目录失败" : result.Error;
+                }
+                else
+                {
+                    CapabilityCatalog.Value = result.Catalog;
+                    _capabilityCatalogBaseUrl = result.BuiltIn
+                        ? string.Empty
+                        : (string.IsNullOrWhiteSpace(result.SourceUrl) ? url : result.SourceUrl);
+                    _capabilityLoadedCatalogUrl = url;
+                    CapabilityCatalogError.Value = string.Empty;
+                }
+            }
+            var installed = await lib.ListInstalledAsync(ws, CancellationToken.None).ConfigureAwait(false);
+            if (_disposed || seq != _capabilitySeq) return;
+            InstalledCapabilities.Value = installed ?? Array.Empty<InstalledCapability>();
+            _capabilityLoadedWorkspace = ws;
+            CapabilityLibraryLoaded.Value = true;
+        }
+        catch (Exception ex)
+        {
+            if (_disposed || seq != _capabilitySeq) return;
+            string msg = string.IsNullOrWhiteSpace(ex.Message) ? "能力库操作失败" : ex.Message;
+            if (needCatalog) CapabilityCatalogError.Value = msg;
+            else CapabilityError.Value = "读取已安装能力失败：" + msg;
+            CapabilityLibraryLoaded.Value = true;
+        }
+        finally
+        {
+            if (!_disposed && seq == _capabilitySeq)
+            {
+                CapabilityCatalogLoading.Value = false;
+                _capabilityLoadingKey = string.Empty;
+            }
+        }
+    }
+
+    /// <summary>从输入地址加载能力目录；地址为空表示使用内置离线目录。校验失败与加载错误以内联错误呈现。</summary>
+    public async Task<bool> LoadCatalogFromUrlAsync(string? url)
+    {
+        if (_disposed) return false;
+        EnsureCapabilityPrefsLoaded();
+        if (_host is not ICapabilityLibraryHost)
+        {
+            CapabilityCatalogError.Value = CapabilityLibraryUnsupportedMessage;
+            ShowToast(CapabilityLibraryUnsupportedMessage, "warn");
+            return false;
+        }
+        if (CapabilityCatalogLoading.Value) return false;
+        string trimmed = (url ?? string.Empty).Trim();
+        if (trimmed.Length > 0)
+        {
+            string validation = CapabilityLibrary.ValidateCatalogUrl(trimmed);
+            if (validation.Length > 0)
+            {
+                CapabilityCatalogError.Value = validation;
+                ShowToast(validation, "warn");
+                return false;
+            }
+        }
+        CapabilityCatalogUrl.Value = trimmed;
+        CapabilityMessage.Value = string.Empty;
+        CapabilityCatalogError.Value = string.Empty;
+        CapabilityError.Value = string.Empty;
+        if (!string.Equals(_capabilityLoadedCatalogUrl, trimmed, StringComparison.Ordinal))
+        {
+            CapabilityCatalog.Value = null;
+            _capabilityLoadedCatalogUrl = string.Empty;
+            _capabilityCatalogBaseUrl = string.Empty;
+        }
+        SaveCapabilityCatalogUrlPreference(trimmed);
+        await EnsureCapabilityLibraryLoadedAsync(force: true).ConfigureAwait(false);
+        if (_disposed) return false;
+        if (CapabilityCatalogError.Value.Length > 0)
+        {
+            ShowToast(CapabilityCatalogError.Value, "warn");
+            return false;
+        }
+        int count = CapabilityCatalog.Value?.Packs.Count ?? 0;
+        CapabilityMessage.Value = "已加载能力目录（" + count + " 个能力包）";
+        ShowToast(CapabilityMessage.Value, "ok");
+        return true;
+    }
+
+    public Task<bool> ResetCapabilityCatalogUrlAsync() => LoadCatalogFromUrlAsync(string.Empty);
+
+    void ReportCapabilityGuard(string message)
+    {
+        CapabilityError.Value = message;
+        ShowToast(message, "warn");
+    }
+
+    async Task RefreshExtensionsAfterCapabilityChangeAsync()
+    {
+        if (_disposed || _host is not IExtensionsHost) return;
+        _extensionsLoaded = false;
+        _extensionsLoadedWorkspace = string.Empty;
+        ClearMcpProbeState();
+        await EnsureExtensionsLoadedAsync(force: true).ConfigureAwait(false);
+    }
+
+    /// <summary>安装（或更新）能力包：校验忙 / 不支持 / 探测中守卫，更新进度、已安装列表与扩展快照。</summary>
+    public async Task<bool> InstallCapabilityAsync(string packId)
+    {
+        if (_disposed) return false;
+        if (_host is not ICapabilityLibraryHost lib)
+        {
+            CapabilityError.Value = CapabilityLibraryUnsupportedMessage;
+            ShowToast(CapabilityLibraryUnsupportedMessage, "warn");
+            return false;
+        }
+        if (CapabilityBusyId.Value.Length > 0)
+        {
+            ReportCapabilityGuard(CapabilityLibraryBusyMessage);
+            return false;
+        }
+        if (ExtensionsBusy.Value)
+        {
+            ReportCapabilityGuard(CapabilityLibraryExtensionBusyMessage);
+            return false;
+        }
+        if (McpProbeBusy.Value.Length > 0)
+        {
+            ReportCapabilityGuard(CapabilityLibraryProbeBusyMessage);
+            return false;
+        }
+        string id = (packId ?? string.Empty).Trim();
+        CapabilityPack? pack = null;
+        var packs = CapabilityCatalog.Value?.Packs;
+        if (packs is not null)
+        {
+            for (int i = 0; i < packs.Count; i++)
+            {
+                if (string.Equals(packs[i].Id, id, StringComparison.Ordinal))
+                {
+                    pack = packs[i];
+                    break;
+                }
+            }
+        }
+        if (pack is null)
+        {
+            CapabilityError.Value = "未找到能力包：" + id;
+            ShowToast(CapabilityError.Value, "warn");
+            return false;
+        }
+        var existing = InstalledCapabilityOf(pack.Id);
+        if (CapabilityLibrary.GetInstallStatus(pack, existing) == CapabilityInstallStatus.Installed)
+        {
+            CapabilityError.Value = "能力已安装：" + pack.Name + "；如需重装请先卸载";
+            ShowToast(CapabilityError.Value, "info");
+            return false;
+        }
+        string ws = Workspace.Value ?? string.Empty;
+        int epoch = _capabilityEpoch;
+        CapabilityBusyId.Value = pack.Id;
+        CapabilityError.Value = string.Empty;
+        CapabilityMessage.Value = string.Empty;
+        CapabilityInstallProgress.Value = new CapabilityDownloadProgress(pack.Id, "准备中", string.Empty, 0, 0, pack.SizeBytes);
+        var progress = new InlineProgress<CapabilityDownloadProgress>(p =>
+        {
+            if (_disposed || epoch != _capabilityEpoch) return;
+            if (!string.Equals(CapabilityBusyId.Value, pack.Id, StringComparison.Ordinal)) return;
+            CapabilityInstallProgress.Value = p;
+        });
+        try
+        {
+            var result = await lib.InstallPackAsync(ws, pack, _capabilityCatalogBaseUrl, progress, CancellationToken.None).ConfigureAwait(false);
+            if (_disposed || epoch != _capabilityEpoch) return false;
+            if (result is null)
+            {
+                CapabilityError.Value = "安装能力包失败";
+                ShowToast(CapabilityError.Value, "warn");
+                return false;
+            }
+            if (!result.Ok)
+            {
+                CapabilityError.Value = string.IsNullOrWhiteSpace(result.Error) ? "安装能力包失败" : result.Error;
+                ShowToast(CapabilityError.Value, "warn");
+                return false;
+            }
+            if (result.InstalledList is not null) InstalledCapabilities.Value = result.InstalledList;
+            string message = string.IsNullOrWhiteSpace(result.Message) ? "已安装能力：" + pack.Name : result.Message;
+            CapabilityMessage.Value = message;
+            CapabilityError.Value = string.Empty;
+            ShowToast(message, "ok");
+            await RefreshExtensionsAfterCapabilityChangeAsync().ConfigureAwait(false);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            if (_disposed || epoch != _capabilityEpoch) return false;
+            string msg = string.IsNullOrWhiteSpace(ex.Message) ? "安装能力包失败" : ex.Message;
+            CapabilityError.Value = msg;
+            ShowToast(msg, "warn");
+            return false;
+        }
+        finally
+        {
+            if (!_disposed && epoch == _capabilityEpoch)
+            {
+                CapabilityBusyId.Value = string.Empty;
+                CapabilityInstallProgress.Value = null;
+            }
+        }
+    }
+
+    /// <summary>卸载已安装能力包：只移除清单记录的文件与匹配配置，并刷新扩展快照与探测结果。</summary>
+    public async Task<bool> UninstallCapabilityAsync(string packId)
+    {
+        if (_disposed) return false;
+        if (_host is not ICapabilityLibraryHost lib)
+        {
+            CapabilityError.Value = CapabilityLibraryUnsupportedMessage;
+            ShowToast(CapabilityLibraryUnsupportedMessage, "warn");
+            return false;
+        }
+        if (CapabilityBusyId.Value.Length > 0)
+        {
+            ReportCapabilityGuard(CapabilityLibraryBusyMessage);
+            return false;
+        }
+        if (ExtensionsBusy.Value)
+        {
+            ReportCapabilityGuard(CapabilityLibraryExtensionBusyMessage);
+            return false;
+        }
+        if (McpProbeBusy.Value.Length > 0)
+        {
+            ReportCapabilityGuard(CapabilityLibraryProbeBusyMessage);
+            return false;
+        }
+        string id = (packId ?? string.Empty).Trim();
+        var existing = InstalledCapabilityOf(id);
+        if (existing is null)
+        {
+            CapabilityError.Value = "未安装能力：" + id;
+            ShowToast(CapabilityError.Value, "warn");
+            return false;
+        }
+        string ws = Workspace.Value ?? string.Empty;
+        int epoch = _capabilityEpoch;
+        CapabilityBusyId.Value = id;
+        CapabilityError.Value = string.Empty;
+        CapabilityMessage.Value = string.Empty;
+        CapabilityInstallProgress.Value = new CapabilityDownloadProgress(id, "卸载中", string.Empty, 50, 0, 0);
+        try
+        {
+            var result = await lib.UninstallPackAsync(ws, id, CancellationToken.None).ConfigureAwait(false);
+            if (_disposed || epoch != _capabilityEpoch) return false;
+            if (result is null)
+            {
+                CapabilityError.Value = "卸载能力包失败";
+                ShowToast(CapabilityError.Value, "warn");
+                return false;
+            }
+            if (!result.Ok)
+            {
+                CapabilityError.Value = string.IsNullOrWhiteSpace(result.Error) ? "卸载能力包失败" : result.Error;
+                ShowToast(CapabilityError.Value, "warn");
+                return false;
+            }
+            if (result.InstalledList is not null) InstalledCapabilities.Value = result.InstalledList;
+            string fallbackName = string.IsNullOrWhiteSpace(existing.Name) ? existing.Id : existing.Name;
+            string message = string.IsNullOrWhiteSpace(result.Message) ? "已卸载能力：" + fallbackName : result.Message;
+            CapabilityMessage.Value = message;
+            CapabilityError.Value = string.Empty;
+            ShowToast(message, "ok");
+            await RefreshExtensionsAfterCapabilityChangeAsync().ConfigureAwait(false);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            if (_disposed || epoch != _capabilityEpoch) return false;
+            string msg = string.IsNullOrWhiteSpace(ex.Message) ? "卸载能力包失败" : ex.Message;
+            CapabilityError.Value = msg;
+            ShowToast(msg, "warn");
+            return false;
+        }
+        finally
+        {
+            if (!_disposed && epoch == _capabilityEpoch)
+            {
+                CapabilityBusyId.Value = string.Empty;
+                CapabilityInstallProgress.Value = null;
+            }
+        }
+    }
+
+    /// <summary>仅重新读取已安装能力清单（不重新加载目录）。</summary>
+    public async Task<bool> RefreshInstalledAsync()
+    {
+        if (_disposed) return false;
+        if (_host is not ICapabilityLibraryHost lib)
+        {
+            CapabilityError.Value = CapabilityLibraryUnsupportedMessage;
+            return false;
+        }
+        try
+        {
+            var list = await lib.ListInstalledAsync(Workspace.Value ?? string.Empty, CancellationToken.None).ConfigureAwait(false);
+            if (_disposed) return false;
+            InstalledCapabilities.Value = list ?? Array.Empty<InstalledCapability>();
+            return true;
+        }
+        catch (Exception ex)
+        {
+            if (!_disposed)
+                CapabilityError.Value = "读取已安装能力失败：" + (string.IsNullOrWhiteSpace(ex.Message) ? "未知错误" : ex.Message);
+            return false;
+        }
+    }
+
+    sealed class InlineProgress<T> : IProgress<T>
+    {
+        readonly Action<T> _handler;
+
+        public InlineProgress(Action<T> handler)
+        {
+            _handler = handler;
+        }
+
+        public void Report(T value)
+        {
+            try
+            {
+                _handler(value);
+            }
+            catch
+            {
+                // 进度回调失败不影响宿主操作
+            }
+        }
     }
 
     // ---------------------------------------------------------------- MCP 探测（临时态）

@@ -322,7 +322,7 @@ public sealed class ExtensionsPanelTests
         Assert.Contains("https://mcp.context7.com/mcp", text);
         Assert.Contains("opencode.json", text);
         Assert.Equal(2, ByClass(root, "extensions-mcp-row").Count);
-        Assert.Equal(3, ByClass(root, "extensions-tab").Count);
+        Assert.Equal(4, ByClass(root, "extensions-tab").Count);
         Assert.Equal("2", ByClass(root, "extensions-tab-mcp").Single().ElementChildren.First(c => c.Classes.Contains("extensions-tab-count")).TextContent.Trim());
         // extensions 面板不显示「弹出为浮窗」按钮，仅保留收起按钮
         Assert.Single(ByClass(root, "dock-btn"));
@@ -655,7 +655,7 @@ public sealed class ExtensionsPanelTests
         Assert.Single(ByClass(errRoot, "extensions-banner-err"));
         Assert.Contains("缺少逗号", TreeText(errRoot));
         // 配置错误时仍可看到 Skills 列表入口
-        Assert.Equal(3, ByClass(errRoot, "extensions-tab").Count);
+        Assert.Equal(4, ByClass(errRoot, "extensions-tab").Count);
 
         // 不支持的宿主
         var (plainRoot, plainStore, _) = MountReady(new PlainHost(), ["--tool", "extensions"]);

@@ -1,0 +1,381 @@
+/* ============================== incoming-capability-library.css ==============================
+   Extensions Hub · 能力库（Capability Library）
+   仅使用 app.css 已有设计令牌（浅色默认，.dock-root.dark 自动继承），最小字号 11px，圆角 8-10px。 */
+
+.dock-root .extensions-library-tab {
+    gap: 10px;
+}
+
+.dock-root .lib-catalog-bar {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.dock-root .lib-url-input {
+    flex: 1;
+    min-width: 0;
+    height: 30px;
+    font-size: 12px;
+}
+
+.dock-root .lib-url-load {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    height: 30px;
+    padding: 0 10px;
+    border-radius: 8px;
+    border: 1px solid var(--accent-btn);
+    background: var(--accent-btn);
+    color: var(--accent-btn-ink);
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+    flex: 0 0 auto;
+}
+
+.dock-root .lib-url-load:hover {
+    filter: brightness(1.05);
+}
+
+.dock-root .lib-url-load.is-busy .app-ico {
+    animation: spin 1s linear infinite;
+}
+
+.dock-root .lib-url-load.is-disabled,
+.dock-root .lib-install-btn.is-disabled,
+.dock-root .lib-uninstall-btn.is-disabled {
+    opacity: 0.55;
+    cursor: default;
+}
+
+.dock-root .lib-url-reset {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 30px;
+    height: 30px;
+    flex: 0 0 auto;
+    border-radius: 8px;
+    border: 1px solid var(--line);
+    background: var(--panel);
+    color: var(--muted);
+    cursor: pointer;
+}
+
+.dock-root .lib-url-reset:hover {
+    color: var(--ink);
+    border-color: var(--line-2);
+}
+
+.dock-root .lib-url-hint {
+    font-size: 11px;
+    line-height: 1.6;
+    color: var(--muted);
+}
+
+.dock-root .lib-filters {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.dock-root .lib-search {
+    width: 100%;
+    height: 30px;
+    font-size: 12px;
+}
+
+.dock-root .lib-kinds {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex-wrap: wrap;
+}
+
+.dock-root .lib-kind {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 26px;
+    padding: 0 10px;
+    border-radius: 8px;
+    border: 1px solid var(--line);
+    background: var(--panel);
+    color: var(--muted);
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.dock-root .lib-kind:hover {
+    color: var(--ink);
+    border-color: var(--line-2);
+}
+
+.dock-root .lib-kind.is-on {
+    color: var(--run);
+    background: var(--accent-soft);
+    border-color: var(--accent-ring);
+}
+
+.dock-root .lib-summary {
+    font-size: 11px;
+    color: var(--muted);
+}
+
+.dock-root .lib-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.dock-root .extensions-library-tab .lib-pack {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 10px;
+    border-radius: 10px;
+    border: 1px solid var(--line);
+    background: var(--panel);
+}
+
+.dock-root .extensions-library-tab .lib-pack:hover {
+    border-color: var(--line-2);
+}
+
+.dock-root .extensions-library-tab .lib-pack.is-installed {
+    border-color: var(--accent-ring);
+    background: linear-gradient(0deg, var(--accent-soft), var(--accent-soft)), var(--panel);
+}
+
+.dock-root .extensions-library-tab .lib-pack.is-busy {
+    border-color: var(--run);
+}
+
+.dock-root .lib-pack-main {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+    flex: 1;
+}
+
+.dock-root .lib-pack-head {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+}
+
+.dock-root .lib-pack-name {
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--ink);
+    line-height: 1.4;
+    word-break: break-word;
+}
+
+.dock-root .lib-pack-version {
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--muted);
+}
+
+.dock-root .lib-kind-badge {
+    display: inline-flex;
+    align-items: center;
+    height: 20px;
+    padding: 0 7px;
+    border-radius: 8px;
+    font-size: 11px;
+    font-weight: 700;
+    border: 1px solid transparent;
+    background: var(--panel-3);
+    color: var(--ink-2);
+}
+
+.dock-root .lib-kind-badge-mcp {
+    color: var(--run);
+    background: var(--run-bg);
+}
+
+.dock-root .lib-kind-badge-skill {
+    color: var(--ok);
+    background: var(--ok-bg);
+}
+
+.dock-root .lib-kind-badge-plugin {
+    color: var(--violet);
+    background: var(--violet-bg);
+}
+
+.dock-root .lib-kind-badge-bundle {
+    color: var(--amber);
+    background: var(--amber-bg);
+}
+
+.dock-root .lib-installed-badge {
+    color: var(--ok);
+    background: var(--ok-bg);
+    border: 1px solid transparent;
+    border-radius: 8px;
+    padding: 1px 7px;
+    font-size: 11px;
+    font-weight: 600;
+}
+
+.dock-root .lib-update-badge {
+    color: var(--amber);
+    background: var(--amber-bg);
+    border: 1px solid transparent;
+    border-radius: 8px;
+    padding: 1px 7px;
+    font-size: 11px;
+    font-weight: 600;
+}
+
+.dock-root .lib-pack-id {
+    font-size: 11px;
+    color: var(--muted);
+    word-break: break-all;
+}
+
+.dock-root .lib-pack-desc {
+    font-size: 12px;
+    line-height: 1.55;
+    color: var(--ink-2);
+    word-break: break-word;
+}
+
+.dock-root .lib-pack-meta {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    font-size: 11px;
+    color: var(--faint);
+}
+
+.dock-root .lib-pack-sha {
+    font-family: "Cascadia Code", Consolas, monospace;
+    font-size: 11px;
+    color: var(--muted);
+}
+
+.dock-root .lib-pack-tags {
+    color: var(--muted);
+}
+
+.dock-root .lib-progress {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 2px;
+    padding: 5px 8px;
+    border-radius: 8px;
+    background: var(--run-bg);
+    color: var(--run);
+    font-size: 11px;
+    font-weight: 600;
+    word-break: break-word;
+}
+
+.dock-root .lib-pack-actions {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 6px;
+    flex: 0 0 auto;
+}
+
+.dock-root .extensions-library-tab .lib-install-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    height: 28px;
+    padding: 0 10px;
+    border-radius: 8px;
+    background: var(--accent-btn);
+    color: var(--accent-btn-ink);
+    border: 1px solid var(--accent-btn);
+    font-size: 11px;
+    font-weight: 600;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.dock-root .extensions-library-tab .lib-install-btn:hover {
+    filter: brightness(1.05);
+}
+
+.dock-root .extensions-library-tab .lib-update-btn {
+    background: var(--amber-bg);
+    color: var(--amber);
+    border-color: var(--amber);
+}
+
+.dock-root .extensions-library-tab .lib-uninstall-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    width: auto;
+    height: 28px;
+    padding: 0 9px;
+    border-radius: 8px;
+    border: 1px solid var(--line);
+    background: var(--panel);
+    color: var(--muted);
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.dock-root .extensions-library-tab .lib-uninstall-btn:hover {
+    color: var(--err);
+    background: var(--err-bg);
+    border-color: transparent;
+}
+
+.dock-root .lib-security {
+    display: flex;
+    align-items: flex-start;
+    gap: 6px;
+    padding: 8px 10px;
+    border-radius: 8px;
+    border: 1px solid var(--line);
+    background: var(--panel-2);
+    color: var(--muted);
+    font-size: 11px;
+    line-height: 1.6;
+}
+
+.dock-root .lib-security .app-ico {
+    flex: 0 0 auto;
+    margin-top: 2px;
+}
+
+.dock-root .lib-empty {
+    padding: 20px 14px;
+}
+
+.dock-root .lib-loading {
+    padding: 22px 14px;
+}
+
+@media (max-width: 520px) {
+    .dock-root .extensions-library-tab .lib-pack {
+        flex-direction: column;
+    }
+
+    .dock-root .lib-pack-actions {
+        flex-direction: row;
+        align-items: center;
+        width: 100%;
+    }
+}

@@ -77,6 +77,10 @@
                     <text>Plugins</text>
                     <span class="extensions-tab-count">@PluginsCount()</span>
                 </div>
+                <div class="@LibraryTabClass()" role="button" tabindex="0" title="能力库：按需加载并安装能力包" aria-label="能力库" @onclick="SelectLibraryTab">
+                    <text>能力库</text>
+                    <span class="extensions-tab-count">@LibraryCount()</span>
+                </div>
             </div>
 
             @if (Store.ExtensionsBusy.Value)
@@ -285,6 +289,149 @@
                     <text class="extensions-form-hint">发现路径：工作区 .opencode/skills/*/SKILL.md、.opencode/commands/*.md@(GlobalSkillHint())</text>
                 </div>
             }
+            else if (ActiveTab() == "library")
+            {
+                <div class="extensions-tab-body extensions-library-tab lib-panel">
+                    <div class="lib-catalog-bar">
+                        <input class="extensions-input lib-url-input" value="@Store.CapabilityCatalogUrl.Value" @oninput="OnLibraryUrlInput" @onkeydown="OnLibraryUrlKey" placeholder="能力目录 HTTPS 地址（留空使用内置离线目录）" />
+                        <div class="@LibraryLoadButtonClass()" role="button" tabindex="0" title="加载能力目录（HTTPS，8 秒超时，1 MB 上限）" aria-label="加载能力目录" @onclick="LoadLibraryFromUrl">
+                            <AppIcon Name="refresh" Class="ic-xs" />
+                            <text>@(Store.CapabilityCatalogLoading.Value ? "加载中…" : "加载目录")</text>
+                        </div>
+                        @if (HasCustomCatalogUrl())
+                        {
+                            <div class="lib-url-reset" role="button" tabindex="0" title="清空自定义目录地址并使用内置离线目录" aria-label="恢复内置目录" @onclick="ResetLibraryUrl">
+                                <AppIcon Name="x" Class="ic-xs" />
+                            </div>
+                        }
+                    </div>
+                    <text class="lib-url-hint">支持 HTTPS 能力目录；下载内容校验大小与 SHA-256 并原子写入工作区；不执行脚本；仅安装 MCP / Skill / Plugin 声明。留空使用内置离线目录。</text>
+
+                    @if (Store.CapabilityCatalogError.Value.Length > 0)
+                    {
+                        <div class="extensions-banner extensions-banner-err lib-error" role="alert">
+                            <AppIcon Name="alert" Class="ic-xs" />
+                            <text class="extensions-banner-text">@Store.CapabilityCatalogError.Value</text>
+                        </div>
+                    }
+                    @if (ShowCapabilityError())
+                    {
+                        <div class="extensions-banner extensions-banner-err lib-error lib-error-action" role="alert">
+                            <AppIcon Name="alert" Class="ic-xs" />
+                            <text class="extensions-banner-text">@Store.CapabilityError.Value</text>
+                        </div>
+                    }
+                    @if (Store.CapabilityMessage.Value.Length > 0)
+                    {
+                        <div class="extensions-banner extensions-banner-ok lib-message" role="status">
+                            <AppIcon Name="check-circle" Class="ic-xs" />
+                            <text class="extensions-banner-text">@Store.CapabilityMessage.Value</text>
+                        </div>
+                    }
+
+                    <div class="lib-filters">
+                        <input class="extensions-input lib-search" value="@Store.CapabilityLibraryQuery.Value" @oninput="OnLibrarySearchInput" placeholder="搜索能力包（名称 / ID / 描述 / 标签）" />
+                        <div class="lib-kinds" role="group" aria-label="能力类型筛选">
+                            <div class="@LibraryKindClass("all")" role="button" tabindex="0" title="全部能力包" aria-label="全部" @onclick="SelectLibraryKindAll"><text>全部</text></div>
+                            <div class="@LibraryKindClass("mcp")" role="button" tabindex="0" title="MCP 服务器" aria-label="MCP" @onclick="SelectLibraryKindMcp"><text>MCP</text></div>
+                            <div class="@LibraryKindClass("skill")" role="button" tabindex="0" title="Skills / Commands" aria-label="技能" @onclick="SelectLibraryKindSkill"><text>技能</text></div>
+                            <div class="@LibraryKindClass("plugin")" role="button" tabindex="0" title="opencode 插件" aria-label="插件" @onclick="SelectLibraryKindPlugin"><text>插件</text></div>
+                        </div>
+                    </div>
+
+                    @if (Store.CapabilityCatalogLoading.Value && Store.CapabilityCatalog.Value is null)
+                    {
+                        <div class="extensions-state extensions-loading lib-loading">
+                            <AppIcon Name="loader" Class="ic-sm extensions-spin" />
+                            <text class="extensions-state-title">正在加载能力目录…</text>
+                            <text class="extensions-state-sub">@(HasCustomCatalogUrl() ? "通过 HTTPS 获取目录并校验大小与格式。" : "读取内置离线能力目录并同步已安装清单。")</text>
+                        </div>
+                    }
+                    else if (Store.CapabilityCatalog.Value is null)
+                    {
+                        <div class="extensions-empty lib-empty">
+                            <AppIcon Name="layers" Class="ic-lg" />
+                            <text class="extensions-empty-title">@LibraryEmptyTitle()</text>
+                            <text class="extensions-empty-sub">@LibraryEmptySub()</text>
+                        </div>
+                    }
+                    else if (FilteredPacks().Count == 0)
+                    {
+                        <div class="extensions-empty lib-empty lib-empty-filter">
+                            <AppIcon Name="search" Class="ic-lg" />
+                            <text class="extensions-empty-title">没有匹配的能力包</text>
+                            <text class="extensions-empty-sub">尝试更换关键词或切换能力类型筛选。</text>
+                        </div>
+                    }
+                    else
+                    {
+                        <text class="lib-summary">显示 @(FilteredPacks().Count) / 共 @(LibraryCount()) 个能力包 · 已安装 @(InstalledCount()) 个</text>
+                        <div class="lib-list" role="list">
+                            @foreach (var pack in FilteredPacks())
+                            {
+                                <div @key="pack.Id" class="@LibraryPackClass(pack)" role="listitem">
+                                    <div class="lib-pack-main">
+                                        <div class="lib-pack-head">
+                                            <span class="@LibraryKindBadgeClass(pack)">@CapabilityLibrary.KindLabel(pack.Kind)</span>
+                                            <text class="lib-pack-name" title="@pack.Name">@pack.Name</text>
+                                            <span class="lib-pack-version">v@(pack.Version)</span>
+                                            @if (IsInstalled(pack))
+                                            {
+                                                <span class="lib-installed-badge extensions-badge">已安装</span>
+                                            }
+                                            @if (IsUpdateAvailable(pack))
+                                            {
+                                                <span class="lib-update-badge extensions-badge">可更新</span>
+                                            }
+                                        </div>
+                                        <text class="lib-pack-id" title="@pack.Id">@pack.Id@(AuthorText(pack))</text>
+                                        <text class="lib-pack-desc">@pack.Description</text>
+                                        <div class="lib-pack-meta">
+                                            <text class="lib-pack-size">@SizeText(pack)</text>
+                                            @if (ShaText(pack).Length > 0)
+                                            {
+                                                <text class="lib-pack-sha" title="@pack.Sha256">@ShaText(pack)</text>
+                                            }
+                                            @if (TagsText(pack).Length > 0)
+                                            {
+                                                <text class="lib-pack-tags">@TagsText(pack)</text>
+                                            }
+                                        </div>
+                                        @if (IsBusyPack(pack))
+                                        {
+                                            <div class="lib-progress" role="status" aria-live="polite">
+                                                <AppIcon Name="loader" Class="ic-xs extensions-spin" />
+                                                <text>@ProgressText(pack)</text>
+                                            </div>
+                                        }
+                                    </div>
+                                    <div class="lib-pack-actions">
+                                        @if (CanInstall(pack))
+                                        {
+                                            <div class="@LibraryInstallButtonClass(pack)" role="button" tabindex="0" title="@LibraryInstallTitle(pack)" aria-label="@("安装 " + pack.Name)" @onclick="() => InstallPack(pack.Id)">
+                                                <AppIcon Name="@(IsUpdateAvailable(pack) ? "refresh" : "plus")" Class="ic-xs" />
+                                                <text>@(IsUpdateAvailable(pack) ? "更新" : "安装")</text>
+                                            </div>
+                                        }
+                                        @if (IsInstalled(pack))
+                                        {
+                                            <div class="@LibraryUninstallButtonClass(pack)" role="button" tabindex="0" title="@("卸载 " + pack.Name)" aria-label="@("卸载 " + pack.Name)" @onclick="() => UninstallPack(pack.Id)">
+                                                <AppIcon Name="trash" Class="ic-xs" />
+                                                <text>卸载</text>
+                                            </div>
+                                        }
+                                    </div>
+                                </div>
+                            }
+                        </div>
+                    }
+
+                    <div class="lib-security">
+                        <AppIcon Name="shield" Class="ic-xs" />
+                        <text>安全说明：只安装目录声明的 MCP / Skill / Plugin 声明，不执行下载的脚本；文件路径限定在 .opencode/skills 与 .opencode/commands；写入失败会自动回滚。</text>
+                    </div>
+                </div>
+            }
             else
             {
                 <div class="extensions-tab-body extensions-plugins-tab">
@@ -361,6 +508,8 @@
     {
         base.OnMount();
         _ = Store.EnsureExtensionsLoadedAsync();
+        if (ActiveTab() == "library")
+            _ = Store.EnsureCapabilityLibraryLoadedAsync();
     }
 
     string ConfigPath()
@@ -373,7 +522,7 @@
     string ActiveTab()
     {
         string tab = Store.ExtensionsTab.Value ?? "mcp";
-        return tab is "mcp" or "skills" or "plugins" ? tab : "mcp";
+        return tab is "mcp" or "skills" or "plugins" or "library" ? tab : "mcp";
     }
 
     int McpCount() => Store.Extensions.Value?.McpServers.Count ?? 0;
@@ -403,10 +552,17 @@
     string McpTabClass() => TabClass("mcp");
     string SkillsTabClass() => TabClass("skills");
     string PluginsTabClass() => TabClass("plugins");
+    string LibraryTabClass() => TabClass("library") + " ext-tab-library";
 
     void SelectMcpTab() => Store.SetExtensionsTab("mcp");
     void SelectSkillsTab() => Store.SetExtensionsTab("skills");
     void SelectPluginsTab() => Store.SetExtensionsTab("plugins");
+
+    void SelectLibraryTab()
+    {
+        Store.SetExtensionsTab("library");
+        _ = Store.EnsureCapabilityLibraryLoadedAsync();
+    }
 
     string McpTransport() =>
         string.Equals(Store.ExtensionsMcpTransport.Value, "remote", StringComparison.OrdinalIgnoreCase) ? "remote" : "local";
@@ -695,5 +851,156 @@
     {
         if (Store.ExtensionsBusy.Value) return;
         _ = Store.RemovePluginAsync(name);
+    }
+
+    // ---------------------------------------------------------------- 能力库 UI
+
+    int LibraryCount() => Store.CapabilityCatalog.Value?.Packs.Count ?? 0;
+
+    int InstalledCount() => Store.InstalledCapabilities.Value?.Count ?? 0;
+
+    IReadOnlyList<CapabilityPack> FilteredPacks() => Store.FilteredCapabilityPacks();
+
+    bool HasCustomCatalogUrl() => (Store.CapabilityCatalogUrl.Value ?? string.Empty).Trim().Length > 0;
+
+    bool ShowCapabilityError() =>
+        Store.CapabilityError.Value.Length > 0 &&
+        !string.Equals(Store.CapabilityError.Value, Store.CapabilityCatalogError.Value, StringComparison.Ordinal);
+
+    string LibraryLoadButtonClass() =>
+        "lib-url-load" +
+        (Store.CapabilityCatalogLoading.Value || Store.CapabilityBusyId.Value.Length > 0 ? " is-busy is-disabled" : string.Empty);
+
+    string LibraryKindClass(string kind)
+    {
+        string active = string.Equals(Store.CapabilityLibraryKindFilter.Value, kind, StringComparison.Ordinal) ? " is-on" : string.Empty;
+        return "lib-kind lib-kind-" + kind + active;
+    }
+
+    void SetLibraryKind(string kind) => Store.SetCapabilityLibraryKindFilter(kind);
+    void SelectLibraryKindAll() => Store.SetCapabilityLibraryKindFilter("all");
+    void SelectLibraryKindMcp() => Store.SetCapabilityLibraryKindFilter("mcp");
+    void SelectLibraryKindSkill() => Store.SetCapabilityLibraryKindFilter("skill");
+    void SelectLibraryKindPlugin() => Store.SetCapabilityLibraryKindFilter("plugin");
+
+    InstalledCapability? InstalledOf(CapabilityPack pack) => Store.InstalledCapabilityOf(pack.Id);
+
+    bool IsInstalled(CapabilityPack pack) => InstalledOf(pack) is not null;
+
+    bool IsUpdateAvailable(CapabilityPack pack) => Store.CapabilityStatusOf(pack) == CapabilityInstallStatus.UpdateAvailable;
+
+    bool CanInstall(CapabilityPack pack) => Store.CapabilityStatusOf(pack) != CapabilityInstallStatus.Installed;
+
+    bool IsBusyPack(CapabilityPack pack) => Store.IsCapabilityBusy(pack.Id);
+
+    string LibraryPackClass(CapabilityPack pack)
+    {
+        string cls = "lib-pack extensions-row lib-pack-kind-" + CapabilityLibrary.KindText(pack.Kind);
+        if (IsInstalled(pack)) cls += " is-installed";
+        if (IsBusyPack(pack)) cls += " is-busy";
+        return cls;
+    }
+
+    static string LibraryKindBadgeClass(CapabilityPack pack) =>
+        "lib-kind-badge extensions-badge lib-kind-badge-" + CapabilityLibrary.KindText(pack.Kind);
+
+    string LibraryInstallButtonClass(CapabilityPack pack)
+    {
+        string cls = "lib-install-btn extensions-add-btn";
+        if (Store.CapabilityBusyId.Value.Length > 0 || Store.CapabilityCatalogLoading.Value) cls += " is-disabled";
+        if (IsUpdateAvailable(pack)) cls += " lib-update-btn";
+        return cls;
+    }
+
+    string LibraryUninstallButtonClass(CapabilityPack pack) =>
+        "lib-uninstall-btn extensions-icon-btn extensions-delete" +
+        (Store.CapabilityBusyId.Value.Length > 0 ? " is-disabled" : string.Empty);
+
+    string LibraryInstallTitle(CapabilityPack pack)
+    {
+        if (Store.CapabilityBusyId.Value.Length > 0) return "已有能力操作正在进行";
+        return IsUpdateAvailable(pack) ? "更新到 v" + pack.Version : "下载并安装到当前工作区";
+    }
+
+    static string AuthorText(CapabilityPack pack) =>
+        string.IsNullOrWhiteSpace(pack.Author) ? string.Empty : " · " + pack.Author;
+
+    static string SizeText(CapabilityPack pack) =>
+        pack.SizeBytes > 0 ? WorkspaceFiles.FormatSize(pack.SizeBytes) : "配置型";
+
+    static string ShaText(CapabilityPack pack) =>
+        string.IsNullOrWhiteSpace(pack.Sha256)
+            ? string.Empty
+            : "SHA-256 " + (pack.Sha256.Length > 12 ? pack.Sha256[..12] + "…" : pack.Sha256);
+
+    static string TagsText(CapabilityPack pack)
+    {
+        if (pack.Tags is null || pack.Tags.Count == 0) return string.Empty;
+        return "#" + string.Join(" #", pack.Tags);
+    }
+
+    string ProgressText(CapabilityPack pack)
+    {
+        var p = Store.CapabilityInstallProgress.Value;
+        if (p is null || !string.Equals(p.PackId, pack.Id, StringComparison.Ordinal)) return "处理中…";
+        if (p.Phase == "卸载中") return "正在卸载…";
+        if (p.Phase == "准备中") return "正在准备安装…";
+        if (p.Phase == "下载中")
+        {
+            string file = string.IsNullOrEmpty(p.File) ? string.Empty : " · " + p.File;
+            return "正在下载" + file + " " + p.Percent + "%";
+        }
+        if (p.Phase == "校验中") return "正在校验 SHA-256…";
+        if (p.Phase == "写入中") return "正在原子写入工作区…";
+        return string.IsNullOrEmpty(p.Phase) ? "处理中…" : p.Phase + "…";
+    }
+
+    string LibraryEmptyTitle()
+    {
+        if (!Store.CanUseCapabilityLibrary) return "当前宿主不支持能力库";
+        if (Store.CapabilityCatalogError.Value.Length > 0) return "能力目录加载失败";
+        if (Store.CapabilityCatalogLoading.Value) return "正在加载能力目录…";
+        return "还没有加载能力目录";
+    }
+
+    string LibraryEmptySub()
+    {
+        if (!Store.CanUseCapabilityLibrary) return Store.CapabilityCatalogError.Value;
+        if (Store.CapabilityCatalogError.Value.Length > 0) return "请检查目录地址或网络后点击「加载目录」重试；清空地址可使用内置离线目录。";
+        return "留空目录地址并点击「加载目录」即可使用内置离线目录，或填写 HTTPS 目录地址按需下载能力包。";
+    }
+
+    void OnLibraryUrlInput(InputEvent e) => Store.SetCapabilityCatalogUrl(e.Value);
+
+    void OnLibrarySearchInput(InputEvent e) => Store.SetCapabilityLibraryQuery(e.Value);
+
+    void OnLibraryUrlKey(KeyEvent e)
+    {
+        if (e.Key != "Enter" || e.IsComposing) return;
+        LoadLibraryFromUrl();
+    }
+
+    void LoadLibraryFromUrl()
+    {
+        if (Store.CapabilityCatalogLoading.Value) return;
+        _ = Store.LoadCatalogFromUrlAsync(Store.CapabilityCatalogUrl.Value);
+    }
+
+    void ResetLibraryUrl()
+    {
+        if (Store.CapabilityCatalogLoading.Value) return;
+        _ = Store.ResetCapabilityCatalogUrlAsync();
+    }
+
+    void InstallPack(string id)
+    {
+        if (Store.CapabilityBusyId.Value.Length > 0 || Store.ExtensionsBusy.Value || Store.McpProbeBusy.Value.Length > 0) return;
+        _ = Store.InstallCapabilityAsync(id);
+    }
+
+    void UninstallPack(string id)
+    {
+        if (Store.CapabilityBusyId.Value.Length > 0 || Store.ExtensionsBusy.Value || Store.McpProbeBusy.Value.Length > 0) return;
+        _ = Store.UninstallCapabilityAsync(id);
     }
 }
