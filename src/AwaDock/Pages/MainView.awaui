@@ -357,7 +357,7 @@
                                 <span class="dock-ico"><AppIcon Name="@RightToolIcon()" Class="ic-sm" /></span>
                                 <text class="dock-title">@RightToolTitle()</text>
                                 <span class="dock-grow"></span>
-                                @if (Store.RightTool.Value != "files" && Store.RightTool.Value != "extensions")
+                                @if (Store.RightTool.Value != "files" && Store.RightTool.Value != "extensions" && Store.RightTool.Value != "tools")
                                 {
                                     <div class="dock-btn" role="button" tabindex="0" title="@Store.T("dock.popout.title")" @onclick="() => Store.PopOutTool(Store.RightTool.Value)">
                                         <AppIcon Name="external" Class="ic-xs" />
@@ -387,6 +387,10 @@
                                 else if (Store.RightTool.Value == "extensions")
                                 {
                                     <ExtensionsPanel Store="Store" />
+                                }
+                                else if (Store.RightTool.Value == "tools")
+                                {
+                                    <ToolHubPanel Store="Store" />
                                 }
                                 else
                                 {

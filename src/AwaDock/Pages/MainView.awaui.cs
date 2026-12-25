@@ -576,13 +576,14 @@ public partial class MainView
         var s = Store.ActiveChat;
         int changes = Store.CurrentChanges().Count;
         int agents = s is null ? 0 : 1 + s.Items.Value.Count(i => i.Kind == ItemKind.Subagent);
-        // 右侧工具栏顺序：changes / git / files / extensions / agents / usage / terminal
+        // 右侧工具栏顺序：changes / git / files / extensions / tools / agents / usage / terminal
         return
         [
             new("changes", T("tool.changes"), "file-diff", changes),
             new("git", T("tool.git"), "git-branch", Store.Git.Value.Files.Count),
             new("files", T("tool.files"), "folder", 0),
             new("extensions", T("tool.extensions"), "layers", 0),
+            new("tools", "工具索引", "wrench", 0),
             new("agents", T("tool.agents"), "bot", agents),
             new("usage", T("tool.usage"), "bar-chart", 0),
             new("terminal", T("tool.terminal"), "terminal", 0),
@@ -612,6 +613,7 @@ public partial class MainView
             Store.ToggleTool(r.Tool);
             if (r.Tool == "files") _ = Store.EnsureWorkspaceFilesLoadedAsync();
             else if (r.Tool == "extensions") _ = Store.EnsureExtensionsLoadedAsync();
+            else if (r.Tool == "tools") _ = Store.EnsureToolHubLoadedAsync();
         }
     }
 
@@ -621,6 +623,7 @@ public partial class MainView
         "changes" => T("dock.changes.title"),
         "files" => T("dock.files.title"),
         "extensions" => T("dock.extensions.title"),
+        "tools" => "工具索引",
         "agents" => T("dock.agents.title"),
         "usage" => T("dock.usage.title"),
         _ => T("dock.default.title"),
@@ -632,6 +635,7 @@ public partial class MainView
         "changes" => "file-diff",
         "files" => "folder",
         "extensions" => "layers",
+        "tools" => "wrench",
         "agents" => "bot",
         "usage" => "bar-chart",
         _ => "wrench",

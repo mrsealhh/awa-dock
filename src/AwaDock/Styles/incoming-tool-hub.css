@@ -1,0 +1,887 @@
+/* Tool Hub（工具索引）面板样式 · 仅使用 app.css 设计令牌，浅色 / .dark 自动适配 */
+
+.dock-root .toolhub-panel {
+    gap: 10px;
+}
+
+.dock-root .toolhub-head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 11px;
+    border-radius: 10px;
+    border: 1px solid var(--line);
+    background: var(--panel-2);
+}
+
+.dock-root .toolhub-head-ico {
+    width: 34px;
+    height: 34px;
+    border-radius: 9px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 auto;
+    color: var(--run);
+    background: var(--accent-soft);
+}
+
+.dock-root .toolhub-head-copy {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    min-width: 0;
+    flex: 1;
+}
+
+.dock-root .toolhub-kicker {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    color: var(--muted);
+}
+
+.dock-root .toolhub-title {
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--ink);
+    line-height: 1.35;
+}
+
+.dock-root .toolhub-sub {
+    font-size: 11px;
+    color: var(--muted);
+    line-height: 1.5;
+    word-break: break-word;
+}
+
+.dock-root .toolhub-head-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex: 0 0 auto;
+}
+
+.dock-root .toolhub-refresh {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    height: 28px;
+    padding: 0 9px;
+    border-radius: 8px;
+    border: 1px solid var(--line);
+    background: var(--panel);
+    color: var(--ink-2);
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.dock-root .toolhub-refresh:hover {
+    border-color: var(--line-2);
+    color: var(--ink);
+}
+
+/* ---------------------------------------------------------------- 状态 / 摘要 */
+
+.dock-root .toolhub-state {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    text-align: center;
+    padding: 24px 14px;
+    border-radius: 10px;
+    border: 1px dashed var(--line-2);
+    background: var(--panel-2);
+}
+
+.dock-root .toolhub-state-title {
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--ink-2);
+}
+
+.dock-root .toolhub-state-sub {
+    font-size: 11px;
+    color: var(--muted);
+    line-height: 1.6;
+    max-width: 290px;
+    word-break: break-word;
+}
+
+.dock-root .toolhub-spin {
+    animation: spin 1s linear infinite;
+    color: var(--run);
+}
+
+.dock-root .toolhub-summary {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+}
+
+.dock-root .toolhub-summary-chip {
+    display: inline-flex;
+    align-items: center;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--ink-2);
+    background: var(--panel-2);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 2px 7px;
+    line-height: 1.5;
+    white-space: nowrap;
+}
+
+.dock-root .toolhub-summary-total {
+    color: var(--ink);
+}
+
+.dock-root .toolhub-summary-pinned {
+    color: var(--run);
+    background: var(--accent-soft);
+    border-color: transparent;
+}
+
+.dock-root .toolhub-summary-kinds {
+    color: var(--muted);
+}
+
+.dock-root .toolhub-summary-tokens {
+    color: var(--muted);
+}
+
+/* ---------------------------------------------------------------- 预算 */
+
+.dock-root .toolhub-budget {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 9px 10px;
+    border-radius: 10px;
+    border: 1px solid var(--line);
+    background: var(--panel);
+}
+
+.dock-root .toolhub-budget-copy {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+    flex: 1;
+}
+
+.dock-root .toolhub-budget-title {
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--ink);
+}
+
+.dock-root .toolhub-budget-sub {
+    font-size: 11px;
+    color: var(--muted);
+    line-height: 1.5;
+    word-break: break-word;
+}
+
+.dock-root .toolhub-budget-ctrl {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex: 0 0 auto;
+}
+
+.dock-root .toolhub-budget-btn {
+    width: 26px;
+    height: 26px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 8px;
+    border: 1px solid var(--line);
+    background: var(--panel-2);
+    color: var(--ink-2);
+    cursor: pointer;
+}
+
+.dock-root .toolhub-budget-btn:hover {
+    border-color: var(--line-2);
+    color: var(--ink);
+    background: var(--panel-3);
+}
+
+.dock-root .toolhub-budget-btn.is-disabled {
+    opacity: 0.42;
+    cursor: default;
+    pointer-events: none;
+}
+
+.dock-root .toolhub-budget-value {
+    min-width: 26px;
+    text-align: center;
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--ink);
+    font-variant-numeric: tabular-nums;
+}
+
+/* ---------------------------------------------------------------- 已固定 */
+
+.dock-root .toolhub-pinned {
+    display: flex;
+    align-items: flex-start;
+    gap: 7px;
+    padding: 8px 10px;
+    border-radius: 10px;
+    border: 1px solid var(--line);
+    background: var(--panel-2);
+}
+
+.dock-root .toolhub-pinned-label {
+    flex: 0 0 auto;
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--muted);
+    line-height: 24px;
+}
+
+.dock-root .toolhub-pinned-list {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    flex-wrap: wrap;
+    min-width: 0;
+    flex: 1;
+}
+
+.dock-root .toolhub-pinned-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    height: 24px;
+    max-width: 100%;
+    padding: 0 6px 0 8px;
+    border-radius: 8px;
+    border: 1px solid transparent;
+    background: var(--accent-soft);
+    color: var(--run);
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.dock-root .toolhub-pinned-chip:hover {
+    border-color: var(--accent-ring);
+}
+
+.dock-root .toolhub-pinned-chip.is-stale {
+    background: var(--warn-bg);
+    color: var(--warn);
+}
+
+.dock-root .toolhub-pinned-clear {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    height: 24px;
+    padding: 0 7px;
+    border-radius: 8px;
+    border: 1px solid var(--line);
+    background: var(--panel);
+    color: var(--muted);
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.dock-root .toolhub-pinned-clear:hover {
+    color: var(--err);
+    border-color: var(--line-2);
+}
+
+.dock-root .toolhub-pinned-empty {
+    align-items: center;
+    color: var(--muted);
+    font-size: 11px;
+    line-height: 1.6;
+}
+
+.dock-root .toolhub-pinned-empty .app-ico {
+    flex: 0 0 auto;
+    color: var(--run);
+}
+
+/* ---------------------------------------------------------------- 提示条 */
+
+.dock-root .toolhub-banner {
+    display: flex;
+    align-items: flex-start;
+    gap: 6px;
+    padding: 8px 10px;
+    border-radius: 8px;
+    font-size: 11px;
+    line-height: 1.55;
+}
+
+.dock-root .toolhub-banner .app-ico {
+    flex: 0 0 auto;
+    margin-top: 2px;
+}
+
+.dock-root .toolhub-banner-text {
+    flex: 1;
+    min-width: 0;
+    word-break: break-word;
+}
+
+.dock-root .toolhub-banner-warn {
+    background: var(--warn-bg);
+    color: var(--warn);
+}
+
+.dock-root .toolhub-banner-info {
+    background: var(--accent-soft);
+    color: var(--run);
+}
+
+/* ---------------------------------------------------------------- 搜索 / 类别筛选 */
+
+.dock-root .toolhub-search {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    height: 32px;
+    padding: 0 9px;
+    border-radius: 9px;
+    border: 1px solid var(--line);
+    background: var(--panel);
+    color: var(--muted);
+}
+
+.dock-root .toolhub-search:focus-within {
+    border-color: var(--accent-ring);
+    box-shadow: 0 0 0 2px var(--accent-soft);
+}
+
+.dock-root .toolhub-search-input {
+    flex: 1;
+    min-width: 0;
+    height: 28px;
+    border: 0;
+    outline: 0;
+    background: transparent;
+    color: var(--ink);
+    font-size: 12px;
+}
+
+.dock-root .toolhub-search-input::placeholder {
+    color: var(--faint);
+}
+
+.dock-root .toolhub-search-clear {
+    width: 22px;
+    height: 22px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 7px;
+    color: var(--muted);
+    cursor: pointer;
+    flex: 0 0 auto;
+}
+
+.dock-root .toolhub-search-clear:hover {
+    background: var(--panel-3);
+    color: var(--ink);
+}
+
+.dock-root .toolhub-kinds {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    flex-wrap: wrap;
+}
+
+.dock-root .toolhub-kind {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 26px;
+    padding: 0 9px;
+    border-radius: 8px;
+    border: 1px solid var(--line);
+    background: var(--panel);
+    color: var(--muted);
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.dock-root .toolhub-kind:hover {
+    color: var(--ink);
+    border-color: var(--line-2);
+}
+
+.dock-root .toolhub-kind.is-on {
+    background: var(--accent-soft);
+    border-color: transparent;
+    color: var(--run);
+}
+
+.dock-root .toolhub-kind-count {
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+}
+
+.dock-root .toolhub-kind.is-on .toolhub-kind-count {
+    color: var(--run);
+}
+
+.dock-root .toolhub-results-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+    padding: 2px 2px 0;
+}
+
+.dock-root .toolhub-results-count {
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--ink-2);
+}
+
+.dock-root .toolhub-results-hint {
+    font-size: 11px;
+    color: var(--muted);
+    line-height: 1.5;
+}
+
+.dock-root .toolhub-empty-ico {
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    color: var(--muted);
+}
+
+.dock-root .toolhub-reset {
+    display: inline-flex;
+    align-items: center;
+    height: 26px;
+    padding: 0 10px;
+    margin-top: 2px;
+    border-radius: 8px;
+    border: 1px solid var(--line-2);
+    background: var(--panel);
+    color: var(--ink-2);
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.dock-root .toolhub-reset:hover {
+    color: var(--ink);
+    background: var(--panel-3);
+}
+
+/* ---------------------------------------------------------------- 结果列表 */
+
+.dock-root .toolhub-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-height: 0;
+}
+
+.dock-root .toolhub-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 9px;
+    padding: 9px 10px;
+    border-radius: 10px;
+    border: 1px solid var(--line);
+    background: var(--panel);
+}
+
+.dock-root .toolhub-row:hover {
+    border-color: var(--line-2);
+}
+
+.dock-root .toolhub-row.is-pinned {
+    border-color: var(--accent-ring);
+    background: var(--panel);
+    box-shadow: inset 2px 0 0 var(--run);
+}
+
+.dock-root .toolhub-row.is-off {
+    opacity: 0.72;
+}
+
+.dock-root .toolhub-row-main {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 0;
+    flex: 1;
+}
+
+.dock-root .toolhub-row-head {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+    min-width: 0;
+}
+
+.dock-root .toolhub-badge {
+    display: inline-flex;
+    align-items: center;
+    height: 19px;
+    padding: 0 6px;
+    border-radius: 6px;
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 1;
+    white-space: nowrap;
+    flex: 0 0 auto;
+}
+
+.dock-root .toolhub-badge-mcp {
+    background: var(--accent-soft);
+    color: var(--run);
+}
+
+.dock-root .toolhub-badge-skill {
+    background: var(--violet-bg);
+    color: var(--violet);
+}
+
+.dock-root .toolhub-badge-plugin {
+    background: var(--amber-bg);
+    color: var(--amber);
+}
+
+.dock-root .toolhub-badge-local {
+    background: var(--ok-bg);
+    color: var(--ok);
+}
+
+.dock-root .toolhub-row-title {
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--ink);
+    line-height: 1.45;
+    word-break: break-word;
+}
+
+.dock-root .toolhub-row-name {
+    font-size: 11px;
+    color: var(--muted);
+    line-height: 1.4;
+    word-break: break-all;
+}
+
+.dock-root .toolhub-row-source {
+    font-size: 11px;
+    color: var(--muted);
+    line-height: 1.5;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 100%;
+}
+
+.dock-root .toolhub-row-desc {
+    font-size: 11px;
+    color: var(--ink-2);
+    line-height: 1.6;
+    word-break: break-word;
+}
+
+.dock-root .toolhub-row-tags {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex-wrap: wrap;
+    margin-top: 1px;
+}
+
+.dock-root .toolhub-row-tag {
+    display: inline-flex;
+    align-items: center;
+    height: 19px;
+    padding: 0 6px;
+    border-radius: 6px;
+    background: var(--panel-2);
+    border: 1px solid var(--line);
+    color: var(--muted);
+    font-size: 11px;
+    line-height: 1.4;
+}
+
+.dock-root .toolhub-row-tag.is-hit {
+    background: var(--accent-soft);
+    border-color: transparent;
+    color: var(--run);
+    font-weight: 600;
+}
+
+.dock-root .toolhub-row-match {
+    font-size: 11px;
+    color: var(--muted);
+    line-height: 1.5;
+    word-break: break-word;
+}
+
+.dock-root .toolhub-row-side {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 5px;
+    flex: 0 0 auto;
+}
+
+.dock-root .toolhub-row-score {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 24px;
+    height: 19px;
+    padding: 0 5px;
+    border-radius: 6px;
+    background: var(--panel-2);
+    color: var(--muted);
+    font-size: 11px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+}
+
+.dock-root .toolhub-pin-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    height: 26px;
+    padding: 0 8px;
+    border-radius: 8px;
+    border: 1px solid var(--line-2);
+    background: var(--panel);
+    color: var(--ink-2);
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.dock-root .toolhub-pin-btn:hover {
+    border-color: var(--accent-ring);
+    color: var(--run);
+}
+
+.dock-root .toolhub-pin-btn.is-pinned {
+    background: var(--accent-soft);
+    border-color: transparent;
+    color: var(--run);
+}
+
+.dock-root .toolhub-pin-btn.is-disabled {
+    opacity: 0.5;
+    cursor: default;
+}
+
+.dock-root .toolhub-pin-btn.is-disabled:hover {
+    border-color: var(--line-2);
+    color: var(--ink-2);
+}
+
+.dock-root .toolhub-more-hint {
+    font-size: 11px;
+    color: var(--muted);
+    text-align: center;
+    line-height: 1.5;
+    padding: 2px 0;
+}
+
+/* ---------------------------------------------------------------- 能力清单 */
+
+.dock-root .toolhub-manifest {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 10px;
+    border-radius: 10px;
+    border: 1px solid var(--line);
+    background: var(--panel-2);
+}
+
+.dock-root .toolhub-manifest-head {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+}
+
+.dock-root .toolhub-manifest-head-copy {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    min-width: 0;
+    flex: 1;
+}
+
+.dock-root .toolhub-manifest-title {
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--ink);
+}
+
+.dock-root .toolhub-manifest-sub {
+    font-size: 11px;
+    color: var(--muted);
+    line-height: 1.5;
+    word-break: break-word;
+}
+
+.dock-root .toolhub-manifest-tabs {
+    display: flex;
+    align-items: center;
+    gap: 3px;
+    padding: 3px;
+    border-radius: 8px;
+    border: 1px solid var(--line);
+    background: var(--panel);
+    flex: 0 0 auto;
+}
+
+.dock-root .toolhub-manifest-tab {
+    display: inline-flex;
+    align-items: center;
+    height: 24px;
+    padding: 0 8px;
+    border-radius: 6px;
+    color: var(--muted);
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.dock-root .toolhub-manifest-tab:hover {
+    color: var(--ink);
+}
+
+.dock-root .toolhub-manifest-tab.is-on {
+    background: var(--accent-soft);
+    color: var(--run);
+}
+
+.dock-root .toolhub-manifest-copy {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    height: 28px;
+    padding: 0 9px;
+    border-radius: 8px;
+    border: 1px solid var(--line-2);
+    background: var(--panel);
+    color: var(--ink-2);
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+    flex: 0 0 auto;
+}
+
+.dock-root .toolhub-manifest-copy:hover {
+    border-color: var(--accent-ring);
+    color: var(--run);
+}
+
+.dock-root .toolhub-manifest-copy.is-copied {
+    background: var(--ok-bg);
+    border-color: transparent;
+    color: var(--ok);
+}
+
+.dock-root .toolhub-manifest-code {
+    max-height: 280px;
+    overflow: auto;
+    padding: 9px 10px;
+    border-radius: 8px;
+    border: 1px solid var(--line);
+    background: var(--code-bg);
+    color: var(--ink-2);
+}
+
+.dock-root .toolhub-manifest-text {
+    display: block;
+    font-family: "Cascadia Code", "JetBrains Mono", Consolas, "SFMono-Regular", Menlo, monospace;
+    font-size: 11px;
+    line-height: 1.6;
+    white-space: pre-wrap;
+    word-break: break-word;
+    user-select: text;
+}
+
+.dock-root .toolhub-foot-note {
+    display: flex;
+    align-items: flex-start;
+    gap: 6px;
+    font-size: 11px;
+    color: var(--muted);
+    line-height: 1.6;
+}
+
+.dock-root .toolhub-foot-note .app-ico {
+    flex: 0 0 auto;
+    margin-top: 2px;
+    color: var(--muted);
+}
+
+.dock-root .toolhub-foot-note text {
+    flex: 1;
+    min-width: 0;
+    word-break: break-word;
+}
+
+/* ---------------------------------------------------------------- 深色微调 */
+
+.dock-root.dark .toolhub-row.is-pinned {
+    box-shadow: inset 2px 0 0 var(--run);
+}
+
+.dock-root.dark .toolhub-manifest-code {
+    background: var(--code-bg);
+    border-color: var(--line);
+}
+
+.dock-root.dark .toolhub-badge-mcp,
+.dock-root.dark .toolhub-kind.is-on,
+.dock-root.dark .toolhub-manifest-tab.is-on,
+.dock-root.dark .toolhub-pinned-chip,
+.dock-root.dark .toolhub-pin-btn.is-pinned,
+.dock-root.dark .toolhub-row-tag.is-hit,
+.dock-root.dark .toolhub-summary-pinned {
+    color: #9dbdff;
+}
+
+.dock-root.dark .toolhub-badge-skill {
+    color: #b8adff;
+}
+
+.dock-root.dark .toolhub-badge-plugin {
+    color: #f0b45a;
+}

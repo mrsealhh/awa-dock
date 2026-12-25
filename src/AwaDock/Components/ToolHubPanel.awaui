@@ -1,0 +1,541 @@
+@namespace AwaDock.Components
+@using AwaDock.Core
+
+<div class="panel-body toolhub-panel">
+    <div class="toolhub-head">
+        <span class="toolhub-head-ico"><AppIcon Name="wrench" Class="ic-sm" /></span>
+        <div class="toolhub-head-copy">
+            <text class="toolhub-kicker">按需加载 · 工具索引</text>
+            <text class="toolhub-title">工具索引</text>
+            <text class="toolhub-sub">@SummaryText()</text>
+        </div>
+        <div class="toolhub-head-actions">
+            <div class="toolhub-refresh" role="button" tabindex="0" title="按当前扩展配置与 MCP 探测结果重建索引" aria-label="刷新工具索引" @onclick="Refresh">
+                <AppIcon Name="refresh" Class="ic-xs" />
+                <text>刷新</text>
+            </div>
+        </div>
+    </div>
+
+    @if (!Store.ToolHubLoaded.Value)
+    {
+        <div class="toolhub-state toolhub-loading">
+            <AppIcon Name="loader" Class="ic-sm toolhub-spin" />
+            <text class="toolhub-state-title">正在构建工具索引…</text>
+            <text class="toolhub-state-sub">读取扩展配置与 MCP 探测结果，并合并内置能力。</text>
+        </div>
+    }
+    else
+    {
+        <div class="toolhub-summary" role="status">
+            <span class="toolhub-summary-chip toolhub-summary-total">索引 @Store.ToolHubEntries.Value.Count 个工具</span>
+            <span class="toolhub-summary-chip toolhub-summary-pinned">固定 @Store.ToolHubPinned.Value.Count / @Store.ToolHubBudget.Value</span>
+            <span class="toolhub-summary-chip toolhub-summary-kinds">@KindCountsText()</span>
+            <span class="toolhub-summary-chip toolhub-summary-tokens">清单 ~@ManifestTokens() tokens</span>
+        </div>
+
+        <div class="toolhub-budget">
+            <div class="toolhub-budget-copy">
+                <text class="toolhub-budget-title">固定预算</text>
+                <text class="toolhub-budget-sub">只有固定的工具会随能力清单直接导出（@Store.ToolHubPinned.Value.Count / @Store.ToolHubBudget.Value），其余工具由 Agent 按需搜索。</text>
+            </div>
+            <div class="toolhub-budget-ctrl" role="group" aria-label="固定工具预算">
+                <div class="@BudgetMinusClass()" role="button" tabindex="0" title="减少固定预算" aria-label="减少固定预算" @onclick="() => ChangeBudget(-1)">
+                    <AppIcon Name="minus" Class="ic-xs" />
+                </div>
+                <text class="toolhub-budget-value">@Store.ToolHubBudget.Value</text>
+                <div class="@BudgetPlusClass()" role="button" tabindex="0" title="增加固定预算" aria-label="增加固定预算" @onclick="() => ChangeBudget(1)">
+                    <AppIcon Name="plus" Class="ic-xs" />
+                </div>
+            </div>
+        </div>
+
+        @if (Store.ToolHubPinned.Value.Count > 0)
+        {
+            <div class="toolhub-pinned" role="group" aria-label="已固定工具">
+                <text class="toolhub-pinned-label">已固定</text>
+                <div class="toolhub-pinned-list">
+                    @foreach (var p in PinnedItems())
+                    {
+                        <span @key="p.Id" class="@PinnedChipClass(p)" role="button" tabindex="0" title="@("点击取消固定：" + p.Title)" aria-label="@("取消固定 " + p.Title)" @onclick="() => Unpin(p.Id)">
+                            <text>@p.Title</text>
+                            <AppIcon Name="x" Class="ic-xs" />
+                        </span>
+                    }
+                </div>
+                <div class="toolhub-pinned-clear" role="button" tabindex="0" title="清空全部固定工具" aria-label="清空全部固定工具" @onclick="ClearPins">
+                    <text>清空</text>
+                </div>
+            </div>
+        }
+        else
+        {
+            <div class="toolhub-pinned toolhub-pinned-empty">
+                <AppIcon Name="sparkles" Class="ic-xs" />
+                <text>尚未固定工具：清单只包含延迟加载说明；在下方搜索并点击「固定」，把常用工具加入清单。</text>
+            </div>
+        }
+
+        @if (StalePins().Count > 0)
+        {
+            <div class="toolhub-banner toolhub-banner-warn" role="status">
+                <AppIcon Name="alert" Class="ic-xs" />
+                <text class="toolhub-banner-text">@StalePinsText()</text>
+            </div>
+        }
+
+        @if (Store.ToolHubMessage.Value.Length > 0)
+        {
+            <div class="toolhub-banner toolhub-banner-info toolhub-message" role="status">
+                <AppIcon Name="@(Store.ToolHubCopied.Value ? "check-circle" : "sparkles")" Class="ic-xs" />
+                <text class="toolhub-banner-text">@Store.ToolHubMessage.Value</text>
+            </div>
+        }
+
+        <div class="toolhub-search">
+            <AppIcon Name="search" Class="ic-xs" />
+            <input class="toolhub-search-input" value="@Store.ToolHubQuery.Value" @oninput="OnQueryInput" @onkeydown="OnQueryKey" placeholder="搜索工具名、来源服务器、标签或描述…" />
+            @if (Store.ToolHubQuery.Value.Length > 0)
+            {
+                <div class="toolhub-search-clear" role="button" tabindex="0" title="清空搜索" aria-label="清空搜索" @onclick="ClearQuery">
+                    <AppIcon Name="x" Class="ic-xs" />
+                </div>
+            }
+        </div>
+
+        <div class="toolhub-kinds" role="group" aria-label="按类别筛选">
+            @foreach (var f in KindFilters())
+            {
+                <div @key="f.Key" class="@KindChipClass(f.Key)" role="button" tabindex="0" title="@("筛选：" + f.Label)" aria-label="@("筛选 " + f.Label)" @onclick="() => SelectKind(f.Key)">
+                    <text>@f.Label</text>
+                    <text class="toolhub-kind-count">@f.Count</text>
+                </div>
+            }
+        </div>
+
+        <div class="toolhub-results-head">
+            <text class="toolhub-results-count">@ResultsLabel()</text>
+            @if (Store.ToolHubQuery.Value.Trim().Length > 0)
+            {
+                <text class="toolhub-results-hint">名称精确 &gt; 前缀 &gt; 子串 &gt; 来源 / 标签 &gt; 描述</text>
+            }
+            else
+            {
+                <text class="toolhub-results-hint">空查询：已固定优先，其余按类别与名称排序</text>
+            }
+        </div>
+
+        @if (Store.ToolHubResults.Value.Count == 0)
+        {
+            <div class="toolhub-state toolhub-empty">
+                <span class="toolhub-empty-ico"><AppIcon Name="folder-search" Class="ic-sm" /></span>
+                <text class="toolhub-state-title">@EmptyTitle()</text>
+                <text class="toolhub-state-sub">@EmptyHint()</text>
+                @if (Store.ToolHubQuery.Value.Length > 0 || Store.ToolHubKindFilter.Value != "all")
+                {
+                    <div class="toolhub-reset" role="button" tabindex="0" title="重置搜索与类别筛选" aria-label="重置搜索与筛选" @onclick="ResetFilters">
+                        <text>重置搜索与筛选</text>
+                    </div>
+                }
+            </div>
+        }
+        else
+        {
+            <div class="toolhub-list" role="list" aria-label="工具列表">
+                @foreach (var r in Store.ToolHubResults.Value)
+                {
+                    <div @key="RowId(r)" class="@RowClass(r)" role="listitem" title="@RowTitle(r)">
+                        <div class="toolhub-row-main">
+                            <div class="toolhub-row-head">
+                                <span class="@RowBadgeClass(r)">@RowKindLabel(r)</span>
+                                <text class="toolhub-row-title">@RowTitleText(r)</text>
+                                @if (ShowName(r))
+                                {
+                                    <text class="toolhub-row-name">@RowName(r)</text>
+                                }
+                            </div>
+                            <text class="toolhub-row-source" title="@RowSource(r)">@RowSourceLabel(r)</text>
+                            <text class="toolhub-row-desc">@RowDesc(r)</text>
+                            @if (TagsOf(r).Count > 0)
+                            {
+                                <div class="toolhub-row-tags">
+                                    @foreach (var tag in TagsOf(r))
+                                    {
+                                        <span @key="tag" class="@TagClass(r, tag)">@tag</span>
+                                    }
+                                </div>
+                            }
+                            @if (MatchedText(r).Length > 0)
+                            {
+                                <text class="toolhub-row-match">@MatchedText(r)</text>
+                            }
+                        </div>
+                        <div class="toolhub-row-side">
+                            @if (r.Score > 0)
+                            {
+                                <span class="toolhub-row-score" title="搜索得分">@r.Score</span>
+                            }
+                            <div class="@PinButtonClass(r)" role="button" tabindex="0" title="@PinButtonTitle(r)" aria-label="@PinButtonAria(r)" @onclick="() => TogglePin(r)">
+                                <AppIcon Name="@(IsPinnedRow(r) ? "check" : "plus")" Class="ic-xs" />
+                                <text>@(IsPinnedRow(r) ? "取消固定" : "固定")</text>
+                            </div>
+                        </div>
+                    </div>
+                }
+            </div>
+            @if (Store.ToolHubResults.Value.Count >= ToolHub.DefaultSearchLimit && Store.ToolHubQuery.Value.Trim().Length == 0)
+            {
+                <text class="toolhub-more-hint">仅显示前 @ToolHub.DefaultSearchLimit 个工具，输入关键字可缩小范围。</text>
+            }
+        }
+
+        <div class="toolhub-manifest">
+            <div class="toolhub-manifest-head">
+                <div class="toolhub-manifest-head-copy">
+                    <text class="toolhub-manifest-title">能力清单预览</text>
+                    <text class="toolhub-manifest-sub">仅导出已固定工具 · @ManifestMeta()</text>
+                </div>
+                <div class="toolhub-manifest-tabs" role="tablist" aria-label="清单格式">
+                    <div class="@ManifestTabClass(ToolHubModeMarkdown)" role="button" tabindex="0" title="Markdown 能力清单" aria-label="Markdown 清单" @onclick="SetManifestMd">
+                        <text>Markdown</text>
+                    </div>
+                    <div class="@ManifestTabClass(ToolHubModeJson)" role="button" tabindex="0" title="JSON 能力清单" aria-label="JSON 清单" @onclick="SetManifestJson">
+                        <text>JSON</text>
+                    </div>
+                </div>
+                <div class="@CopyButtonClass()" role="button" tabindex="0" title="复制当前清单到剪贴板" aria-label="复制能力清单" @onclick="CopyManifest">
+                    <AppIcon Name="@(Store.ToolHubCopied.Value ? "check" : "file-text")" Class="ic-xs" />
+                    <text>@(Store.ToolHubCopied.Value ? "已复制" : "复制")</text>
+                </div>
+            </div>
+            <div class="@ManifestViewClass()" aria-label="能力清单文本">
+                <text class="toolhub-manifest-text">@Store.ToolHubManifest.Value</text>
+            </div>
+            <div class="panel-foot-note toolhub-foot-note">
+                <AppIcon Name="shield" Class="ic-xs" />
+                <text>工具不会一次性全部暴露给 Agent：固定工具进入清单，其他工具由 Agent 调用 tool_search（工具搜索）按需发现；清单与 tool_search 定义可直接交给 Agent 网关。</text>
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    public AppStore Store { get; set; } = null!;
+
+    const string ToolHubModeMarkdown = "md";
+    const string ToolHubModeJson = "json";
+
+    protected override void OnMount()
+    {
+        base.OnMount();
+        _ = Store.EnsureToolHubLoadedAsync();
+    }
+
+    sealed record FilterItem(string Key, string Label, int Count);
+    sealed record PinnedItem(string Id, string Title, bool InIndex);
+
+    // ---------------------------------------------------------------- header / summary
+
+    string SummaryText()
+    {
+        int total = Store.ToolHubEntries.Value.Count;
+        int pinned = Store.ToolHubPinned.Value.Count;
+        return "已索引 " + total + " 个工具 · 固定 " + pinned + "/" + Store.ToolHubBudget.Value + " · 延迟加载";
+    }
+
+    int ManifestTokens() => ToolHub.EstimateTokens(Store.ToolHubManifest.Value);
+
+    string KindCountsText()
+    {
+        int mcp = 0, skill = 0, plugin = 0, local = 0;
+        var entries = Store.ToolHubEntries.Value;
+        for (int i = 0; i < entries.Count; i++)
+        {
+            switch (entries[i].Kind)
+            {
+                case ToolKind.Mcp: mcp++; break;
+                case ToolKind.Skill: skill++; break;
+                case ToolKind.Plugin: plugin++; break;
+                default: local++; break;
+            }
+        }
+        return "MCP " + mcp + " · 技能 " + skill + " · 插件 " + plugin + " · 内置 " + local;
+    }
+
+    // ---------------------------------------------------------------- budget / pinned
+
+    bool CanDecreaseBudget() =>
+        Store.ToolHubBudget.Value > ToolHub.MinActiveTools &&
+        Store.ToolHubBudget.Value > Store.ToolHubPinned.Value.Count;
+
+    bool CanIncreaseBudget() => Store.ToolHubBudget.Value < ToolHub.MaxActiveToolsLimit;
+
+    string BudgetMinusClass() => "toolhub-budget-btn toolhub-budget-minus" + (CanDecreaseBudget() ? string.Empty : " is-disabled");
+    string BudgetPlusClass() => "toolhub-budget-btn toolhub-budget-plus" + (CanIncreaseBudget() ? string.Empty : " is-disabled");
+
+    void ChangeBudget(int delta)
+    {
+        if (delta < 0 && !CanDecreaseBudget()) return;
+        if (delta > 0 && !CanIncreaseBudget()) return;
+        Store.ChangeToolHubBudget(delta);
+    }
+
+    IReadOnlyList<PinnedItem> PinnedItems()
+    {
+        var list = new List<PinnedItem>();
+        var pinned = Store.ToolHubPinned.Value;
+        var entries = Store.ToolHubEntries.Value;
+        for (int i = 0; i < pinned.Count; i++)
+        {
+            string id = pinned[i];
+            bool found = false;
+            string title = id;
+            for (int e = 0; e < entries.Count; e++)
+            {
+                if (!string.Equals(entries[e].Id, id, StringComparison.Ordinal)) continue;
+                title = entries[e].Title.Length > 0 ? entries[e].Title : entries[e].Name;
+                found = true;
+                break;
+            }
+            list.Add(new PinnedItem(id, title, found));
+        }
+        return list;
+    }
+
+    string PinnedChipClass(PinnedItem p) => "toolhub-pinned-chip" + (p.InIndex ? string.Empty : " is-stale");
+
+    void Unpin(string id) => Store.ToggleToolHubPin(id);
+
+    void ClearPins() => Store.ClearToolHubPins();
+
+    IReadOnlyList<string> StalePins() => ToolHub.StalePins(Store.ToolHubEntries.Value, Store.ToolHubPinned.Value);
+
+    string StalePinsText()
+    {
+        var stale = StalePins();
+        int show = stale.Count > 3 ? 3 : stale.Count;
+        var sb = new System.Text.StringBuilder();
+        sb.Append("有 ").Append(stale.Count).Append(" 个固定项已不在索引中：");
+        for (int i = 0; i < show; i++)
+        {
+            if (i > 0) sb.Append("、");
+            sb.Append(stale[i]);
+        }
+        if (stale.Count > show) sb.Append(" 等");
+        sb.Append("（可能来自已移除的 MCP 服务器、技能或插件），可点击已固定标签取消。");
+        return sb.ToString();
+    }
+
+    // ---------------------------------------------------------------- search / kind filter
+
+    void OnQueryInput(InputEvent e) => Store.SetToolHubQuery(e.Value ?? string.Empty);
+
+    void OnQueryKey(KeyEvent e)
+    {
+        if (e.Key == "Escape" && Store.ToolHubQuery.Value.Length > 0)
+        {
+            ClearQuery();
+            return;
+        }
+        if (e.Key == "Enter" && !e.IsComposing)
+        {
+            // 搜索实时生效；回车仅触发一次状态同步，避免无意义的全局提交。
+            Store.SetToolHubQuery(Store.ToolHubQuery.Value);
+        }
+    }
+
+    void ClearQuery() => Store.SetToolHubQuery(string.Empty);
+
+    void ResetFilters()
+    {
+        Store.SetToolHubQuery(string.Empty);
+        Store.SetToolHubKindFilter("all");
+    }
+
+    IReadOnlyList<FilterItem> KindFilters()
+    {
+        var entries = Store.ToolHubEntries.Value;
+        int mcp = 0, skill = 0, plugin = 0, local = 0;
+        for (int i = 0; i < entries.Count; i++)
+        {
+            switch (entries[i].Kind)
+            {
+                case ToolKind.Mcp: mcp++; break;
+                case ToolKind.Skill: skill++; break;
+                case ToolKind.Plugin: plugin++; break;
+                default: local++; break;
+            }
+        }
+        return
+        [
+            new("all", "全部", entries.Count),
+            new("mcp", "MCP", mcp),
+            new("skill", "技能", skill),
+            new("plugin", "插件", plugin),
+            new("local", "内置", local),
+        ];
+    }
+
+    string KindChipClass(string key) =>
+        "toolhub-kind toolhub-kind-" + key + (Store.ToolHubKindFilter.Value == key ? " is-on" : string.Empty);
+
+    void SelectKind(string key) => Store.SetToolHubKindFilter(key);
+
+    string ResultsLabel()
+    {
+        int count = Store.ToolHubResults.Value.Count;
+        if (Store.ToolHubQuery.Value.Trim().Length > 0)
+            return "找到 " + count + " 个匹配工具";
+        return Store.ToolHubKindFilter.Value == "all"
+            ? "工具列表（" + count + " / 索引 " + Store.ToolHubEntries.Value.Count + "）"
+            : "工具列表（" + count + " 个）";
+    }
+
+    string EmptyTitle()
+    {
+        if (Store.ToolHubQuery.Value.Trim().Length > 0) return "没有匹配的工具";
+        if (Store.ToolHubKindFilter.Value != "all") return "当前类别下没有工具";
+        return "工具索引为空";
+    }
+
+    string EmptyHint()
+    {
+        if (Store.ToolHubQuery.Value.Trim().Length > 0)
+            return "换个关键字试试：英文支持空格分隔多个词与 snake_case / kebab-case / camelCase 互通，中文按子串匹配。";
+        if (Store.ToolHubKindFilter.Value != "all")
+            return "切换到其他类别或「全部」，也可以点击刷新重建索引。";
+        return "点击「刷新」重建索引，或在扩展中心探测 MCP 服务器以发现更多工具。";
+    }
+
+    // ---------------------------------------------------------------- rows
+
+    string RowId(ToolSearchResult r) => r.Entry.Id;
+    string RowKindLabel(ToolSearchResult r) => r.Entry.KindLabel;
+    string RowBadgeClass(ToolSearchResult r) => "toolhub-badge toolhub-badge-" + r.Entry.KindKey;
+    string RowTitleText(ToolSearchResult r) => r.Entry.Title.Length > 0 ? r.Entry.Title : r.Entry.Name;
+    bool ShowName(ToolSearchResult r) => !string.Equals(r.Entry.Title, r.Entry.Name, StringComparison.Ordinal);
+    string RowName(ToolSearchResult r) => r.Entry.Name;
+    string RowSource(ToolSearchResult r) => r.Entry.Source;
+    string RowSourceLabel(ToolSearchResult r)
+    {
+        string source = r.Entry.Source;
+        if (source.Length == 0) source = "未知来源";
+        return r.Entry.Kind switch
+        {
+            ToolKind.Mcp => "MCP 服务器：" + source,
+            ToolKind.Skill => "技能路径：" + source,
+            ToolKind.Plugin => "插件来源：" + source,
+            _ => "能力来源：" + source,
+        };
+    }
+    string RowDesc(ToolSearchResult r) => string.IsNullOrWhiteSpace(r.Entry.Description) ? "（无描述）" : r.Entry.Description;
+    IReadOnlyList<string> TagsOf(ToolSearchResult r) => r.Entry.Tags ?? Array.Empty<string>();
+    string RowTitle(ToolSearchResult r) => r.Entry.Id + " · " + RowDesc(r);
+    string RowClass(ToolSearchResult r) => "toolhub-row" + (IsPinnedRow(r) ? " is-pinned" : string.Empty) + (r.Entry.Enabled ? string.Empty : " is-off");
+
+    bool IsPinnedRow(ToolSearchResult r) => Store.IsToolHubPinned(r.Entry.Id);
+
+    bool CanPinMore() => Store.ToolHubPinned.Value.Count < Store.ToolHubBudget.Value;
+
+    string PinButtonClass(ToolSearchResult r)
+    {
+        bool pinned = IsPinnedRow(r);
+        string cls = "toolhub-pin-btn" + (pinned ? " is-pinned" : string.Empty);
+        if (!pinned && !CanPinMore()) cls += " is-disabled";
+        return cls;
+    }
+
+    string PinButtonTitle(ToolSearchResult r)
+    {
+        if (IsPinnedRow(r)) return "从能力清单中取消固定";
+        return CanPinMore() ? "固定到能力清单" : "固定预算已满，请先取消其他固定工具或提高预算";
+    }
+
+    string PinButtonAria(ToolSearchResult r) => (IsPinnedRow(r) ? "取消固定 " : "固定 ") + RowTitleText(r);
+
+    void TogglePin(ToolSearchResult r) => Store.ToggleToolHubPin(r.Entry.Id);
+
+    bool TagMatched(ToolSearchResult r, string tag)
+    {
+        bool tagField = false;
+        for (int i = 0; i < r.MatchedFields.Count; i++)
+        {
+            if (r.MatchedFields[i] == "tag") { tagField = true; break; }
+        }
+        if (!tagField) return false;
+        for (int i = 0; i < r.MatchedTerms.Count; i++)
+        {
+            string term = r.MatchedTerms[i];
+            if (term.Length > 0 && tag.IndexOf(term, StringComparison.OrdinalIgnoreCase) >= 0) return true;
+        }
+        return false;
+    }
+
+    string TagClass(ToolSearchResult r, string tag) => "toolhub-row-tag" + (TagMatched(r, tag) ? " is-hit" : string.Empty);
+
+    string MatchedText(ToolSearchResult r)
+    {
+        if (r.Score <= 0 || r.MatchedTerms.Count == 0) return string.Empty;
+        var fields = new System.Text.StringBuilder();
+        for (int i = 0; i < r.MatchedFields.Count; i++)
+        {
+            if (i > 0) fields.Append('/');
+            fields.Append(r.MatchedFields[i] switch
+            {
+                "name" => "名称",
+                "title" => "标题",
+                "id" => "ID",
+                "source" => "来源",
+                "tag" => "标签",
+                "description" => "描述",
+                "schema" => "Schema",
+                _ => r.MatchedFields[i],
+            });
+        }
+        return "命中 " + fields + " · 词：" + string.Join(" ", r.MatchedTerms);
+    }
+
+    // ---------------------------------------------------------------- manifest
+
+    string ManifestModeKey() => Store.ToolHubManifestMode.Value == ToolHubModeJson ? ToolHubModeJson : ToolHubModeMarkdown;
+
+    string ManifestMeta()
+    {
+        string mode = ManifestModeKey() == ToolHubModeJson ? "JSON" : "Markdown";
+        string text = Store.ToolHubManifest.Value;
+        return mode + " · " + text.Length + " 字符 · ~" + ToolHub.EstimateTokens(text) + " tokens";
+    }
+
+    string ManifestTabClass(string mode) =>
+        "toolhub-manifest-tab toolhub-manifest-" + mode + (ManifestModeKey() == mode ? " is-on" : string.Empty);
+
+    string ManifestViewClass() =>
+        "toolhub-manifest-code toolhub-manifest-view-" + ManifestModeKey() + (ManifestModeKey() == ToolHubModeJson ? " is-json" : " is-md");
+
+    string CopyButtonClass() => "toolhub-manifest-copy" + (Store.ToolHubCopied.Value ? " is-copied" : string.Empty);
+
+    void SetManifestMd() => Store.SetToolHubManifestMode(ToolHubModeMarkdown);
+
+    void SetManifestJson() => Store.SetToolHubManifestMode(ToolHubModeJson);
+
+    void CopyManifest() => _ = CopyManifestAsync();
+
+    async Task CopyManifestAsync()
+    {
+        string text = Store.ToolHubManifest.Value;
+        bool ok = false;
+        try
+        {
+            var platform = Platform;
+            if (platform is not null && text.Length > 0)
+                ok = await platform.Clipboard.SetTextAsync(text).ConfigureAwait(true);
+        }
+        catch
+        {
+            ok = false;
+        }
+        Store.MarkToolHubCopied(ok);
+    }
+
+    void Refresh() => Store.RefreshToolHub();
+}

@@ -303,8 +303,8 @@ public sealed class ExtensionsPanelTests
         var (root, store, _) = MountReady(host);
         Assert.Equal("changes", store.RightTool.Value);
         var rails = ByClass(root, "rail-btn");
-        Assert.Equal(7, rails.Count);
-        // 顺序：changes / git / files / extensions / agents / usage / terminal
+        Assert.Equal(8, rails.Count);
+        // 顺序：changes / git / files / extensions / tools / agents / usage / terminal
         Assert.True(Click(root, rails[3]));
         Assert.True(store.RightOpen.Value);
         Assert.Equal("extensions", store.RightTool.Value);

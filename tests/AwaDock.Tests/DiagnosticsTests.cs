@@ -158,8 +158,9 @@ public sealed class DiagnosticsTests
 
         // 点击底部终端图标打开底部面板，默认仍是终端页签
         var rails = ByClass(root, "rail-btn");
-        Assert.Equal(7, rails.Count);
-        Assert.True(Click(root, rails[6]));
+        Assert.Equal(8, rails.Count);
+        // 终端保持在最后（顺序：changes / git / files / extensions / tools / agents / usage / terminal）
+        Assert.True(Click(root, rails[7]));
         Assert.True(store.BottomOpen.Value);
         Assert.Equal(AppStore.TerminalTabTerminal, store.TerminalTab.Value);
         Assert.Contains("命令面板", TreeText(root));

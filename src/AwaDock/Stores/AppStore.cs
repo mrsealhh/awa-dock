@@ -428,8 +428,8 @@ public sealed partial class AppStore : IDisposable
 
     public void PopOutTool(string tool)
     {
-        // 扩展中心仅以右侧停靠面板呈现，不弹出为浮窗（DockEngine 固定工具类型不含扩展面板）。
-        if (tool == "extensions") return;
+        // 扩展中心 / 工具索引仅以右侧停靠面板呈现，不弹出为浮窗（DockEngine 固定工具类型不含这些面板）。
+        if (tool is "extensions" or "tools") return;
         (WindowKind kind, string title, string accent) = tool switch
         {
             "git" => (WindowKind.Git, "Git 分支与改动", "orange"),
