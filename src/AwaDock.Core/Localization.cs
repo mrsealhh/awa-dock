@@ -25,7 +25,7 @@ public static class Localization
 
     static readonly Dictionary<string, string> ZhStrings = new(StringComparer.Ordinal)
     {
-        ["brand.tagline"] = "AI coding workbench for C#, built on AwAUI",
+        ["brand.tagline"] = "本地优先的多 Agent 编程工作台",
 
         // ------------------------------------------------ titlebar / workspace
         ["titlebar.ws.title"] = "切换工作区（桌面端可选择本机文件夹）",
@@ -71,12 +71,12 @@ public static class Localization
         ["sidebar.archived.show"] = "已归档会话",
         ["sidebar.archived.hide"] = "隐藏已归档",
         ["sidebar.archived.badge"] = "已归档",
-        ["sidebar.footer.tagline"] = "AwAUI 24h 造物赛参赛作品",
+        ["sidebar.footer.tagline"] = "本地优先 · 多 Agent 编程工作台",
         ["sidebar.update.title"] = "发现新版本 v{0}，点击查看更新详情",
         ["sidebar.update"] = "有新版本 v{0}",
         ["sidebar.github.title"] = "打开 GitHub 仓库",
-        ["sidebar.online.title"] = "打开在线版（浏览器 WASM）",
-        ["sidebar.online"] = "在线版",
+        ["sidebar.online.title"] = "打开在线演示（浏览器 WebAssembly）",
+        ["sidebar.online"] = "在线演示",
         ["sidebar.collapse"] = "收起侧栏",
         ["sidebar.expand"] = "展开侧栏",
 
@@ -240,12 +240,12 @@ public static class Localization
         ["shortcuts.splitter.hint"] = "调整左右 / 上下分屏比例",
         ["shortcuts.tabClose"] = "点标签 ×",
         ["shortcuts.tabClose.hint"] = "关闭窗口视图，会话保留在侧栏",
-        ["settings.about.title"] = "把 AI Coding Agent 装进一张随你摆放的工作台",
-        ["settings.about.text1"] = "致敬 OMP Studio 的窗口化工作台体验：多会话并排、应用内浮窗、边缘吸附、六种布局模板；通过 Agent Client Protocol（ACP）直连本机 OpenCode（opencode acp），实时呈现思考、Markdown 回答、工具调用 Diff、权限请求、Token 用量与子 Agent 会话，全程本地运行、零数据上传。",
+        ["settings.about.title"] = "把 AI 编程 Agent 装进一张随你摆放的工作台",
+        ["settings.about.text1"] = "AwaDock 将多个 AI 编程 Agent 会话放进同一张可自由摆放的工作台：并排分屏、应用内浮窗、边缘吸附与七种布局模板。通过 Agent Client Protocol（ACP）直连本机 OpenCode（opencode acp），实时呈现思考、Markdown 回答、工具调用 Diff、权限请求、Token 用量与子 Agent 会话；全程本地运行，不上传代码与凭据。",
         ["settings.about.text2"] = "技术：.NET 10 / C# 14，AwAUI 0.3.8（纯 C# 原生 UI、Shadcn + Tailwind v4 设计令牌、DevTools），NativeAOT 单文件桌面端 + WebAssembly 浏览器端，无 WebView 套壳。Claude Code / Codex 检测到 ACP 适配器时自动切换协议，否则回退 JSONL 一次性执行。",
-        ["settings.about.text3"] = "AI 工具声明：本项目由 AI 编程助手（opencode + DeepSeek V4.1）在 AwAUI 24 小时 AI 造物赛中辅助完成；界面截图使用内置演示数据，不含任何真实账号或密钥。",
+        ["settings.about.text3"] = "开发说明：AwaDock 是独立实现的开源项目，开发过程使用 AI 编程助手辅助；界面截图与演示会话使用内置演示数据，不含任何真实账号或密钥。",
         ["settings.about.github"] = "GitHub 仓库",
-        ["settings.about.online"] = "在线试玩",
+        ["settings.about.online"] = "在线演示",
         ["settings.about.awaui"] = "AwAUI 官网",
         ["settings.foot.note"] = "本地优先，凭据沿用各 CLI 自身登录态，AwaDock 不保存任何密钥",
 
@@ -1085,7 +1085,7 @@ public static class Localization
 
     static readonly Dictionary<string, string> EnStrings = new(StringComparer.Ordinal)
     {
-        ["brand.tagline"] = "AI coding workbench for C#, built on AwAUI",
+        ["brand.tagline"] = "Local-first multi-agent coding workbench",
 
         // ------------------------------------------------ titlebar / workspace
         ["titlebar.ws.title"] = "Switch workspace (choose a local folder on desktop)",
@@ -1131,12 +1131,12 @@ public static class Localization
         ["sidebar.archived.show"] = "Archived Sessions",
         ["sidebar.archived.hide"] = "Hide Archived",
         ["sidebar.archived.badge"] = "Archived",
-        ["sidebar.footer.tagline"] = "AwAUI 24h Buildathon Entry",
+        ["sidebar.footer.tagline"] = "Local-first · Multi-agent coding workbench",
         ["sidebar.update.title"] = "New version v{0} available — click for details",
         ["sidebar.update"] = "New version v{0}",
         ["sidebar.github.title"] = "Open GitHub repository",
-        ["sidebar.online.title"] = "Open web app (browser WASM)",
-        ["sidebar.online"] = "Web App",
+        ["sidebar.online.title"] = "Open the live demo (browser WebAssembly)",
+        ["sidebar.online"] = "Live Demo",
         ["sidebar.collapse"] = "Collapse Sidebar",
         ["sidebar.expand"] = "Expand Sidebar",
 
@@ -1301,11 +1301,11 @@ public static class Localization
         ["shortcuts.tabClose"] = "Click tab ×",
         ["shortcuts.tabClose.hint"] = "Close window view; session stays in the sidebar",
         ["settings.about.title"] = "Put AI coding agents into a workbench you can arrange freely",
-        ["settings.about.text1"] = "Inspired by OMP Studio's windowed workbench: side-by-side sessions, in-app floating windows, edge snapping and six layout templates. Connects directly to local OpenCode (opencode acp) via the Agent Client Protocol (ACP), showing thinking, Markdown answers, tool-call diffs, permission requests, token usage and sub-agent sessions in real time — all local, with zero data upload.",
+        ["settings.about.text1"] = "AwaDock brings multiple AI coding agent sessions into one freely arrangeable workbench: side-by-side splits, in-app floating windows, edge snapping and seven layout templates. It connects directly to local OpenCode (opencode acp) over the Agent Client Protocol (ACP), showing thinking, Markdown answers, tool-call diffs, permission requests, token usage and sub-agent sessions in real time — all local, with no code or credential uploads.",
         ["settings.about.text2"] = "Tech: .NET 10 / C# 14, AwAUI 0.3.8 (pure C# native UI, Shadcn + Tailwind v4 design tokens, DevTools), NativeAOT single-file desktop + WebAssembly browser builds, no WebView shell. Claude Code / Codex switch to ACP automatically when an adapter is detected, otherwise they fall back to one-shot JSONL execution.",
-        ["settings.about.text3"] = "AI disclosure: this project was assisted by AI coding tools (opencode + DeepSeek V4.1) during the AwAUI 24-hour AI buildathon; screenshots use built-in demo data and contain no real accounts or keys.",
+        ["settings.about.text3"] = "Development note: AwaDock is an independently implemented open-source project developed with the assistance of AI coding tools; screenshots and demo sessions use built-in sample data and contain no real accounts or keys.",
         ["settings.about.github"] = "GitHub Repository",
-        ["settings.about.online"] = "Try Online",
+        ["settings.about.online"] = "Live Demo",
         ["settings.about.awaui"] = "AwAUI Website",
         ["settings.foot.note"] = "Local-first; credentials reuse each CLI's own login state and AwaDock stores no keys",
 

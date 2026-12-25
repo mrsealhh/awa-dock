@@ -160,7 +160,9 @@ public sealed class LocalizationTests
     [Fact]
     public void DefaultZhStrings_MatchExistingVisibleCopy()
     {
-        Assert.Equal("AI coding workbench for C#, built on AwAUI", Localization.T("brand.tagline"));
+        Assert.Equal("本地优先的多 Agent 编程工作台", Localization.T("brand.tagline"));
+        Assert.Equal("Local-first multi-agent coding workbench", Localization.T("brand.tagline", "en-US"));
+        Assert.Equal("本地优先 · 多 Agent 编程工作台", Localization.T("sidebar.footer.tagline"));
         Assert.Equal("新建会话", Localization.T("titlebar.new"));
         Assert.Equal("整理", Localization.T("layout.arrange"));
         Assert.Equal("单窗", Localization.T("layout.single"));

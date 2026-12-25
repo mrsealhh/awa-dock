@@ -358,7 +358,8 @@ public sealed class MainViewTests
         var text = TreeText(root);
         Assert.Contains("设置与关于", text);
         Assert.Contains("快捷键与手势", text);
-        Assert.Contains("AI 工具声明", text);
+        Assert.Contains("开发说明", text);
+        Assert.DoesNotContain("造物赛", text);
 
         // 点深色主题卡片（第 2 张）
         store.Dark.Value = true;
