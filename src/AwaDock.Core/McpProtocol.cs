@@ -33,6 +33,31 @@ public enum McpRpcKind
 /// <summary>MCP 工具列表中的单个工具（已清洗并裁剪）。</summary>
 public sealed record McpToolInfo(string Name, string Description, string InputSchemaPreview = "");
 
+/// <summary>MCP 服务器在 initialize 响应中声明的能力开关（tools / resources / prompts）。</summary>
+public sealed record McpServerCapabilities(bool Tools, bool Resources, bool Prompts)
+{
+    public static readonly McpServerCapabilities None = new(false, false, false);
+
+    public static readonly McpServerCapabilities ToolsOnly = new(true, false, false);
+
+    public bool Any => Tools || Resources || Prompts;
+}
+
+/// <summary>MCP 资源列表中的单个资源（已清洗并裁剪）。</summary>
+public sealed record McpResourceInfo(
+    string Uri,
+    string Name,
+    string Title = "",
+    string Description = "",
+    string MimeType = "");
+
+/// <summary>MCP 提示（prompt）列表中的单个提示（已清洗并裁剪）。</summary>
+public sealed record McpPromptInfo(
+    string Name,
+    string Title = "",
+    string Description = "",
+    int ArgumentsCount = 0);
+
 /// <summary>一个 MCP 服务器的一次探测结果（纯数据，可缓存展示）。</summary>
 public sealed record McpProbeResult(
     string ServerName,
@@ -46,10 +71,25 @@ public sealed record McpProbeResult(
     int ResourcesCount,
     string Error,
     int DurationMs,
-    string ProbedAtLabel)
+    string ProbedAtLabel,
+    McpServerCapabilities? ServerCapabilities = null,
+    string ServerInstructions = "",
+    int PromptsCount = 0,
+    IReadOnlyList<McpResourceInfo>? Resources = null,
+    IReadOnlyList<McpPromptInfo>? Prompts = null,
+    int ResourcePages = 0,
+    int PromptPages = 0,
+    IReadOnlyList<string>? PartialNotes = null)
 {
     public bool IsOk => Status == McpProbeStatus.Ok;
     public bool ToolsTruncated => ToolCount > Tools.Count;
+    public bool ResourcesTruncated => ResourcesCount > ResourceItems.Count;
+    public bool PromptsTruncated => PromptsCount > PromptItems.Count;
+    public McpServerCapabilities Capabilities => ServerCapabilities ?? McpServerCapabilities.None;
+    public IReadOnlyList<McpResourceInfo> ResourceItems => Resources ?? Array.Empty<McpResourceInfo>();
+    public IReadOnlyList<McpPromptInfo> PromptItems => Prompts ?? Array.Empty<McpPromptInfo>();
+    public IReadOnlyList<string> NoteItems => PartialNotes ?? Array.Empty<string>();
+    public bool HasNotes => NoteItems.Count > 0;
 }
 
 /// <summary>initialize 响应解析结果。</summary>
@@ -58,10 +98,21 @@ public sealed record McpInitializeResult(
     string ServerName,
     string ServerVersion,
     bool HasToolsCapability,
-    string InstructionsPreview = "");
+    string InstructionsPreview = "",
+    bool HasResourcesCapability = false,
+    bool HasPromptsCapability = false)
+{
+    public McpServerCapabilities Capabilities => new(HasToolsCapability, HasResourcesCapability, HasPromptsCapability);
+}
 
 /// <summary>tools/list 单页解析结果。</summary>
 public sealed record McpToolsPage(IReadOnlyList<McpToolInfo> Tools, string NextCursor);
+
+/// <summary>resources/list 单页解析结果。</summary>
+public sealed record McpResourcesPage(IReadOnlyList<McpResourceInfo> Resources, string NextCursor);
+
+/// <summary>prompts/list 单页解析结果。</summary>
+public sealed record McpPromptsPage(IReadOnlyList<McpPromptInfo> Prompts, string NextCursor);
 
 /// <summary>单行 JSON-RPC 消息的解析结果。</summary>
 public sealed record McpRpcParseResult(
@@ -334,8 +385,8 @@ public sealed class McpSseResponseCollector
 }
 
 /// <summary>
-/// MCP 协议纯逻辑：JSON-RPC 2.0 消息构建与解析、initialize / tools/list 结果清洗裁剪、
-/// 分页游标与数量上限、SSE 解析、远程 HTTP 请求构建、单行长度保护。
+/// MCP 协议纯逻辑：JSON-RPC 2.0 消息构建与解析、initialize / tools/list / resources/list / prompts/list
+/// 结果清洗裁剪、分页游标与数量上限、能力声明与服务器说明、SSE 解析、远程 HTTP 请求构建、单行长度保护。
 /// 不依赖进程、网络与反射序列化，NativeAOT / WASM 均可使用。
 /// </summary>
 public static class McpProtocol
@@ -356,7 +407,21 @@ public static class McpProtocol
     public const int MaxSchemaPreviewChars = 200;
     public const int MaxErrorChars = 300;
     public const int MaxServerFieldChars = 80;
-    public const int MaxInstructionsPreviewChars = 200;
+    public const int MaxInstructionsPreviewChars = 500;
+    public const int MaxResourcePages = 5;
+    public const int MaxResources = 30;
+    public const int MaxResourceCount = 100;
+    public const int MaxPromptPages = 5;
+    public const int MaxPrompts = 30;
+    public const int MaxPromptCount = 100;
+    public const int MaxCapNameChars = 80;
+    public const int MaxCapTitleChars = 80;
+    public const int MaxCapDescriptionChars = 240;
+    public const int MaxMimeTypeChars = 80;
+    public const int MaxResourceUriChars = 200;
+    public const int MaxPromptArgs = 99;
+    public const int MaxNotes = 6;
+    public const int MaxNoteChars = 160;
     public const int MaxCursorChars = 512;
     public const int MaxHttpHeaders = 32;
     public const int MaxHttpHeaderKeyChars = 80;
@@ -375,12 +440,18 @@ public static class McpProtocol
     public static string InitializedNotification() =>
         "{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}";
 
-    public static string ToolsListRequest(int id, string? cursor = null)
+    public static string ToolsListRequest(int id, string? cursor = null) => ListRequest(id, "tools/list", cursor);
+
+    public static string ResourcesListRequest(int id, string? cursor = null) => ListRequest(id, "resources/list", cursor);
+
+    public static string PromptsListRequest(int id, string? cursor = null) => ListRequest(id, "prompts/list", cursor);
+
+    static string ListRequest(int id, string method, string? cursor)
     {
         string c = cursor ?? string.Empty;
         if (c.Length > MaxCursorChars || HasUnsafeChar(c)) c = string.Empty;
         string parameters = c.Length == 0 ? "{}" : "{\"cursor\":" + J.Quote(c) + "}";
-        return "{\"jsonrpc\":\"2.0\",\"id\":" + Num(id) + ",\"method\":\"tools/list\",\"params\":" + parameters + "}";
+        return "{\"jsonrpc\":\"2.0\",\"id\":" + Num(id) + ",\"method\":\"" + method + "\",\"params\":" + parameters + "}";
     }
 
     public static string JsonRpcResult(int id, string? resultJson) =>
@@ -638,6 +709,9 @@ public static class McpProtocol
         return json!.Length <= MaxLineChars;
     }
 
+    static bool CapabilityFlag(JsonElement caps, string name) =>
+        caps.TryGetProperty(name, out var value) && value.ValueKind is JsonValueKind.Object or JsonValueKind.True;
+
     public static bool TryParseInitializeResult(string? resultJson, out McpInitializeResult info)
     {
         info = new McpInitializeResult(string.Empty, string.Empty, string.Empty, false, string.Empty);
@@ -653,10 +727,16 @@ public static class McpProtocol
             string serverVersion = SanitizeText(J.Str(serverInfo, "version"), MaxServerFieldChars);
             string instructions = SanitizeText(J.Str(root, "instructions"), MaxInstructionsPreviewChars);
             bool hasTools = false;
+            bool hasResources = false;
+            bool hasPrompts = false;
             JsonElement caps = J.Obj(root, "capabilities");
-            if (caps.ValueKind == JsonValueKind.Object && caps.TryGetProperty("tools", out var toolsCap))
-                hasTools = toolsCap.ValueKind is JsonValueKind.Object or JsonValueKind.True;
-            info = new McpInitializeResult(protocol, serverName, serverVersion, hasTools, instructions);
+            if (caps.ValueKind == JsonValueKind.Object)
+            {
+                hasTools = CapabilityFlag(caps, "tools");
+                hasResources = CapabilityFlag(caps, "resources");
+                hasPrompts = CapabilityFlag(caps, "prompts");
+            }
+            info = new McpInitializeResult(protocol, serverName, serverVersion, hasTools, instructions, hasResources, hasPrompts);
             return true;
         }
         catch (JsonException)
@@ -698,6 +778,96 @@ public static class McpProtocol
             if (root.TryGetProperty("nextCursor", out var cursorEl) && cursorEl.ValueKind == JsonValueKind.String)
                 nextCursor = SanitizeCursor(cursorEl.GetString());
             page = new McpToolsPage(list, nextCursor);
+            return true;
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+        catch (Exception)
+        {
+            return false;
+        }
+    }
+
+    public static bool TryParseResourcesListResult(string? resultJson, out McpResourcesPage page)
+    {
+        page = new McpResourcesPage(Array.Empty<McpResourceInfo>(), string.Empty);
+        if (!IsSmallJson(resultJson)) return false;
+        try
+        {
+            using var doc = JsonDocument.Parse(resultJson!);
+            var root = doc.RootElement;
+            if (root.ValueKind != JsonValueKind.Object) return false;
+            if (!root.TryGetProperty("resources", out var resourcesEl) || resourcesEl.ValueKind != JsonValueKind.Array) return false;
+
+            var list = new List<McpResourceInfo>();
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var item in resourcesEl.EnumerateArray())
+            {
+                if (list.Count >= MaxResourceCount) break;
+                if (item.ValueKind != JsonValueKind.Object) continue;
+                string uri = SanitizeText(J.Str(item, "uri"), MaxResourceUriChars);
+                if (uri.Length == 0 || !seen.Add(uri)) continue;
+                string name = SanitizeText(J.Str(item, "name"), MaxCapNameChars);
+                if (name.Length == 0) name = SanitizeText(uri, MaxCapNameChars);
+                string title = SanitizeText(J.Str(item, "title"), MaxCapTitleChars);
+                string description = SanitizeText(J.Str(item, "description"), MaxCapDescriptionChars);
+                string mime = SanitizeText(J.Str(item, "mimeType"), MaxMimeTypeChars);
+                list.Add(new McpResourceInfo(uri, name, title, description, mime));
+            }
+            string nextCursor = string.Empty;
+            if (root.TryGetProperty("nextCursor", out var cursorEl) && cursorEl.ValueKind == JsonValueKind.String)
+                nextCursor = SanitizeCursor(cursorEl.GetString());
+            page = new McpResourcesPage(list, nextCursor);
+            return true;
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+        catch (Exception)
+        {
+            return false;
+        }
+    }
+
+    public static bool TryParsePromptsListResult(string? resultJson, out McpPromptsPage page)
+    {
+        page = new McpPromptsPage(Array.Empty<McpPromptInfo>(), string.Empty);
+        if (!IsSmallJson(resultJson)) return false;
+        try
+        {
+            using var doc = JsonDocument.Parse(resultJson!);
+            var root = doc.RootElement;
+            if (root.ValueKind != JsonValueKind.Object) return false;
+            if (!root.TryGetProperty("prompts", out var promptsEl) || promptsEl.ValueKind != JsonValueKind.Array) return false;
+
+            var list = new List<McpPromptInfo>();
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var item in promptsEl.EnumerateArray())
+            {
+                if (list.Count >= MaxPromptCount) break;
+                if (item.ValueKind != JsonValueKind.Object) continue;
+                string name = SanitizeText(J.Str(item, "name"), MaxCapNameChars);
+                if (name.Length == 0 || !seen.Add(name)) continue;
+                string title = SanitizeText(J.Str(item, "title"), MaxCapTitleChars);
+                string description = SanitizeText(J.Str(item, "description"), MaxCapDescriptionChars);
+                int argsCount = 0;
+                if (item.TryGetProperty("arguments", out var argsEl) && argsEl.ValueKind == JsonValueKind.Array)
+                {
+                    foreach (var arg in argsEl.EnumerateArray())
+                    {
+                        if (argsCount >= MaxPromptArgs) break;
+                        if (arg.ValueKind == JsonValueKind.Object) argsCount++;
+                    }
+                }
+                list.Add(new McpPromptInfo(name, title, description, argsCount));
+            }
+            string nextCursor = string.Empty;
+            if (root.TryGetProperty("nextCursor", out var cursorEl) && cursorEl.ValueKind == JsonValueKind.String)
+                nextCursor = SanitizeCursor(cursorEl.GetString());
+            page = new McpPromptsPage(list, nextCursor);
             return true;
         }
         catch (JsonException)
@@ -759,6 +929,143 @@ public static class McpProtocol
         return list;
     }
 
+    /// <summary>
+    /// 把一页资源合并进聚合结果：按 sanitize 后的 uri 去重，totalCount 最多 maxCount，
+    /// collected 仅保留前 maxResources 个用于展示。返回本页新增的有效资源个数。
+    /// </summary>
+    public static int AccumulateResources(
+        IReadOnlyList<McpResourceInfo>? page,
+        List<McpResourceInfo> collected,
+        HashSet<string> seenUris,
+        ref int totalCount,
+        int maxResources = MaxResources,
+        int maxCount = MaxResourceCount)
+    {
+        if (page is null || collected is null || seenUris is null) return 0;
+        int displayLimit = Math.Max(0, maxResources);
+        int countLimit = Math.Max(0, maxCount);
+        int added = 0;
+        if (totalCount < 0) totalCount = 0;
+        foreach (var res in page)
+        {
+            if (totalCount >= countLimit) break;
+            if (res is null) continue;
+            string uri = SanitizeText(res.Uri, MaxResourceUriChars);
+            if (uri.Length == 0 || !seenUris.Add(uri)) continue;
+            totalCount++;
+            added++;
+            if (collected.Count < displayLimit)
+            {
+                string name = SanitizeText(res.Name, MaxCapNameChars);
+                if (name.Length == 0) name = SanitizeText(uri, MaxCapNameChars);
+                collected.Add(new McpResourceInfo(
+                    uri,
+                    name,
+                    SanitizeText(res.Title, MaxCapTitleChars),
+                    SanitizeText(res.Description, MaxCapDescriptionChars),
+                    SanitizeText(res.MimeType, MaxMimeTypeChars)));
+            }
+        }
+        return added;
+    }
+
+    /// <summary>
+    /// 把一页提示合并进聚合结果：按 sanitize 后的 name 去重，totalCount 最多 maxCount，
+    /// collected 仅保留前 maxPrompts 个用于展示。返回本页新增的有效提示个数。
+    /// </summary>
+    public static int AccumulatePrompts(
+        IReadOnlyList<McpPromptInfo>? page,
+        List<McpPromptInfo> collected,
+        HashSet<string> seenNames,
+        ref int totalCount,
+        int maxPrompts = MaxPrompts,
+        int maxCount = MaxPromptCount)
+    {
+        if (page is null || collected is null || seenNames is null) return 0;
+        int displayLimit = Math.Max(0, maxPrompts);
+        int countLimit = Math.Max(0, maxCount);
+        int added = 0;
+        if (totalCount < 0) totalCount = 0;
+        foreach (var prompt in page)
+        {
+            if (totalCount >= countLimit) break;
+            if (prompt is null) continue;
+            string name = SanitizeText(prompt.Name, MaxCapNameChars);
+            if (name.Length == 0 || !seenNames.Add(name)) continue;
+            totalCount++;
+            added++;
+            if (collected.Count < displayLimit)
+            {
+                int args = Math.Max(0, Math.Min(prompt.ArgumentsCount, MaxPromptArgs));
+                collected.Add(new McpPromptInfo(
+                    name,
+                    SanitizeText(prompt.Title, MaxCapTitleChars),
+                    SanitizeText(prompt.Description, MaxCapDescriptionChars),
+                    args));
+            }
+        }
+        return added;
+    }
+
+    static List<McpResourceInfo> CleanResources(IReadOnlyList<McpResourceInfo>? resources)
+    {
+        var list = new List<McpResourceInfo>();
+        if (resources is null) return list;
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var res in resources)
+        {
+            if (list.Count >= MaxResources) break;
+            if (res is null) continue;
+            string uri = SanitizeText(res.Uri, MaxResourceUriChars);
+            if (uri.Length == 0 || !seen.Add(uri)) continue;
+            string name = SanitizeText(res.Name, MaxCapNameChars);
+            if (name.Length == 0) name = SanitizeText(uri, MaxCapNameChars);
+            list.Add(new McpResourceInfo(
+                uri,
+                name,
+                SanitizeText(res.Title, MaxCapTitleChars),
+                SanitizeText(res.Description, MaxCapDescriptionChars),
+                SanitizeText(res.MimeType, MaxMimeTypeChars)));
+        }
+        return list;
+    }
+
+    static List<McpPromptInfo> CleanPrompts(IReadOnlyList<McpPromptInfo>? prompts)
+    {
+        var list = new List<McpPromptInfo>();
+        if (prompts is null) return list;
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var prompt in prompts)
+        {
+            if (list.Count >= MaxPrompts) break;
+            if (prompt is null) continue;
+            string name = SanitizeText(prompt.Name, MaxCapNameChars);
+            if (name.Length == 0 || !seen.Add(name)) continue;
+            int args = Math.Max(0, Math.Min(prompt.ArgumentsCount, MaxPromptArgs));
+            list.Add(new McpPromptInfo(
+                name,
+                SanitizeText(prompt.Title, MaxCapTitleChars),
+                SanitizeText(prompt.Description, MaxCapDescriptionChars),
+                args));
+        }
+        return list;
+    }
+
+    static List<string> CleanNotes(IReadOnlyList<string>? notes)
+    {
+        var list = new List<string>();
+        if (notes is null) return list;
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var note in notes)
+        {
+            if (list.Count >= MaxNotes) break;
+            string s = SanitizeText(note, MaxNoteChars);
+            if (s.Length == 0 || !seen.Add(s)) continue;
+            list.Add(s);
+        }
+        return list;
+    }
+
     public static McpProbeResult CreateSuccess(
         string? serverName,
         string? transport,
@@ -769,12 +1076,30 @@ public static class McpProtocol
         int totalToolCount,
         int resourcesCount,
         int durationMs,
-        DateTimeOffset probedAt)
+        DateTimeOffset probedAt,
+        McpServerCapabilities? capabilities = null,
+        string? instructions = null,
+        int promptsCount = 0,
+        IReadOnlyList<McpResourceInfo>? resources = null,
+        IReadOnlyList<McpPromptInfo>? prompts = null,
+        int resourcePages = 0,
+        int promptPages = 0,
+        IReadOnlyList<string>? partialNotes = null)
     {
         var cleanTools = CleanTools(tools);
         int count = Math.Max(totalToolCount, cleanTools.Count);
         if (count > MaxToolCount) count = MaxToolCount;
         if (count < 0) count = cleanTools.Count;
+        var cleanResources = CleanResources(resources);
+        int resCount = Math.Max(resourcesCount, cleanResources.Count);
+        if (resCount > MaxResourceCount) resCount = MaxResourceCount;
+        if (resCount < 0) resCount = cleanResources.Count;
+        var cleanPrompts = CleanPrompts(prompts);
+        int promptCount = Math.Max(promptsCount, cleanPrompts.Count);
+        if (promptCount > MaxPromptCount) promptCount = MaxPromptCount;
+        if (promptCount < 0) promptCount = cleanPrompts.Count;
+        int resPages = Math.Max(0, Math.Min(resourcePages, MaxResourcePages));
+        int promptPageCount = Math.Max(0, Math.Min(promptPages, MaxPromptPages));
         return new McpProbeResult(
             CleanServerKey(serverName),
             NormalizeTransport(transport),
@@ -784,10 +1109,18 @@ public static class McpProtocol
             SanitizeText(serverVersion, MaxServerFieldChars),
             count,
             cleanTools,
-            Math.Max(0, resourcesCount),
+            resCount,
             string.Empty,
             Math.Max(0, durationMs),
-            FormatProbedAt(probedAt));
+            FormatProbedAt(probedAt),
+            capabilities ?? McpServerCapabilities.None,
+            SanitizeText(instructions, MaxInstructionsPreviewChars),
+            promptCount,
+            cleanResources,
+            cleanPrompts,
+            resPages,
+            promptPageCount,
+            CleanNotes(partialNotes));
     }
 
     static string DefaultErrorMessage(McpProbeStatus status) => status switch
@@ -811,7 +1144,9 @@ public static class McpProtocol
         string? serverVersion = null,
         int toolCount = 0,
         IReadOnlyList<McpToolInfo>? tools = null,
-        int resourcesCount = 0)
+        int resourcesCount = 0,
+        McpServerCapabilities? capabilities = null,
+        string? instructions = null)
     {
         if (status == McpProbeStatus.Ok) status = McpProbeStatus.Error;
         string message = SanitizeText(error, MaxErrorChars);
@@ -829,10 +1164,18 @@ public static class McpProtocol
             SanitizeText(serverVersion, MaxServerFieldChars),
             count,
             cleanTools,
-            Math.Max(0, resourcesCount),
+            Math.Max(0, Math.Min(resourcesCount, MaxResourceCount)),
             message,
             Math.Max(0, durationMs),
-            FormatProbedAt(probedAt));
+            FormatProbedAt(probedAt),
+            capabilities ?? McpServerCapabilities.None,
+            SanitizeText(instructions, MaxInstructionsPreviewChars),
+            0,
+            Array.Empty<McpResourceInfo>(),
+            Array.Empty<McpPromptInfo>(),
+            0,
+            0,
+            Array.Empty<string>());
     }
 
     public static McpProbeResult DisabledResult(string? serverName, string? transport, DateTimeOffset probedAt) =>
@@ -885,18 +1228,38 @@ public static class McpProtocol
         return sb.ToString();
     }
 
+    /// <summary>能力数量摘要（仅正常结果）：例如「工具 4 · 资源 3 · 提示 2」。</summary>
+    public static string CapabilitySummary(McpProbeResult? result)
+    {
+        if (result is null || result.Status != McpProbeStatus.Ok) return string.Empty;
+        return "工具 " + result.ToolCount.ToString(CultureInfo.InvariantCulture) +
+               " · 资源 " + result.ResourcesCount.ToString(CultureInfo.InvariantCulture) +
+               " · 提示 " + result.PromptsCount.ToString(CultureInfo.InvariantCulture);
+    }
+
     public static string ToastText(McpProbeResult? result)
     {
         if (result is null) return "MCP 探测未返回结果";
         string name = result.ServerName.Length > 0 ? result.ServerName : "MCP";
         return result.Status switch
         {
-            McpProbeStatus.Ok => name + " 探测正常 · " + result.ToolCount.ToString(CultureInfo.InvariantCulture) + " 个工具",
+            McpProbeStatus.Ok => OkToastText(name, result),
             McpProbeStatus.Disabled => name + " 已禁用，未探测",
             McpProbeStatus.Timeout => name + " 探测超时（" + result.DurationMs.ToString(CultureInfo.InvariantCulture) + " ms）",
             McpProbeStatus.Unsupported => name + " 不支持探测",
             _ => name + " 探测失败：" + (result.Error.Length > 0 ? SanitizeText(result.Error, 120) : "未知错误"),
         };
+    }
+
+    static string OkToastText(string name, McpProbeResult result)
+    {
+        string text = name + " 探测正常 · " + result.ToolCount.ToString(CultureInfo.InvariantCulture) + " 个工具";
+        if (result.ResourcesCount > 0)
+            text += " · " + result.ResourcesCount.ToString(CultureInfo.InvariantCulture) + " 个资源";
+        if (result.PromptsCount > 0)
+            text += " · " + result.PromptsCount.ToString(CultureInfo.InvariantCulture) + " 个提示";
+        if (result.HasNotes) text += "（部分能力不可用）";
+        return text;
     }
 
     // ---------------------------------------------------------------- remote HTTP / SSE helpers

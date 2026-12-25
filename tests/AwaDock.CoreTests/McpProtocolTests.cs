@@ -711,4 +711,372 @@ public sealed class McpProtocolTests
         var nullReader = new McpLineReader(null, 32);
         Assert.True((await nullReader.ReadLineAsync(CancellationToken.None)).Eof);
     }
+
+    [Fact]
+    public void Builders_ListRequests_ForResourcesAndPrompts()
+    {
+        Assert.Equal(
+            "{\"jsonrpc\":\"2.0\",\"id\":12,\"method\":\"resources/list\",\"params\":{}}",
+            McpProtocol.ResourcesListRequest(12));
+        Assert.Equal(
+            "{\"jsonrpc\":\"2.0\",\"id\":13,\"method\":\"resources/list\",\"params\":{\"cursor\":\"res-1\"}}",
+            McpProtocol.ResourcesListRequest(13, "res-1"));
+        Assert.Equal(
+            "{\"jsonrpc\":\"2.0\",\"id\":14,\"method\":\"prompts/list\",\"params\":{}}",
+            McpProtocol.PromptsListRequest(14));
+        Assert.Equal(
+            "{\"jsonrpc\":\"2.0\",\"id\":15,\"method\":\"prompts/list\",\"params\":{\"cursor\":\"p-1\"}}",
+            McpProtocol.PromptsListRequest(15, "p-1"));
+
+        // 非法游标被忽略，引号正确转义
+        Assert.Equal(
+            "{\"jsonrpc\":\"2.0\",\"id\":16,\"method\":\"resources/list\",\"params\":{}}",
+            McpProtocol.ResourcesListRequest(16, "bad\ncursor"));
+        Assert.Equal(
+            "{\"jsonrpc\":\"2.0\",\"id\":17,\"method\":\"prompts/list\",\"params\":{}}",
+            McpProtocol.PromptsListRequest(17, new string('c', McpProtocol.MaxCursorChars + 1)));
+        using (var doc = JsonDocument.Parse(McpProtocol.PromptsListRequest(18, "a\"b\\c")))
+        {
+            var root = doc.RootElement;
+            Assert.Equal("prompts/list", root.GetProperty("method").GetString());
+            Assert.Equal("a\"b\\c", root.GetProperty("params").GetProperty("cursor").GetString());
+        }
+
+        // 新增常量上限
+        Assert.Equal(500, McpProtocol.MaxInstructionsPreviewChars);
+        Assert.Equal(5, McpProtocol.MaxResourcePages);
+        Assert.Equal(30, McpProtocol.MaxResources);
+        Assert.Equal(100, McpProtocol.MaxResourceCount);
+        Assert.Equal(5, McpProtocol.MaxPromptPages);
+        Assert.Equal(30, McpProtocol.MaxPrompts);
+        Assert.Equal(100, McpProtocol.MaxPromptCount);
+        Assert.Equal(240, McpProtocol.MaxCapDescriptionChars);
+        Assert.Equal(80, McpProtocol.MaxMimeTypeChars);
+    }
+
+    [Fact]
+    public void ParseInitializeResult_CapturesResourcesPromptsCapabilitiesAndInstructions()
+    {
+        string longInstructions = " line1\n" + new string('i', 900) + "\u0001 ";
+        string json = "{\"protocolVersion\":\"2024-11-05\",\"capabilities\":{\"tools\":{},\"resources\":{\"subscribe\":true,\"listChanged\":true},\"prompts\":true}," +
+                      "\"serverInfo\":{\"name\":\"ctx\",\"version\":\"2.0\"},\"instructions\":\"" + longInstructions.Replace("\n", "\\n").Replace("\u0001", "\\u0001") + "\"}";
+        Assert.True(McpProtocol.TryParseInitializeResult(json, out var info));
+        Assert.True(info.HasToolsCapability);
+        Assert.True(info.HasResourcesCapability);
+        Assert.True(info.HasPromptsCapability);
+        Assert.True(info.Capabilities.Tools);
+        Assert.True(info.Capabilities.Resources);
+        Assert.True(info.Capabilities.Prompts);
+        Assert.True(info.Capabilities.Any);
+        Assert.DoesNotContain('\u0001', info.InstructionsPreview);
+        Assert.DoesNotContain('\n', info.InstructionsPreview);
+        Assert.True(info.InstructionsPreview.Length <= McpProtocol.MaxInstructionsPreviewChars);
+        Assert.EndsWith("…", info.InstructionsPreview);
+
+        // 未声明 / false / 非对象非 true 的能力值均视为未声明
+        Assert.True(McpProtocol.TryParseInitializeResult(
+            "{\"capabilities\":{\"tools\":false,\"resources\":null,\"prompts\":\"yes\"}}", out var offInfo));
+        Assert.False(offInfo.HasToolsCapability);
+        Assert.False(offInfo.HasResourcesCapability);
+        Assert.False(offInfo.HasPromptsCapability);
+        Assert.False(offInfo.Capabilities.Any);
+
+        Assert.True(McpProtocol.TryParseInitializeResult("{\"capabilities\":[1,2]}", out var arrayCaps));
+        Assert.False(arrayCaps.Capabilities.Any);
+
+        Assert.True(McpProtocol.TryParseInitializeResult("{\"capabilities\":{\"resources\":true}}", out var resOnly));
+        Assert.True(resOnly.HasResourcesCapability);
+        Assert.False(resOnly.HasToolsCapability);
+        Assert.False(resOnly.HasPromptsCapability);
+    }
+
+    [Fact]
+    public void ParseResourcesListResult_SanitizesClipsAndSkipsMalformed()
+    {
+        string longUri = "file:///" + new string('u', 400);
+        string longDesc = "  read\n  file\u0001 " + new string('d', 600);
+        string longMime = "text/" + new string('m', 200);
+        string longTitle = new string('t', 200);
+        string json = "{\"resources\":[" +
+                      "{\"uri\":\"file:///a.txt\",\"name\":\" a\\u0001.txt \",\"title\":\"" + longTitle + "\",\"description\":\"" + longDesc.Replace("\n", "\\n").Replace("\u0001", "\\u0001") + "\",\"mimeType\":\" text/plain \"}," +
+                      "{\"uri\":\"file:///no-name\"}," +
+                      "{\"name\":\"missing-uri\"}," +
+                      "{\"uri\":\"\",\"name\":\"empty-uri\"}," +
+                      "{\"uri\":\"file:///a.txt\",\"name\":\"duplicate\"}," +
+                      "42," +
+                      "{\"uri\":\"" + longUri + "\",\"name\":\"" + longTitle + "\",\"mimeType\":\"" + longMime + "\"}" +
+                      "],\"nextCursor\":\"res-p2\"}";
+        Assert.True(McpProtocol.TryParseResourcesListResult(json, out var page));
+        Assert.Equal("res-p2", page.NextCursor);
+        Assert.Equal(3, page.Resources.Count);
+
+        var first = page.Resources[0];
+        Assert.Equal("file:///a.txt", first.Uri);
+        Assert.Equal("a .txt", first.Name);
+        Assert.Equal(McpProtocol.MaxCapTitleChars, first.Title.Length);
+        Assert.EndsWith("…", first.Title);
+        Assert.StartsWith("read file ", first.Description);
+        Assert.EndsWith("…", first.Description);
+        Assert.DoesNotContain('\u0001', first.Description);
+        Assert.Equal(McpProtocol.MaxCapDescriptionChars, first.Description.Length);
+        Assert.Equal("text/plain", first.MimeType);
+
+        var fallback = page.Resources[1];
+        Assert.Equal("file:///no-name", fallback.Uri);
+        Assert.Equal("file:///no-name", fallback.Name);
+        Assert.Equal(string.Empty, fallback.Description);
+
+        var clipped = page.Resources[2];
+        Assert.True(clipped.Uri.Length <= McpProtocol.MaxResourceUriChars);
+        Assert.EndsWith("…", clipped.Uri);
+        Assert.True(clipped.Name.Length <= McpProtocol.MaxCapNameChars);
+        Assert.True(clipped.MimeType.Length <= McpProtocol.MaxMimeTypeChars);
+        Assert.EndsWith("…", clipped.MimeType);
+
+        // 空数组合法；非法 nextCursor 丢弃以停止分页
+        Assert.True(McpProtocol.TryParseResourcesListResult("{\"resources\":[]}", out var emptyPage));
+        Assert.Empty(emptyPage.Resources);
+        Assert.Equal(string.Empty, emptyPage.NextCursor);
+        Assert.True(McpProtocol.TryParseResourcesListResult("{\"resources\":[],\"nextCursor\":\"bad\\ncursor\"}", out var badCursor));
+        Assert.Equal(string.Empty, badCursor.NextCursor);
+        Assert.True(McpProtocol.TryParseResourcesListResult("{\"resources\":[],\"nextCursor\":\"" + new string('c', McpProtocol.MaxCursorChars + 1) + "\"}", out var longCursor));
+        Assert.Equal(string.Empty, longCursor.NextCursor);
+        Assert.True(McpProtocol.TryParseResourcesListResult("{\"resources\":[],\"nextCursor\":42}", out var numericCursor));
+        Assert.Equal(string.Empty, numericCursor.NextCursor);
+
+        // 缺 resources / 类型错误 / 非 JSON 均无效
+        Assert.False(McpProtocol.TryParseResourcesListResult("{\"nextCursor\":\"x\"}", out _));
+        Assert.False(McpProtocol.TryParseResourcesListResult("{\"resources\":{}}", out _));
+        Assert.False(McpProtocol.TryParseResourcesListResult("{\"resources\":\"x\"}", out _));
+        Assert.False(McpProtocol.TryParseResourcesListResult("[1]", out _));
+        Assert.False(McpProtocol.TryParseResourcesListResult("garbage", out _));
+        Assert.False(McpProtocol.TryParseResourcesListResult(null, out _));
+
+        // 单页资源数量上限 100
+        var many = new StringBuilder("{\"resources\":[");
+        for (int i = 0; i < McpProtocol.MaxResourceCount + 15; i++)
+        {
+            if (i > 0) many.Append(',');
+            many.Append("{\"uri\":\"file:///r").Append(i).Append("\"}");
+        }
+        many.Append("]}");
+        Assert.True(McpProtocol.TryParseResourcesListResult(many.ToString(), out var capped));
+        Assert.Equal(McpProtocol.MaxResourceCount, capped.Resources.Count);
+    }
+
+    [Fact]
+    public void ParsePromptsListResult_CountsArgumentsSanitizesAndCaps()
+    {
+        string longDesc = "  prompt\n desc\u0002 " + new string('d', 600);
+        string longTitle = new string('t', 200);
+        var manyArgs = new StringBuilder("{\"prompts\":[{\"name\":\"too-many\",\"arguments\":[");
+        for (int i = 0; i < McpProtocol.MaxPromptArgs + 20; i++)
+        {
+            if (i > 0) manyArgs.Append(',');
+            manyArgs.Append("{\"name\":\"a").Append(i).Append("\"}");
+        }
+        manyArgs.Append("]}]}");
+        Assert.True(McpProtocol.TryParsePromptsListResult(manyArgs.ToString(), out var manyPage));
+        Assert.Equal(McpProtocol.MaxPromptArgs, manyPage.Prompts[0].ArgumentsCount);
+
+        string json = "{\"prompts\":[" +
+                      "{\"name\":\" review \",\"title\":\"" + longTitle + "\",\"description\":\"" + longDesc.Replace("\n", "\\n").Replace("\u0002", "\\u0002") + "\",\"arguments\":[{\"name\":\"a\"},{\"name\":\"b\"},\"skip\"]}," +
+                      "{\"name\":\"no-args\"}," +
+                      "{\"name\":\"\"}," +
+                      "{\"name\":\"review\",\"description\":\"duplicate\"}," +
+                      "{\"name\":\"bad-args\",\"arguments\":\"nope\"}," +
+                      "42" +
+                      "],\"nextCursor\":\"prompt-p2\"}";
+        Assert.True(McpProtocol.TryParsePromptsListResult(json, out var page));
+        Assert.Equal("prompt-p2", page.NextCursor);
+        Assert.Equal(3, page.Prompts.Count);
+
+        var first = page.Prompts[0];
+        Assert.Equal("review", first.Name);
+        Assert.Equal(McpProtocol.MaxCapTitleChars, first.Title.Length);
+        Assert.EndsWith("…", first.Title);
+        Assert.Equal(2, first.ArgumentsCount);
+        Assert.DoesNotContain('\u0002', first.Description);
+        Assert.DoesNotContain('\n', first.Description);
+        Assert.True(first.Description.Length <= McpProtocol.MaxCapDescriptionChars);
+        Assert.EndsWith("…", first.Description);
+
+        Assert.Equal("no-args", page.Prompts[1].Name);
+        Assert.Equal(0, page.Prompts[1].ArgumentsCount);
+        Assert.Equal("bad-args", page.Prompts[2].Name);
+        Assert.Equal(0, page.Prompts[2].ArgumentsCount);
+
+        Assert.True(McpProtocol.TryParsePromptsListResult("{\"prompts\":[]}", out var emptyPage));
+        Assert.Empty(emptyPage.Prompts);
+        Assert.Equal(string.Empty, emptyPage.NextCursor);
+        Assert.True(McpProtocol.TryParsePromptsListResult("{\"prompts\":[],\"nextCursor\":\"bad\\ncursor\"}", out var badCursor));
+        Assert.Equal(string.Empty, badCursor.NextCursor);
+        Assert.True(McpProtocol.TryParsePromptsListResult("{\"prompts\":[],\"nextCursor\":\"" + new string('c', McpProtocol.MaxCursorChars + 1) + "\"}", out var longCursor));
+        Assert.Equal(string.Empty, longCursor.NextCursor);
+
+        Assert.False(McpProtocol.TryParsePromptsListResult("{\"nextCursor\":\"x\"}", out _));
+        Assert.False(McpProtocol.TryParsePromptsListResult("{\"prompts\":{}}", out _));
+        Assert.False(McpProtocol.TryParsePromptsListResult("{\"prompts\":null}", out _));
+        Assert.False(McpProtocol.TryParsePromptsListResult("[1]", out _));
+        Assert.False(McpProtocol.TryParsePromptsListResult("garbage", out _));
+        Assert.False(McpProtocol.TryParsePromptsListResult(null, out _));
+
+        var many = new StringBuilder("{\"prompts\":[");
+        for (int i = 0; i < McpProtocol.MaxPromptCount + 15; i++)
+        {
+            if (i > 0) many.Append(',');
+            many.Append("{\"name\":\"p").Append(i).Append("\"}");
+        }
+        many.Append("]}");
+        Assert.True(McpProtocol.TryParsePromptsListResult(many.ToString(), out var capped));
+        Assert.Equal(McpProtocol.MaxPromptCount, capped.Prompts.Count);
+    }
+
+    [Fact]
+    public void AccumulateResourcesAndPrompts_DedupAndCapTotalsAndDisplay()
+    {
+        var resCollected = new List<McpResourceInfo>();
+        var resSeen = new HashSet<string>(StringComparer.Ordinal);
+        int resTotal = 0;
+        Assert.Equal(2, McpProtocol.AccumulateResources(
+            [new McpResourceInfo("u1", " one "), new McpResourceInfo("u2", "")], resCollected, resSeen, ref resTotal));
+        Assert.Equal(1, McpProtocol.AccumulateResources(
+            [new McpResourceInfo("u1", "again"), new McpResourceInfo("u3", "three", "Title", " desc ", " text/plain "), new McpResourceInfo("", "skip")],
+            resCollected, resSeen, ref resTotal));
+        Assert.Equal(3, resTotal);
+        Assert.Equal(["u1", "u2", "u3"], resCollected.Select(r => r.Uri).ToArray());
+        Assert.Equal("one", resCollected[0].Name);
+        Assert.Equal("u2", resCollected[1].Name);
+        Assert.Equal("text/plain", resCollected[2].MimeType);
+        Assert.Equal(0, McpProtocol.AccumulateResources(null, resCollected, resSeen, ref resTotal));
+
+        // 5 页 × 30 个资源：第 4 页达到 100 上限提前停止，展示仅保留前 30 个
+        var manyRes = new List<McpResourceInfo>();
+        var manyResSeen = new HashSet<string>(StringComparer.Ordinal);
+        int manyResTotal = 0;
+        int resPages = 0;
+        for (int page = 0; page < McpProtocol.MaxResourcePages; page++)
+        {
+            var pageItems = new List<McpResourceInfo>();
+            for (int i = 0; i < 30; i++) pageItems.Add(new McpResourceInfo("file:///u" + page + "-" + i, "r" + i));
+            resPages++;
+            McpProtocol.AccumulateResources(pageItems, manyRes, manyResSeen, ref manyResTotal, McpProtocol.MaxResources, McpProtocol.MaxResourceCount);
+            if (manyResTotal >= McpProtocol.MaxResourceCount) break;
+        }
+        Assert.Equal(4, resPages);
+        Assert.Equal(McpProtocol.MaxResourceCount, manyResTotal);
+        Assert.Equal(McpProtocol.MaxResources, manyRes.Count);
+        Assert.Equal("file:///u0-0", manyRes[0].Uri);
+        Assert.Equal("file:///u0-29", manyRes[29].Uri);
+
+        var promptCollected = new List<McpPromptInfo>();
+        var promptSeen = new HashSet<string>(StringComparer.Ordinal);
+        int promptTotal = 0;
+        Assert.Equal(2, McpProtocol.AccumulatePrompts(
+            [new McpPromptInfo("p1", " T ", " d ", 999), new McpPromptInfo("p2", "", "", -3)], promptCollected, promptSeen, ref promptTotal));
+        Assert.Equal(1, McpProtocol.AccumulatePrompts(
+            [new McpPromptInfo("p1", "dup"), new McpPromptInfo("p3", "", "", 1), new McpPromptInfo(" ", "skip")],
+            promptCollected, promptSeen, ref promptTotal));
+        Assert.Equal(3, promptTotal);
+        Assert.Equal(["p1", "p2", "p3"], promptCollected.Select(p => p.Name).ToArray());
+        Assert.Equal(McpProtocol.MaxPromptArgs, promptCollected[0].ArgumentsCount);
+        Assert.Equal(0, promptCollected[1].ArgumentsCount);
+        Assert.Equal(0, McpProtocol.AccumulatePrompts(null, promptCollected, promptSeen, ref promptTotal));
+
+        var manyPrompts = new List<McpPromptInfo>();
+        var manyPromptSeen = new HashSet<string>(StringComparer.Ordinal);
+        int manyPromptTotal = 0;
+        int promptPages = 0;
+        for (int page = 0; page < McpProtocol.MaxPromptPages; page++)
+        {
+            var pageItems = new List<McpPromptInfo>();
+            for (int i = 0; i < 30; i++) pageItems.Add(new McpPromptInfo("p" + page + "-" + i, "", "", 1));
+            promptPages++;
+            McpProtocol.AccumulatePrompts(pageItems, manyPrompts, manyPromptSeen, ref manyPromptTotal, McpProtocol.MaxPrompts, McpProtocol.MaxPromptCount);
+            if (manyPromptTotal >= McpProtocol.MaxPromptCount) break;
+        }
+        Assert.Equal(4, promptPages);
+        Assert.Equal(McpProtocol.MaxPromptCount, manyPromptTotal);
+        Assert.Equal(McpProtocol.MaxPrompts, manyPrompts.Count);
+    }
+
+    [Fact]
+    public void ResultModels_ExtendedCapabilitiesDefaultsSanitizeAndFormat()
+    {
+        // 旧签名调用保持兼容：能力 / 资源 / 提示 / 说明均为空默认值
+        var legacy = McpProtocol.CreateSuccess("s", "local", "2024-11-05", "demo", "1.0",
+            [new McpToolInfo("t1", "d1"), new McpToolInfo("t2", "d2")], 2, 0, 10, DateTimeOffset.Now);
+        Assert.Equal(McpServerCapabilities.None, legacy.Capabilities);
+        Assert.Empty(legacy.ResourceItems);
+        Assert.Empty(legacy.PromptItems);
+        Assert.Empty(legacy.NoteItems);
+        Assert.False(legacy.HasNotes);
+        Assert.Equal(0, legacy.PromptsCount);
+        Assert.Equal(0, legacy.ResourcePages);
+        Assert.Equal(0, legacy.PromptPages);
+        Assert.Equal(string.Empty, legacy.ServerInstructions);
+        Assert.False(legacy.ResourcesTruncated);
+        Assert.False(legacy.PromptsTruncated);
+        Assert.Equal("工具 2 · 资源 0 · 提示 0", McpProtocol.CapabilitySummary(legacy));
+        Assert.Equal("正常 · 2 工具", McpProtocol.ProbeBadgeText(legacy));
+
+        // 完整调用：去重裁剪、计数夹取、页数夹取、说明清洗裁剪、局部说明清洗去重
+        var caps = new McpServerCapabilities(true, true, true);
+        var resources = Enumerable.Range(0, 40).Select(i => new McpResourceInfo(" file:///r" + i + " ", " r" + i + " ", "", "d", "text/plain")).ToList();
+        resources.Add(new McpResourceInfo("file:///r0", "dup"));
+        resources.Add(new McpResourceInfo("", "missing"));
+        var prompts = Enumerable.Range(0, 40).Select(i => new McpPromptInfo(" p" + i + " ", "", "desc", 1)).ToList();
+        prompts.Add(new McpPromptInfo("p0", "dup"));
+        prompts.Add(new McpPromptInfo(" ", "missing"));
+        var notes = new List<string> { " resources/list 不受支持：Method not found ", "resources/list 不受支持：Method not found", "", "  " };
+        for (int i = 0; i < 10; i++) notes.Add("note-" + i + " " + new string('n', 300) + "\u0001");
+        var rich = McpProtocol.CreateSuccess(" rich ", "remote", "2024-11-05", " rich srv ", "2.0",
+            [new McpToolInfo("t", "d")], 1, 999, 20, DateTimeOffset.Now,
+            caps,
+            "  server\n instructions " + new string('i', 900) + "\u0001",
+            999,
+            resources,
+            prompts,
+            99,
+            99,
+            notes);
+        Assert.Equal(caps, rich.Capabilities);
+        Assert.True(rich.Capabilities.Any);
+        Assert.Equal(McpProtocol.MaxResources, rich.ResourceItems.Count);
+        Assert.Equal(McpProtocol.MaxResourceCount, rich.ResourcesCount);
+        Assert.True(rich.ResourcesTruncated);
+        Assert.Equal(McpProtocol.MaxPrompts, rich.PromptItems.Count);
+        Assert.Equal(McpProtocol.MaxPromptCount, rich.PromptsCount);
+        Assert.True(rich.PromptsTruncated);
+        Assert.Equal(McpProtocol.MaxResourcePages, rich.ResourcePages);
+        Assert.Equal(McpProtocol.MaxPromptPages, rich.PromptPages);
+        Assert.DoesNotContain('\n', rich.ServerInstructions);
+        Assert.DoesNotContain('\u0001', rich.ServerInstructions);
+        Assert.True(rich.ServerInstructions.Length <= McpProtocol.MaxInstructionsPreviewChars);
+        Assert.EndsWith("…", rich.ServerInstructions);
+        Assert.Equal(McpProtocol.MaxNotes, rich.NoteItems.Count);
+        Assert.True(rich.HasNotes);
+        Assert.Equal("resources/list 不受支持：Method not found", rich.NoteItems[0]);
+        foreach (string note in rich.NoteItems)
+        {
+            Assert.True(note.Length <= McpProtocol.MaxNoteChars);
+            Assert.DoesNotContain('\u0001', note);
+        }
+        Assert.Equal("工具 1 · 资源 100 · 提示 100", McpProtocol.CapabilitySummary(rich));
+        Assert.Contains("100 个资源", McpProtocol.ToastText(rich));
+        Assert.Contains("100 个提示", McpProtocol.ToastText(rich));
+        Assert.Contains("部分能力不可用", McpProtocol.ToastText(rich));
+        Assert.Contains("工具 1", McpProtocol.CapabilitySummary(rich));
+
+        // 失败 / 空结果的能力摘要为空；失败结果保留空列表语义
+        var failed = McpProtocol.CreateFailure("s", "local", McpProbeStatus.Error, "boom", 5, DateTimeOffset.Now);
+        Assert.Empty(failed.ResourceItems);
+        Assert.Empty(failed.PromptItems);
+        Assert.Empty(failed.NoteItems);
+        Assert.Equal(McpProtocol.MaxResourceCount, McpProtocol.CreateFailure("s", "local", McpProbeStatus.Error, "x", 5, DateTimeOffset.Now, resourcesCount: 999).ResourcesCount);
+        Assert.Equal(string.Empty, McpProtocol.CapabilitySummary(failed));
+        Assert.Equal(string.Empty, McpProtocol.CapabilitySummary(null));
+        Assert.Equal(string.Empty, McpProtocol.CapabilitySummary(McpProtocol.DisabledResult("s", "local", DateTimeOffset.Now)));
+        Assert.Equal(string.Empty, McpProtocol.CapabilitySummary(McpProtocol.TimeoutResult("s", "local", 6000, DateTimeOffset.Now)));
+    }
 }

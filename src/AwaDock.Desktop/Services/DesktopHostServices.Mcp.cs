@@ -15,8 +15,9 @@ using AwaDock.Services;
 namespace AwaDock.Desktop.Services;
 
 /// <summary>
-/// 桌面端 MCP 探测：本地服务器按配置启动子进程走 stdio JSON-RPC（initialize → initialized → tools/list 分页），
-/// 远程服务器走 Streamable HTTP POST（支持 application/json 与 text/event-stream）。
+/// 桌面端 MCP 探测：本地服务器按配置启动子进程走 stdio JSON-RPC（initialize → initialized → tools/list 分页，
+/// 若声明则继续 resources/list 与 prompts/list 分页），远程服务器走 Streamable HTTP POST
+/// （支持 application/json 与 text/event-stream）。资源 / 提示列表失败只记录非致命说明，不影响工具结果。
 /// 所有外部输入都按上限裁剪，超时或取消时终止整个进程树。
 /// </summary>
 public sealed partial class DesktopHostServices : IMcpProbeHost
@@ -407,6 +408,71 @@ public sealed partial class DesktopHostServices : IMcpProbeHost
             if (next.Length == 0 || totalTools >= McpProtocol.MaxToolCount || !cursorsSeen.Add(next)) break;
             cursor = next;
         }
+        var notes = new List<string>();
+        int nextId = 2 + McpProtocol.MaxPages;
+
+        var resources = new List<McpResourceInfo>();
+        var resourceSeen = new HashSet<string>(StringComparer.Ordinal);
+        var resourceCursors = new HashSet<string>(StringComparer.Ordinal);
+        int totalResources = 0;
+        int resourcePages = 0;
+        if (initInfo.HasResourcesCapability)
+        {
+            string resourceCursor = string.Empty;
+            for (int page = 0; page < McpProtocol.MaxResourcePages; page++)
+            {
+                int id = nextId++;
+                await WriteProbeLineAsync(stdin, McpProtocol.ResourcesListRequest(id, resourceCursor), token).ConfigureAwait(false);
+                var reply = await WaitForLocalRpcAsync(id, stdin, reader, stderrTail, token).ConfigureAwait(false);
+                if (reply.Kind != McpRpcKind.Response)
+                {
+                    notes.Add(ProbeListFailureNote("resources/list", reply));
+                    break;
+                }
+                if (!McpProtocol.TryParseResourcesListResult(reply.ResultJson, out var pageResult))
+                {
+                    notes.Add("resources/list 响应格式无效");
+                    break;
+                }
+                resourcePages++;
+                McpProtocol.AccumulateResources(pageResult.Resources, resources, resourceSeen, ref totalResources, McpProtocol.MaxResources, McpProtocol.MaxResourceCount);
+                string next = pageResult.NextCursor;
+                if (next.Length == 0 || totalResources >= McpProtocol.MaxResourceCount || !resourceCursors.Add(next)) break;
+                resourceCursor = next;
+            }
+        }
+
+        var prompts = new List<McpPromptInfo>();
+        var promptSeen = new HashSet<string>(StringComparer.Ordinal);
+        var promptCursors = new HashSet<string>(StringComparer.Ordinal);
+        int totalPrompts = 0;
+        int promptPages = 0;
+        if (initInfo.HasPromptsCapability)
+        {
+            string promptCursor = string.Empty;
+            for (int page = 0; page < McpProtocol.MaxPromptPages; page++)
+            {
+                int id = nextId++;
+                await WriteProbeLineAsync(stdin, McpProtocol.PromptsListRequest(id, promptCursor), token).ConfigureAwait(false);
+                var reply = await WaitForLocalRpcAsync(id, stdin, reader, stderrTail, token).ConfigureAwait(false);
+                if (reply.Kind != McpRpcKind.Response)
+                {
+                    notes.Add(ProbeListFailureNote("prompts/list", reply));
+                    break;
+                }
+                if (!McpProtocol.TryParsePromptsListResult(reply.ResultJson, out var pageResult))
+                {
+                    notes.Add("prompts/list 响应格式无效");
+                    break;
+                }
+                promptPages++;
+                McpProtocol.AccumulatePrompts(pageResult.Prompts, prompts, promptSeen, ref totalPrompts, McpProtocol.MaxPrompts, McpProtocol.MaxPromptCount);
+                string next = pageResult.NextCursor;
+                if (next.Length == 0 || totalPrompts >= McpProtocol.MaxPromptCount || !promptCursors.Add(next)) break;
+                promptCursor = next;
+            }
+        }
+
         return McpProtocol.CreateSuccess(
             server.Name,
             server.Transport,
@@ -415,9 +481,29 @@ public sealed partial class DesktopHostServices : IMcpProbeHost
             initInfo.ServerVersion,
             collected,
             totalTools,
-            0,
+            totalResources,
             (int)Math.Min(int.MaxValue, sw.ElapsedMilliseconds),
-            DateTimeOffset.Now);
+            DateTimeOffset.Now,
+            initInfo.Capabilities,
+            initInfo.InstructionsPreview,
+            totalPrompts,
+            resources,
+            prompts,
+            resourcePages,
+            promptPages,
+            notes);
+    }
+
+    static string ProbeListFailureNote(string method, McpRpcParseResult reply)
+    {
+        if (reply.Kind == McpRpcKind.ErrorResponse)
+        {
+            if (reply.ErrorCode == -32601) return method + " 不受支持：" + reply.Error;
+            return method + " 失败：" + reply.Error;
+        }
+        if (reply.Kind == McpRpcKind.Invalid)
+            return method + " 未返回有效响应" + (reply.Error.Length > 0 ? "：" + reply.Error : string.Empty);
+        return method + " 未返回有效响应";
     }
 
     static string LocalRpcFailureMessage(string method, McpRpcParseResult reply)
@@ -527,6 +613,114 @@ public sealed partial class DesktopHostServices : IMcpProbeHost
                 if (next.Length == 0 || totalTools >= McpProtocol.MaxToolCount || !cursorsSeen.Add(next)) break;
                 cursor = next;
             }
+
+            var notes = new List<string>();
+            int nextId = 2 + McpProtocol.MaxPages;
+
+            var resources = new List<McpResourceInfo>();
+            var resourceSeen = new HashSet<string>(StringComparer.Ordinal);
+            var resourceCursors = new HashSet<string>(StringComparer.Ordinal);
+            int totalResources = 0;
+            int resourcePages = 0;
+            if (initInfo.HasResourcesCapability)
+            {
+                string resourceCursor = string.Empty;
+                for (int page = 0; page < McpProtocol.MaxResourcePages; page++)
+                {
+                    int id = nextId++;
+                    string body = McpProtocol.ResourcesListRequest(id, resourceCursor);
+                    McpRpcParseResult reply = McpRpcParseResult.Invalid("空响应");
+                    bool failed = false;
+                    string failureNote = string.Empty;
+                    using (var response = await SendRemoteMcpAsync(server, body, sessionId, token).ConfigureAwait(false))
+                    {
+                        if (!response.IsSuccessStatusCode)
+                        {
+                            failed = true;
+                            failureNote = "resources/list 失败：" + McpProtocol.DescribeHttpError((int)response.StatusCode);
+                        }
+                        else
+                        {
+                            string? nextSession = ReadMcpSessionId(response);
+                            if (nextSession is not null) sessionId = nextSession;
+                            reply = await ReadRemoteRpcAsync(response, id, token).ConfigureAwait(false);
+                        }
+                    }
+                    if (failed)
+                    {
+                        notes.Add(failureNote);
+                        break;
+                    }
+                    if (reply.Kind != McpRpcKind.Response)
+                    {
+                        notes.Add(ProbeListFailureNote("resources/list", reply));
+                        break;
+                    }
+                    if (!McpProtocol.TryParseResourcesListResult(reply.ResultJson, out var pageResult))
+                    {
+                        notes.Add("resources/list 响应格式无效");
+                        break;
+                    }
+                    resourcePages++;
+                    McpProtocol.AccumulateResources(pageResult.Resources, resources, resourceSeen, ref totalResources, McpProtocol.MaxResources, McpProtocol.MaxResourceCount);
+                    string next = pageResult.NextCursor;
+                    if (next.Length == 0 || totalResources >= McpProtocol.MaxResourceCount || !resourceCursors.Add(next)) break;
+                    resourceCursor = next;
+                }
+            }
+
+            var prompts = new List<McpPromptInfo>();
+            var promptSeen = new HashSet<string>(StringComparer.Ordinal);
+            var promptCursors = new HashSet<string>(StringComparer.Ordinal);
+            int totalPrompts = 0;
+            int promptPages = 0;
+            if (initInfo.HasPromptsCapability)
+            {
+                string promptCursor = string.Empty;
+                for (int page = 0; page < McpProtocol.MaxPromptPages; page++)
+                {
+                    int id = nextId++;
+                    string body = McpProtocol.PromptsListRequest(id, promptCursor);
+                    McpRpcParseResult reply = McpRpcParseResult.Invalid("空响应");
+                    bool failed = false;
+                    string failureNote = string.Empty;
+                    using (var response = await SendRemoteMcpAsync(server, body, sessionId, token).ConfigureAwait(false))
+                    {
+                        if (!response.IsSuccessStatusCode)
+                        {
+                            failed = true;
+                            failureNote = "prompts/list 失败：" + McpProtocol.DescribeHttpError((int)response.StatusCode);
+                        }
+                        else
+                        {
+                            string? nextSession = ReadMcpSessionId(response);
+                            if (nextSession is not null) sessionId = nextSession;
+                            reply = await ReadRemoteRpcAsync(response, id, token).ConfigureAwait(false);
+                        }
+                    }
+                    if (failed)
+                    {
+                        notes.Add(failureNote);
+                        break;
+                    }
+                    if (reply.Kind != McpRpcKind.Response)
+                    {
+                        notes.Add(ProbeListFailureNote("prompts/list", reply));
+                        break;
+                    }
+                    if (!McpProtocol.TryParsePromptsListResult(reply.ResultJson, out var pageResult))
+                    {
+                        notes.Add("prompts/list 响应格式无效");
+                        break;
+                    }
+                    promptPages++;
+                    McpProtocol.AccumulatePrompts(pageResult.Prompts, prompts, promptSeen, ref totalPrompts, McpProtocol.MaxPrompts, McpProtocol.MaxPromptCount);
+                    string next = pageResult.NextCursor;
+                    if (next.Length == 0 || totalPrompts >= McpProtocol.MaxPromptCount || !promptCursors.Add(next)) break;
+                    promptCursor = next;
+                }
+            }
+
             return McpProtocol.CreateSuccess(
                 server.Name,
                 server.Transport,
@@ -535,9 +729,17 @@ public sealed partial class DesktopHostServices : IMcpProbeHost
                 initInfo.ServerVersion,
                 collected,
                 totalTools,
-                0,
+                totalResources,
                 (int)Math.Min(int.MaxValue, sw.ElapsedMilliseconds),
-                DateTimeOffset.Now);
+                DateTimeOffset.Now,
+                initInfo.Capabilities,
+                initInfo.InstructionsPreview,
+                totalPrompts,
+                resources,
+                prompts,
+                resourcePages,
+                promptPages,
+                notes);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {

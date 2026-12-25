@@ -1,0 +1,229 @@
+/* MCP 探测能力扩展（v1.9.0）— 工具 / 资源 / 提示 / 服务器能力与说明。
+   仅新增类，沿用 app.css 设计令牌，浅色与 .dock-root.dark 自动适配。 */
+
+.dock-root .mcp-cap-summary {
+    display: inline-flex;
+    align-items: center;
+    width: fit-content;
+    max-width: 100%;
+    padding: 2px 8px;
+    border-radius: 8px;
+    border: 1px solid var(--line);
+    background: var(--panel-2);
+    color: var(--ink-2);
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1.5;
+    word-break: break-word;
+}
+
+.dock-root .mcp-cap-note {
+    display: block;
+    font-size: 11px;
+    color: var(--muted);
+    line-height: 1.5;
+    word-break: break-word;
+}
+
+.dock-root .mcp-cap-notes {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 6px 8px;
+    border-radius: 8px;
+    background: var(--warn-bg);
+    color: var(--warn);
+}
+
+.dock-root .mcp-cap-notes .mcp-cap-note {
+    color: inherit;
+}
+
+.dock-root .mcp-detail {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-top: 4px;
+}
+
+.dock-root .mcp-detail-tabs {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px;
+}
+
+.dock-root .mcp-detail-tab {
+    display: inline-flex;
+    align-items: center;
+    height: 22px;
+    padding: 0 9px;
+    border-radius: 8px;
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--ink-2);
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.dock-root .mcp-detail-tab:hover {
+    background: var(--accent-soft);
+    color: var(--ink);
+}
+
+.dock-root .mcp-detail-tab.is-on {
+    background: var(--accent-soft);
+    border-color: var(--accent-ring);
+    color: var(--run);
+}
+
+.dock-root .mcp-instructions {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 6px 8px;
+    border-radius: 8px;
+    border: 1px solid var(--line);
+    background: var(--panel-2);
+}
+
+.dock-root .mcp-instructions-label {
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--muted);
+    line-height: 1.4;
+}
+
+.dock-root .mcp-instructions-text {
+    font-size: 11px;
+    color: var(--ink-2);
+    line-height: 1.55;
+    word-break: break-word;
+}
+
+.dock-root .mcp-caps {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 6px;
+    border-radius: 9px;
+    border: 1px solid var(--line);
+    background: var(--panel-2);
+}
+
+.dock-root .mcp-cap-row-head {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+    min-width: 0;
+}
+
+.dock-root .mcp-resource-row,
+.dock-root .mcp-prompt-row {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    padding: 5px 7px;
+    border-radius: 8px;
+    border: 1px solid var(--line);
+    background: var(--panel);
+}
+
+.dock-root .mcp-resource-name,
+.dock-root .mcp-prompt-name {
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--ink);
+    line-height: 1.4;
+    word-break: break-word;
+}
+
+.dock-root .mcp-resource-mime,
+.dock-root .mcp-prompt-args {
+    display: inline-flex;
+    align-items: center;
+    height: 18px;
+    padding: 0 6px;
+    border-radius: 7px;
+    border: 1px solid var(--line);
+    background: var(--panel-2);
+    color: var(--muted);
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1;
+    white-space: nowrap;
+}
+
+.dock-root .mcp-resource-title,
+.dock-root .mcp-prompt-title {
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--ink-2);
+    line-height: 1.45;
+    word-break: break-word;
+}
+
+.dock-root .mcp-resource-uri {
+    font-size: 11px;
+    color: var(--run);
+    line-height: 1.45;
+    word-break: break-all;
+}
+
+.dock-root .mcp-resource-desc,
+.dock-root .mcp-prompt-desc {
+    font-size: 11px;
+    color: var(--ink-2);
+    line-height: 1.5;
+    word-break: break-word;
+}
+
+.dock-root .mcp-caps-more {
+    padding: 2px 4px 0;
+    font-size: 11px;
+    color: var(--muted);
+    line-height: 1.45;
+}
+
+/* 深色主题：面板层级与边框更清晰，文字对比保持一致 */
+.dock-root.dark .mcp-cap-summary {
+    background: var(--panel-3);
+    border-color: var(--line-2);
+    color: var(--ink-2);
+}
+
+.dock-root.dark .mcp-cap-notes {
+    background: rgba(226, 166, 72, 0.14);
+    color: #f2c078;
+}
+
+.dock-root.dark .mcp-instructions {
+    background: var(--panel-3);
+    border-color: var(--line-2);
+}
+
+.dock-root.dark .mcp-caps {
+    background: var(--panel-3);
+    border-color: var(--line-2);
+}
+
+.dock-root.dark .mcp-resource-row,
+.dock-root.dark .mcp-prompt-row {
+    background: var(--panel);
+    border-color: var(--line-2);
+}
+
+.dock-root.dark .mcp-resource-mime,
+.dock-root.dark .mcp-prompt-args {
+    background: var(--panel-3);
+    border-color: var(--line-2);
+    color: var(--ink-2);
+}
+
+.dock-root.dark .mcp-detail-tab.is-on {
+    color: #8fb4ff;
+}

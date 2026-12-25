@@ -771,4 +771,295 @@ public sealed class McpProbeTests
             store.Dispose();
         }
     }
+
+    [Fact]
+    public async Task DemoHost_ExposesResourcesPromptsCapabilitiesAndInstructions()
+    {
+        var host = new DemoHostServices("Browser");
+        var snap = await host.LoadExtensionsAsync(@"C:\demo", CancellationToken.None);
+        var ctx = snap.McpServers.Single(s => s.Name == "context7");
+        var fs = snap.McpServers.Single(s => s.Name == "filesystem");
+
+        var ctxResult = await host.ProbeMcpAsync(ctx, CancellationToken.None);
+        Assert.Equal(McpProbeStatus.Ok, ctxResult.Status);
+        Assert.Equal(new McpServerCapabilities(true, true, true), ctxResult.Capabilities);
+        Assert.Equal(3, ctxResult.ResourcesCount);
+        Assert.Equal(3, ctxResult.ResourceItems.Count);
+        Assert.Equal(2, ctxResult.PromptsCount);
+        Assert.Equal(2, ctxResult.PromptItems.Count);
+        Assert.Equal(1, ctxResult.ResourcePages);
+        Assert.Equal(1, ctxResult.PromptPages);
+        Assert.Empty(ctxResult.NoteItems);
+        Assert.Contains("Context7", ctxResult.ServerInstructions);
+        Assert.Equal("context7://docs/react", ctxResult.ResourceItems[0].Uri);
+        Assert.Equal("React 文档", ctxResult.ResourceItems[0].Name);
+        Assert.Equal("text/markdown", ctxResult.ResourceItems[0].MimeType);
+        Assert.Equal("explain-library", ctxResult.PromptItems[0].Name);
+        Assert.Equal(2, ctxResult.PromptItems[0].ArgumentsCount);
+        Assert.Equal("工具 4 · 资源 3 · 提示 2", McpProtocol.CapabilitySummary(ctxResult));
+
+        var fsResult = await host.ProbeMcpAsync(fs with { Enabled = true }, CancellationToken.None);
+        Assert.Equal(McpProbeStatus.Ok, fsResult.Status);
+        Assert.Equal(4, fsResult.ToolCount);
+        Assert.Equal(3, fsResult.ResourcesCount);
+        Assert.Equal(2, fsResult.PromptsCount);
+        Assert.Equal(3, fsResult.ResourceItems.Count);
+        Assert.Equal(2, fsResult.PromptItems.Count);
+        Assert.True(fsResult.Capabilities.Tools && fsResult.Capabilities.Resources && fsResult.Capabilities.Prompts);
+        Assert.Contains("文件系统", fsResult.ServerInstructions);
+        Assert.Equal("file:///workspace/README.md", fsResult.ResourceItems[0].Uri);
+        Assert.Equal("summarize-file", fsResult.PromptItems[0].Name);
+        Assert.Equal("工具 4 · 资源 3 · 提示 2", McpProtocol.CapabilitySummary(fsResult));
+
+        // 通用服务器仅声明 tools 能力，不含资源 / 提示
+        var genericLocal = await host.ProbeMcpAsync(Server("custom-local", "local"), CancellationToken.None);
+        Assert.Equal(McpProbeStatus.Ok, genericLocal.Status);
+        Assert.Equal(McpServerCapabilities.ToolsOnly, genericLocal.Capabilities);
+        Assert.Equal(0, genericLocal.ResourcesCount);
+        Assert.Equal(0, genericLocal.PromptsCount);
+        Assert.Empty(genericLocal.ResourceItems);
+        Assert.Empty(genericLocal.PromptItems);
+        Assert.Equal(string.Empty, genericLocal.ServerInstructions);
+        Assert.Equal("工具 4 · 资源 0 · 提示 0", McpProtocol.CapabilitySummary(genericLocal));
+
+        var genericRemote = await host.ProbeMcpAsync(Server("custom-remote", "remote"), CancellationToken.None);
+        Assert.Equal(McpProbeStatus.Ok, genericRemote.Status);
+        Assert.Equal(McpServerCapabilities.ToolsOnly, genericRemote.Capabilities);
+        Assert.Equal(0, genericRemote.ResourcesCount);
+        Assert.Equal(0, genericRemote.PromptsCount);
+
+        // 错误 / 超时保持原样：无能力摘要
+        var broken = await host.ProbeMcpAsync(Server("broken-server", "local"), CancellationToken.None);
+        Assert.Equal(McpProbeStatus.Error, broken.Status);
+        Assert.Equal(string.Empty, McpProtocol.CapabilitySummary(broken));
+        Assert.Empty(broken.ResourceItems);
+        var timeout = await host.ProbeMcpAsync(Server("timeout-server", "local"), CancellationToken.None);
+        Assert.Equal(McpProbeStatus.Timeout, timeout.Status);
+        Assert.Equal(string.Empty, McpProtocol.CapabilitySummary(timeout));
+    }
+
+    [Fact]
+    public void Panel_ShowsCapabilitySummaryTabsResourcesPromptsAndInstructions()
+    {
+        var (root, store, _) = MountReady(new DemoHostServices("Browser"), ["--tool", "extensions"]);
+        try
+        {
+            var row = RowWith(root, "extensions-mcp-row", "context7");
+            Assert.True(Click(root, ByClass(row, "mcp-probe-btn").Single()));
+            WaitUntil(root, () => store.CurrentMcpProbe("context7") is not null && store.McpProbeBusy.Value.Length == 0);
+
+            row = RowWith(root, "extensions-mcp-row", "context7");
+            Assert.Contains("正常 · 4 工具", TreeText(ByClass(row, "mcp-probe-status").Single()));
+            var summary = ByClass(row, "mcp-cap-summary").Single();
+            Assert.Contains("工具 4", TreeText(summary));
+            Assert.Contains("资源 3", TreeText(summary));
+            Assert.Contains("提示 2", TreeText(summary));
+            Assert.DoesNotContain(ByClass(row, "mcp-cap-note"), n => TreeText(n).Contains("未声明", StringComparison.Ordinal));
+            var toggle = ByClass(row, "mcp-tools-toggle").Single();
+            Assert.Contains("展开详情", TreeText(toggle));
+            Assert.Empty(ByClass(root, "mcp-detail"));
+
+            // 展开：默认工具页，含服务器说明与三个能力标签
+            Assert.True(Click(root, toggle));
+            row = RowWith(root, "extensions-mcp-row", "context7");
+            Assert.Single(ByClass(row, "mcp-detail"));
+            Assert.Equal(4, ByClass(row, "mcp-tool-row").Count);
+            Assert.Empty(ByClass(row, "mcp-resource-row"));
+            Assert.Empty(ByClass(row, "mcp-prompt-row"));
+            var tabs = ByClass(row, "mcp-detail-tab");
+            Assert.Equal(3, tabs.Count);
+            Assert.Contains("工具 4", TreeText(tabs[0]));
+            Assert.Contains("资源 3", TreeText(tabs[1]));
+            Assert.Contains("提示 2", TreeText(tabs[2]));
+            Assert.Contains("is-on", tabs[0].Classes);
+            var instructions = ByClass(row, "mcp-instructions-text").Single();
+            Assert.Contains("Context7", TreeText(instructions));
+            Assert.Contains("收起详情", TreeText(ByClass(row, "mcp-tools-toggle").Single()));
+
+            // 切换到资源页：名称、URI、MIME 徽标、描述
+            Assert.True(Click(root, ByClass(row, "mcp-detail-tab-resources").Single()));
+            row = RowWith(root, "extensions-mcp-row", "context7");
+            var resourceRows = ByClass(row, "mcp-resource-row");
+            Assert.Equal(3, resourceRows.Count);
+            Assert.Empty(ByClass(row, "mcp-tool-row"));
+            Assert.Empty(ByClass(row, "mcp-prompt-row"));
+            Assert.Contains("React 文档", TreeText(resourceRows[0]));
+            Assert.Contains("context7://docs/react", TreeText(resourceRows[0]));
+            Assert.Contains("text/markdown", TreeText(resourceRows[0]));
+            Assert.Contains("Hooks 参考", TreeText(resourceRows[0]));
+            Assert.Contains("is-on", ByClass(row, "mcp-detail-tab-resources").Single().Classes);
+            Assert.DoesNotContain("is-on", ByClass(row, "mcp-detail-tab-tools").Single().Classes);
+
+            // 切换到提示页：名称、参数数量、描述
+            Assert.True(Click(root, ByClass(row, "mcp-detail-tab-prompts").Single()));
+            row = RowWith(root, "extensions-mcp-row", "context7");
+            var promptRows = ByClass(row, "mcp-prompt-row");
+            Assert.Equal(2, promptRows.Count);
+            Assert.Empty(ByClass(row, "mcp-resource-row"));
+            Assert.Contains("explain-library", TreeText(promptRows[0]));
+            Assert.Contains("2 个参数", TreeText(promptRows[0]));
+            Assert.Contains("概括指定文档库", TreeText(promptRows[0]));
+            Assert.Contains("is-on", ByClass(row, "mcp-detail-tab-prompts").Single().Classes);
+
+            // 收起后详情消失；重新展开回到默认工具页
+            Assert.True(Click(root, ByClass(row, "mcp-tools-toggle").Single()));
+            Assert.Empty(ByClass(root, "mcp-detail"));
+            Assert.Empty(ByClass(root, "mcp-resource-row"));
+            row = RowWith(root, "extensions-mcp-row", "context7");
+            Assert.Contains("展开详情", TreeText(ByClass(row, "mcp-tools-toggle").Single()));
+            Assert.True(Click(root, ByClass(row, "mcp-tools-toggle").Single()));
+            row = RowWith(root, "extensions-mcp-row", "context7");
+            Assert.Equal(4, ByClass(row, "mcp-tool-row").Count);
+            Assert.Contains("is-on", ByClass(row, "mcp-detail-tab-tools").Single().Classes);
+        }
+        finally
+        {
+            store.Dispose();
+        }
+    }
+
+    [Fact]
+    public void Panel_ToolsOnlyServer_ShowsZeroCountsAndUnsupportedNote()
+    {
+        var host = new ProbeFakeHost();
+        host.AddServer(Server("tools-only", "local"));
+        host.ProbeHandler = (server, ct) => Task.FromResult(McpProtocol.CreateSuccess(
+            server.Name, server.Transport, McpProtocol.ProtocolVersion, "tools-demo", "1.0",
+            [new McpToolInfo("echo", "回显输入")], 1, 0, 12, DateTimeOffset.Now,
+            capabilities: McpServerCapabilities.ToolsOnly));
+        var (root, store, _) = MountReady(host, ["--tool", "extensions"]);
+        try
+        {
+            var row = RowWith(root, "extensions-mcp-row", "tools-only");
+            Assert.True(Click(root, ByClass(row, "mcp-probe-btn").Single()));
+            WaitUntil(root, () => store.CurrentMcpProbe("tools-only") is not null && store.McpProbeBusy.Value.Length == 0);
+
+            row = RowWith(root, "extensions-mcp-row", "tools-only");
+            Assert.Contains("is-ok", ByClass(row, "mcp-probe-status").Single().Classes);
+            var summary = ByClass(row, "mcp-cap-summary").Single();
+            Assert.Contains("工具 1", TreeText(summary));
+            Assert.Contains("资源 0", TreeText(summary));
+            Assert.Contains("提示 0", TreeText(summary));
+            Assert.Contains("服务器未声明 resources / prompts 能力", TreeText(ByClass(row, "mcp-cap-note").Single()));
+            var toggle = ByClass(row, "mcp-tools-toggle").Single();
+            Assert.Contains("展开工具 (1)", TreeText(toggle));
+            Assert.Empty(ByClass(row, "mcp-detail"));
+
+            Assert.True(Click(root, toggle));
+            row = RowWith(root, "extensions-mcp-row", "tools-only");
+            Assert.Single(ByClass(row, "mcp-detail-tab"));
+            var onlyTab = ByClass(row, "mcp-detail-tab").Single();
+            Assert.Contains("工具 1", TreeText(onlyTab));
+            Assert.Contains("is-on", onlyTab.Classes);
+            Assert.Empty(ByClass(row, "mcp-detail-tab-resources"));
+            Assert.Empty(ByClass(row, "mcp-detail-tab-prompts"));
+            Assert.Single(ByClass(row, "mcp-tool-row"));
+            Assert.Empty(ByClass(row, "mcp-resource-row"));
+            Assert.Empty(ByClass(row, "mcp-prompt-row"));
+            Assert.Contains("收起工具", TreeText(ByClass(row, "mcp-tools-toggle").Single()));
+        }
+        finally
+        {
+            store.Dispose();
+        }
+    }
+
+    [Fact]
+    public void Panel_PartialCapabilityErrors_AreNonFatalNotes()
+    {
+        var host = new ProbeFakeHost();
+        host.AddServer(Server("partial-one", "remote"));
+        host.AddServer(Server("declared-empty", "local"));
+        host.AddServer(Server("resources-only", "remote"));
+        host.ProbeHandler = (server, ct) => Task.FromResult(server.Name switch
+        {
+            "partial-one" => McpProtocol.CreateSuccess(
+                server.Name, server.Transport, McpProtocol.ProtocolVersion, "partial-demo", "1.0",
+                [new McpToolInfo("remote_ping", "远程连通性检查")], 1, 0, 18, DateTimeOffset.Now,
+                capabilities: new McpServerCapabilities(true, true, true),
+                promptsCount: 1,
+                prompts: [new McpPromptInfo("summarize", "汇总", "汇总远程数据", 1)],
+                resourcePages: 1,
+                partialNotes: ["resources/list 不受支持：Method not found"]),
+            "declared-empty" => McpProtocol.CreateSuccess(
+                server.Name, server.Transport, McpProtocol.ProtocolVersion, "empty-demo", "1.0",
+                [new McpToolInfo("echo", "回显")], 1, 0, 12, DateTimeOffset.Now,
+                capabilities: new McpServerCapabilities(true, true, false)),
+            _ => McpProtocol.CreateSuccess(
+                server.Name, server.Transport, McpProtocol.ProtocolVersion, "res-demo", "1.0",
+                Array.Empty<McpToolInfo>(), 0, 1, 14, DateTimeOffset.Now,
+                capabilities: new McpServerCapabilities(false, true, false),
+                instructions: "资源专用服务器",
+                resources: [new McpResourceInfo("res://only-one", "唯一资源", "Only", "仅含资源的服务器", "text/plain")]),
+        });
+        var (root, store, _) = MountReady(host, ["--tool", "extensions"]);
+        try
+        {
+            // 局部列表错误：整体仍为正常，仅展示非致命说明
+            var row = RowWith(root, "extensions-mcp-row", "partial-one");
+            Assert.True(Click(root, ByClass(row, "mcp-probe-btn").Single()));
+            WaitUntil(root, () => store.CurrentMcpProbe("partial-one") is not null && store.McpProbeBusy.Value.Length == 0);
+            Assert.Equal(McpProbeStatus.Ok, store.CurrentMcpProbe("partial-one")!.Status);
+            Assert.Contains("部分能力不可用", store.Toast.Value);
+            row = RowWith(root, "extensions-mcp-row", "partial-one");
+            Assert.Contains("is-ok", ByClass(row, "mcp-probe-status").Single().Classes);
+            Assert.Contains("资源 0", TreeText(ByClass(row, "mcp-cap-summary").Single()));
+            Assert.Contains("提示 1", TreeText(ByClass(row, "mcp-cap-summary").Single()));
+            Assert.True(Click(root, ByClass(row, "mcp-tools-toggle").Single()));
+            row = RowWith(root, "extensions-mcp-row", "partial-one");
+            Assert.Contains("resources/list 不受支持：Method not found", TreeText(ByClass(row, "mcp-cap-notes").Single()));
+            Assert.Single(ByClass(row, "mcp-tool-row"));
+
+            Assert.True(Click(root, ByClass(row, "mcp-detail-tab-resources").Single()));
+            row = RowWith(root, "extensions-mcp-row", "partial-one");
+            Assert.Empty(ByClass(row, "mcp-resource-row"));
+            Assert.Contains("resources/list 未返回可用资源", TreeText(ByClass(row, "mcp-resources").Single()));
+
+            Assert.True(Click(root, ByClass(row, "mcp-detail-tab-prompts").Single()));
+            row = RowWith(root, "extensions-mcp-row", "partial-one");
+            var promptRow = ByClass(row, "mcp-prompt-row").Single();
+            Assert.Contains("summarize", TreeText(promptRow));
+            Assert.Contains("1 个参数", TreeText(promptRow));
+            Assert.Contains("汇总远程数据", TreeText(promptRow));
+
+            // 已声明但空列表：给出空状态说明
+            var emptyRow = RowWith(root, "extensions-mcp-row", "declared-empty");
+            Assert.True(Click(root, ByClass(emptyRow, "mcp-probe-btn").Single()));
+            WaitUntil(root, () => store.CurrentMcpProbe("declared-empty") is not null && store.McpProbeBusy.Value.Length == 0);
+            emptyRow = RowWith(root, "extensions-mcp-row", "declared-empty");
+            Assert.True(Click(root, ByClass(emptyRow, "mcp-tools-toggle").Single()));
+            emptyRow = RowWith(root, "extensions-mcp-row", "declared-empty");
+            Assert.Equal(2, ByClass(emptyRow, "mcp-detail-tab").Count);
+            Assert.Empty(ByClass(emptyRow, "mcp-detail-tab-prompts"));
+            Assert.True(Click(root, ByClass(emptyRow, "mcp-detail-tab-resources").Single()));
+            emptyRow = RowWith(root, "extensions-mcp-row", "declared-empty");
+            Assert.Empty(ByClass(emptyRow, "mcp-resource-row"));
+            Assert.Contains("已声明 resources 能力，但未返回资源", TreeText(ByClass(emptyRow, "mcp-resources").Single()));
+
+            // 无工具的纯资源服务器：展开后自动回退到资源页
+            var resRow = RowWith(root, "extensions-mcp-row", "resources-only");
+            Assert.True(Click(root, ByClass(resRow, "mcp-probe-btn").Single()));
+            WaitUntil(root, () => store.CurrentMcpProbe("resources-only") is not null && store.McpProbeBusy.Value.Length == 0);
+            resRow = RowWith(root, "extensions-mcp-row", "resources-only");
+            var resSummary = ByClass(resRow, "mcp-cap-summary").Single();
+            Assert.Contains("工具 0", TreeText(resSummary));
+            Assert.Contains("资源 1", TreeText(resSummary));
+            Assert.Contains("提示 0", TreeText(resSummary));
+            var resToggle = ByClass(resRow, "mcp-tools-toggle").Single();
+            Assert.Contains("展开详情", TreeText(resToggle));
+            Assert.True(Click(root, resToggle));
+            resRow = RowWith(root, "extensions-mcp-row", "resources-only");
+            Assert.Single(ByClass(resRow, "mcp-resource-row"));
+            Assert.Contains("唯一资源", TreeText(ByClass(resRow, "mcp-resource-row").Single()));
+            Assert.Contains("res://only-one", TreeText(ByClass(resRow, "mcp-resource-row").Single()));
+            Assert.Single(ByClass(resRow, "mcp-detail-tab"));
+            Assert.Contains("资源 1", TreeText(ByClass(resRow, "mcp-detail-tab").Single()));
+            Assert.Contains("is-on", ByClass(resRow, "mcp-detail-tab-resources").Single().Classes);
+            Assert.Contains("资源专用服务器", TreeText(ByClass(resRow, "mcp-instructions-text").Single()));
+        }
+        finally
+        {
+            store.Dispose();
+        }
+    }
 }

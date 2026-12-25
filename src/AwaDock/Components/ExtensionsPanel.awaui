@@ -128,9 +128,9 @@
                                                 <AppIcon Name="refresh" Class="ic-xs" />
                                                 <text>@McpProbeButtonText(s)</text>
                                             </div>
-                                            @if (HasMcpTools(s))
+                                            @if (HasMcpDetail(s))
                                             {
-                                                <div class="@McpToolsToggleClass(s)" role="button" tabindex="0" title="展开或收起发现的工具列表" aria-label="@("查看工具 " + s.Name)" @onclick="() => ToggleMcpTools(s.Name)">
+                                                <div class="@McpToolsToggleClass(s)" role="button" tabindex="0" title="展开或收起探测发现的工具 / 资源 / 提示" aria-label="@("查看能力 " + s.Name)" @onclick="() => ToggleMcpDetail(s.Name)">
                                                     <AppIcon Name="@(Store.IsMcpToolsExpanded(s.Name) ? "chevron-down" : "chevron-right")" Class="ic-xs" />
                                                     <text>@McpToolsToggleText(s)</text>
                                                 </div>
@@ -140,6 +140,14 @@
                                         {
                                             <text class="mcp-probe-meta">@probeMeta</text>
                                         }
+                                        @if (McpProbeCapSummary(s) is { } capSummary)
+                                        {
+                                            <text class="mcp-cap-summary">@capSummary</text>
+                                        }
+                                        @if (McpProbeCapHint(s) is { } capHint)
+                                        {
+                                            <text class="mcp-cap-note">@capHint</text>
+                                        }
                                         @if (McpProbeErrorText(s) is { } probeError)
                                         {
                                             <div class="mcp-probe-error" role="alert">
@@ -147,19 +155,120 @@
                                                 <text class="mcp-probe-error-text">@probeError</text>
                                             </div>
                                         }
-                                        @if (McpExpandedTools(s) is { } probeTools)
+                                        @if (McpExpandedDetail(s) is { } probeDetail)
                                         {
-                                            <div class="mcp-tools" role="list" aria-label="@("工具列表 " + s.Name)">
-                                                @foreach (var tool in probeTools)
+                                            <div class="mcp-detail" role="region" aria-label="@("探测详情 " + s.Name)">
+                                                @if (probeDetail.NoteItems.Count > 0)
                                                 {
-                                                    <div @key="tool.Name" class="mcp-tool-row" role="listitem">
-                                                        <text class="mcp-tool-name">@tool.Name</text>
-                                                        <text class="mcp-tool-desc">@McpToolDescription(tool)</text>
+                                                    <div class="mcp-cap-notes" role="status">
+                                                        @foreach (var note in probeDetail.NoteItems)
+                                                        {
+                                                            <text class="mcp-cap-note">@note</text>
+                                                        }
                                                     </div>
                                                 }
-                                                @if (McpToolsMoreText(s) is { } moreText)
+                                                @if (probeDetail.ServerInstructions.Length > 0)
                                                 {
-                                                    <text class="mcp-tools-more">@moreText</text>
+                                                    <div class="mcp-instructions">
+                                                        <text class="mcp-instructions-label">服务器说明</text>
+                                                        <text class="mcp-instructions-text">@probeDetail.ServerInstructions</text>
+                                                    </div>
+                                                }
+                                                @if (McpDetailTabs(probeDetail).Count > 0)
+                                                {
+                                                    <div class="mcp-detail-tabs" role="tablist" aria-label="@("能力分类 " + s.Name)">
+                                                        @foreach (var tabKey in McpDetailTabs(probeDetail))
+                                                        {
+                                                            <div @key="tabKey" class="@McpDetailTabClass(probeDetail, tabKey)" role="button" tabindex="0" title="@McpDetailTabTitle(tabKey)" aria-label="@McpDetailTabTitle(tabKey)" @onclick="() => SelectMcpDetailTab(tabKey)">
+                                                                <text>@McpDetailTabLabel(probeDetail, tabKey)</text>
+                                                            </div>
+                                                        }
+                                                    </div>
+                                                }
+                                                @if (ActiveMcpDetailTab(probeDetail) == "tools")
+                                                {
+                                                    <div class="mcp-tools" role="list" aria-label="@("工具列表 " + s.Name)">
+                                                        @foreach (var tool in probeDetail.Tools)
+                                                        {
+                                                            <div @key="tool.Name" class="mcp-tool-row" role="listitem">
+                                                                <text class="mcp-tool-name">@tool.Name</text>
+                                                                <text class="mcp-tool-desc">@McpToolDescription(tool)</text>
+                                                            </div>
+                                                        }
+                                                        @if (probeDetail.Tools.Count == 0)
+                                                        {
+                                                            <text class="mcp-cap-note">服务器未返回工具</text>
+                                                        }
+                                                        @if (McpToolsMoreText(s) is { } moreText)
+                                                        {
+                                                            <text class="mcp-tools-more">@moreText</text>
+                                                        }
+                                                    </div>
+                                                }
+                                                else if (ActiveMcpDetailTab(probeDetail) == "resources")
+                                                {
+                                                    <div class="mcp-caps mcp-resources" role="list" aria-label="@("资源列表 " + s.Name)">
+                                                        @foreach (var res in probeDetail.ResourceItems)
+                                                        {
+                                                            <div @key="res.Uri" class="mcp-resource-row" role="listitem">
+                                                                <div class="mcp-cap-row-head">
+                                                                    <text class="mcp-resource-name" title="@res.Name">@res.Name</text>
+                                                                    @if (res.MimeType.Length > 0)
+                                                                    {
+                                                                        <span class="mcp-resource-mime">@res.MimeType</span>
+                                                                    }
+                                                                </div>
+                                                                @if (res.Title.Length > 0 && !string.Equals(res.Title, res.Name, StringComparison.Ordinal))
+                                                                {
+                                                                    <text class="mcp-resource-title">@res.Title</text>
+                                                                }
+                                                                <text class="mcp-resource-uri" title="@res.Uri">@res.Uri</text>
+                                                                @if (res.Description.Length > 0)
+                                                                {
+                                                                    <text class="mcp-resource-desc">@res.Description</text>
+                                                                }
+                                                            </div>
+                                                        }
+                                                        @if (probeDetail.ResourceItems.Count == 0)
+                                                        {
+                                                            <text class="mcp-cap-note">@McpResourceEmptyNote(probeDetail)</text>
+                                                        }
+                                                        @if (probeDetail.ResourcesTruncated)
+                                                        {
+                                                            <text class="mcp-caps-more">仅显示前 @probeDetail.ResourceItems.Count 个，共 @probeDetail.ResourcesCount 个资源</text>
+                                                        }
+                                                    </div>
+                                                }
+                                                else if (ActiveMcpDetailTab(probeDetail) == "prompts")
+                                                {
+                                                    <div class="mcp-caps mcp-prompts" role="list" aria-label="@("提示列表 " + s.Name)">
+                                                        @foreach (var prompt in probeDetail.PromptItems)
+                                                        {
+                                                            <div @key="prompt.Name" class="mcp-prompt-row" role="listitem">
+                                                                <div class="mcp-cap-row-head">
+                                                                    <text class="mcp-prompt-name" title="@prompt.Name">@prompt.Name</text>
+                                                                    <span class="mcp-prompt-args">@McpPromptArgsLabel(prompt)</span>
+                                                                </div>
+                                                                @if (prompt.Title.Length > 0 && !string.Equals(prompt.Title, prompt.Name, StringComparison.Ordinal))
+                                                                {
+                                                                    <text class="mcp-prompt-title">@prompt.Title</text>
+                                                                }
+                                                                <text class="mcp-prompt-desc">@McpPromptDescription(prompt)</text>
+                                                            </div>
+                                                        }
+                                                        @if (probeDetail.PromptItems.Count == 0)
+                                                        {
+                                                            <text class="mcp-cap-note">@McpPromptEmptyNote(probeDetail)</text>
+                                                        }
+                                                        @if (probeDetail.PromptsTruncated)
+                                                        {
+                                                            <text class="mcp-caps-more">仅显示前 @probeDetail.PromptItems.Count 个，共 @probeDetail.PromptsCount 个提示</text>
+                                                        }
+                                                    </div>
+                                                }
+                                                else
+                                                {
+                                                    <text class="mcp-cap-note">该服务器未声明可展示的能力</text>
                                                 }
                                             </div>
                                         }
@@ -504,6 +613,8 @@
 @code {
     public AppStore Store { get; set; } = null!;
 
+    readonly State<string> _mcpDetailTab = new("tools");
+
     protected override void OnMount()
     {
         base.OnMount();
@@ -786,16 +897,52 @@
         return null;
     }
 
-    bool HasMcpTools(McpServer s)
+    bool HasMcpDetail(McpServer s)
     {
         var probe = ProbeOf(s);
-        return probe is not null && probe.Status == McpProbeStatus.Ok && probe.Tools.Count > 0;
+        if (probe is null || probe.Status != McpProbeStatus.Ok) return false;
+        var caps = probe.Capabilities;
+        return probe.Tools.Count > 0 || probe.ToolCount > 0 ||
+               probe.ResourceItems.Count > 0 || probe.ResourcesCount > 0 ||
+               probe.PromptItems.Count > 0 || probe.PromptsCount > 0 ||
+               caps.Tools || caps.Resources || caps.Prompts || probe.NoteItems.Count > 0;
     }
 
-    IReadOnlyList<McpToolInfo>? McpExpandedTools(McpServer s)
+    static bool HasExtraCapabilities(McpProbeResult probe)
     {
-        if (!HasMcpTools(s) || !Store.IsMcpToolsExpanded(s.Name)) return null;
-        return ProbeOf(s)!.Tools;
+        var caps = probe.Capabilities;
+        return caps.Resources || caps.Prompts ||
+               probe.ResourcesCount > 0 || probe.PromptsCount > 0 ||
+               probe.ResourceItems.Count > 0 || probe.PromptItems.Count > 0 ||
+               probe.NoteItems.Count > 0;
+    }
+
+    McpProbeResult? McpExpandedDetail(McpServer s)
+    {
+        if (!Store.IsMcpToolsExpanded(s.Name)) return null;
+        var probe = ProbeOf(s);
+        if (probe is null || probe.Status != McpProbeStatus.Ok) return null;
+        return HasMcpDetail(s) ? probe : null;
+    }
+
+    string? McpProbeCapSummary(McpServer s)
+    {
+        var probe = ProbeOf(s);
+        if (probe is null || probe.Status != McpProbeStatus.Ok) return null;
+        string summary = McpProtocol.CapabilitySummary(probe);
+        return summary.Length > 0 ? summary : null;
+    }
+
+    string? McpProbeCapHint(McpServer s)
+    {
+        var probe = ProbeOf(s);
+        if (probe is null || probe.Status != McpProbeStatus.Ok) return null;
+        var caps = probe.Capabilities;
+        if (caps.Resources && caps.Prompts) return null;
+        var missing = new List<string>();
+        if (!caps.Resources) missing.Add("resources");
+        if (!caps.Prompts) missing.Add("prompts");
+        return "服务器未声明 " + string.Join(" / ", missing) + " 能力";
     }
 
     string McpToolsToggleClass(McpServer s) =>
@@ -803,10 +950,17 @@
 
     string McpToolsToggleText(McpServer s)
     {
-        if (Store.IsMcpToolsExpanded(s.Name)) return "收起工具";
         var probe = ProbeOf(s);
-        int shown = probe?.Tools.Count ?? 0;
-        return "展开工具 (" + shown + ")";
+        bool expanded = Store.IsMcpToolsExpanded(s.Name);
+        bool extra = probe is not null && HasExtraCapabilities(probe);
+        if (expanded) return extra ? "收起详情" : "收起工具";
+        if (probe is null) return extra ? "展开详情" : "展开工具";
+        if (extra)
+        {
+            int shown = probe.Tools.Count + probe.ResourceItems.Count + probe.PromptItems.Count;
+            return "展开详情 (" + shown + ")";
+        }
+        return "展开工具 (" + probe.Tools.Count + ")";
     }
 
     string? McpToolsMoreText(McpServer s)
@@ -819,6 +973,74 @@
     static string McpToolDescription(McpToolInfo tool) =>
         tool.Description.Length > 0 ? tool.Description : "（无描述）";
 
+    static string McpPromptDescription(McpPromptInfo prompt) =>
+        prompt.Description.Length > 0 ? prompt.Description : "（无描述）";
+
+    static string McpPromptArgsLabel(McpPromptInfo prompt) =>
+        prompt.ArgumentsCount > 0 ? prompt.ArgumentsCount + " 个参数" : "无参数";
+
+    IReadOnlyList<string> McpDetailTabs(McpProbeResult probe)
+    {
+        var tabs = new List<string>();
+        var caps = probe.Capabilities;
+        if (probe.Tools.Count > 0 || probe.ToolCount > 0 || caps.Tools) tabs.Add("tools");
+        if (probe.ResourceItems.Count > 0 || probe.ResourcesCount > 0 || caps.Resources) tabs.Add("resources");
+        if (probe.PromptItems.Count > 0 || probe.PromptsCount > 0 || caps.Prompts) tabs.Add("prompts");
+        return tabs;
+    }
+
+    string ActiveMcpDetailTab(McpProbeResult probe)
+    {
+        var tabs = McpDetailTabs(probe);
+        if (tabs.Count == 0) return string.Empty;
+        string selected = _mcpDetailTab.Value ?? "tools";
+        for (int i = 0; i < tabs.Count; i++)
+            if (string.Equals(tabs[i], selected, StringComparison.Ordinal)) return selected;
+        return tabs[0];
+    }
+
+    string McpDetailTabClass(McpProbeResult probe, string key) =>
+        "mcp-detail-tab mcp-detail-tab-" + key + (string.Equals(ActiveMcpDetailTab(probe), key, StringComparison.Ordinal) ? " is-on" : string.Empty);
+
+    static string McpDetailTabTitle(string key) => key switch
+    {
+        "tools" => "查看工具",
+        "resources" => "查看资源",
+        _ => "查看提示",
+    };
+
+    string McpDetailTabLabel(McpProbeResult probe, string key) => key switch
+    {
+        "tools" => "工具 " + probe.ToolCount,
+        "resources" => "资源 " + probe.ResourcesCount,
+        _ => "提示 " + probe.PromptsCount,
+    };
+
+    string McpResourceEmptyNote(McpProbeResult probe)
+    {
+        if (!probe.Capabilities.Resources) return "服务器未声明 resources 能力";
+        if (probe.NoteItems.Count > 0) return "resources/list 未返回可用资源（见上方说明）";
+        return "服务器已声明 resources 能力，但未返回资源";
+    }
+
+    string McpPromptEmptyNote(McpProbeResult probe)
+    {
+        if (!probe.Capabilities.Prompts) return "服务器未声明 prompts 能力";
+        if (probe.NoteItems.Count > 0) return "prompts/list 未返回可用提示（见上方说明）";
+        return "服务器已声明 prompts 能力，但未返回提示";
+    }
+
+    void SelectMcpDetailTab(string key)
+    {
+        if (key is "tools" or "resources" or "prompts") _mcpDetailTab.Value = key;
+    }
+
+    void ToggleMcpDetail(string name)
+    {
+        _mcpDetailTab.Value = "tools";
+        Store.ToggleMcpTools(name);
+    }
+
     void ProbeAllMcp()
     {
         if (Store.ExtensionsBusy.Value || Store.McpProbeBusy.Value.Length > 0) return;
@@ -830,8 +1052,6 @@
         if (Store.McpProbeBusy.Value.Length > 0) return;
         _ = Store.ProbeMcpServerAsync(name);
     }
-
-    void ToggleMcpTools(string name) => Store.ToggleMcpTools(name);
 
     void PreviewSkill(string name) => Store.SelectSkill(name);
 
