@@ -115,8 +115,8 @@ public sealed partial class AppStore
 
         Stop(s);
         CancelPendingPermissions(s);
-        try { s.Cts?.Dispose(); } catch { }
-        s.Cts = null;
+        // 不在此处 Dispose CTS：运行中的回合仍持有其 Token，由 RunTurnAsync finally 发现
+        // ReferenceEquals(s.Cts, cts) 后统一取消/释放，避免 ObjectDisposedException。
         if (s.Status.Value == SessionStatus.Running) s.Status.Value = SessionStatus.Idle;
 
         var remaining = Sessions.Value.Where(x => x.Id != id).ToList();

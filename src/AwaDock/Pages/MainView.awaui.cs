@@ -597,7 +597,10 @@ public partial class MainView
 
     void OpenLink(string url)
     {
-        try { if (Platform is not null) _ = Platform.Launcher.LaunchUriAsync(new Uri(url)); }
+        // 仅允许 http/https 外部链接，避免 file:/自定义协议经系统 Shell 启动本地程序。
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri)) return;
+        if (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps) return;
+        try { if (Platform is not null) _ = Platform.Launcher.LaunchUriAsync(uri); }
         catch { }
     }
 

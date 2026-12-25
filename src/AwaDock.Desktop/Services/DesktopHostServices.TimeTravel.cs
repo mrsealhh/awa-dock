@@ -164,6 +164,27 @@ public sealed partial class DesktopHostServices : ITimeTravelHost
     static string BackupPath(string sessionDir, string backupId) =>
         Path.Combine(sessionDir, "backups", backupId + ".json");
 
+    /// <summary>每个会话仅保留最近 20 份自动备份，避免恢复备份无限增长占用磁盘。</summary>
+    static void PruneBackupsCore(string sessionDir, int keep = 20)
+    {
+        try
+        {
+            string dir = Path.Combine(sessionDir, "backups");
+            if (!Directory.Exists(dir)) return;
+            var files = new DirectoryInfo(dir).GetFiles("backup-*.json");
+            if (files.Length <= keep) return;
+            Array.Sort(files, (a, b) => string.CompareOrdinal(b.Name, a.Name));
+            for (int i = keep; i < files.Length; i++)
+            {
+                try { files[i].Delete(); } catch { }
+            }
+        }
+        catch
+        {
+            // 清理失败不影响恢复结果
+        }
+    }
+
     static string NewSnapshotId() =>
         "snap-" + DateTimeOffset.Now.ToString("yyyyMMdd-HHmmss-fff", CultureInfo.InvariantCulture) + "-" + Guid.NewGuid().ToString("N")[..6];
 
@@ -608,6 +629,7 @@ public sealed partial class DesktopHostServices : ITimeTravelHost
             try
             {
                 WriteAtomicCore(backupFilePath, TimeTravelJson.SerializeBackup(backup), ct);
+                PruneBackupsCore(sessionDir);
             }
             catch (OperationCanceledException)
             {

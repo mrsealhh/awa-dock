@@ -260,9 +260,10 @@ public sealed partial class AppStore
                 s.Cts = null;
             }
             ScheduleSaveSessions();
-            RecordTurnOutcome(s, sawError, cancelled, errorText, elapsed, text);
+            bool stillExists = Session(s.Id) is not null;
+            if (stillExists) RecordTurnOutcome(s, sawError, cancelled, errorText, elapsed, text);
             // 会话在回合进行中被删除时不再为其创建孤儿快照。
-            if (_host is ITimeTravelHost && Session(s.Id) is not null) _ = CaptureTurnSnapshotAsync(s);
+            if (_host is ITimeTravelHost && stillExists) _ = CaptureTurnSnapshotAsync(s);
         }
     }
 
