@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
+using System.Threading;
 using System.Threading.Tasks;
 using AwaDock.Core;
 using AwaDock.Services;
@@ -31,9 +33,20 @@ public sealed partial class AppStore
     public State<bool> ToolHubCopied { get; } = new(false);
     public State<bool> ToolHubLoaded { get; } = new(false);
 
+    // ---------------------------------------------------------------- 工作区接入状态
+    public State<bool> ToolHubApplySupported { get; } = new(false);
+    public State<bool> ToolHubApplyBusy { get; } = new(false);
+    public State<ToolHubApplyStatus> ToolHubApplyState { get; } = new(ToolHubApplyStatus.NotApplied);
+    public State<string> ToolHubApplyMessage { get; } = new(string.Empty);
+    public State<string> ToolHubApplyError { get; } = new(string.Empty);
+    public State<IReadOnlyList<string>> ToolHubApplyFiles { get; } = new(Array.Empty<string>());
+    public State<string> ToolHubApplyAppliedAt { get; } = new(string.Empty);
+
     readonly object _toolHubLock = new();
     PreferencesStore? _toolHubPrefsFor;
     bool _toolHubPrefsLoaded;
+    string _toolHubApplySignature = string.Empty;
+    int _toolHubApplySeq;
 
     // ---------------------------------------------------------------- load / refresh
 
@@ -164,6 +177,251 @@ public sealed partial class AppStore
         ToolHubManifest.Value = json
             ? ToolHub.BuildManifestJson(ToolHubEntries.Value, ToolHubPinned.Value, budget)
             : ToolHub.BuildManifestMarkdown(ToolHubEntries.Value, ToolHubPinned.Value, budget);
+        MarkToolHubApplyOutdatedIfChanged();
+    }
+
+    // ---------------------------------------------------------------- workspace apply
+
+    ToolHubApplyPlan BuildCurrentToolHubApplyPlan()
+    {
+        var budget = CurrentToolHubBudget();
+        string stamp = DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture);
+        string manifest = ToolHubApply.BuildWorkspaceManifestJson(ToolHubEntries.Value, ToolHubPinned.Value, budget, stamp);
+        string skill = ToolHubApply.BuildToolSearchSkillMarkdown(ToolHubEntries.Value, ToolHubPinned.Value, budget, stamp);
+        string spec = ToolHubApply.BuildToolSearchSpecJson(budget);
+        return ToolHubApply.BuildApplyPlan(manifest, skill, spec);
+    }
+
+    void MarkToolHubApplyOutdatedIfChanged()
+    {
+        if (_disposed) return;
+        var status = ToolHubApplyState.Value;
+        if (status != ToolHubApplyStatus.Applied && status != ToolHubApplyStatus.Outdated) return;
+        var plan = BuildCurrentToolHubApplyPlan();
+        string signature = plan.Ok ? ToolHubApply.ComputePlanSignature(plan) : string.Empty;
+        bool matchesApplied = plan.Ok && signature.Length > 0 &&
+                              string.Equals(signature, _toolHubApplySignature, StringComparison.Ordinal);
+        if (matchesApplied)
+        {
+            if (status == ToolHubApplyStatus.Outdated)
+            {
+                ToolHubApplyState.Value = ToolHubApplyStatus.Applied;
+                if (ToolHubApplyMessage.Value.Contains("更新", StringComparison.Ordinal))
+                    ToolHubApplyMessage.Value = "工作区接入已是最新";
+            }
+        }
+        else
+        {
+            if (status == ToolHubApplyStatus.Applied)
+            {
+                ToolHubApplyState.Value = ToolHubApplyStatus.Outdated;
+                ToolHubApplyMessage.Value = "固定工具、预算或索引已变化，请更新工作区接入";
+            }
+        }
+    }
+
+    void SetToolHubApplyFiles(IReadOnlyList<ToolHubAppliedFile>? files)
+    {
+        var paths = new List<string>();
+        if (files is not null)
+        {
+            for (int i = 0; i < files.Count; i++)
+            {
+                var f = files[i];
+                if (f is not null && f.Exists && !string.IsNullOrEmpty(f.RelativePath)) paths.Add(f.RelativePath);
+            }
+        }
+        ToolHubApplyFiles.Value = paths;
+    }
+
+    void ApplyToolHubState(ToolHubApplyResult state, string signature, bool fromStatus)
+    {
+        ToolHubApplySupported.Value = true;
+        SetToolHubApplyFiles(state.Files);
+        if (state.Ok)
+        {
+            ToolHubApplyState.Value = state.Status;
+            ToolHubApplyError.Value = string.Empty;
+            if (!string.IsNullOrEmpty(state.AppliedAt)) ToolHubApplyAppliedAt.Value = state.AppliedAt;
+            else if (state.Status == ToolHubApplyStatus.NotApplied) ToolHubApplyAppliedAt.Value = string.Empty;
+            if (state.Status == ToolHubApplyStatus.Applied && signature.Length > 0)
+                _toolHubApplySignature = signature;
+            else if (state.Status == ToolHubApplyStatus.NotApplied)
+                _toolHubApplySignature = string.Empty;
+            if (state.Message.Length > 0) ToolHubApplyMessage.Value = state.Message;
+            else if (!fromStatus && state.Status == ToolHubApplyStatus.Applied)
+                ToolHubApplyMessage.Value = "已写入工作区接入（" + ToolHubApplyFiles.Value.Count + " 个文件）";
+        }
+        else
+        {
+            ToolHubApplyState.Value = ToolHubApplyStatus.Error;
+            ToolHubApplyMessage.Value = string.Empty;
+            ToolHubApplyError.Value = string.IsNullOrWhiteSpace(state.Error) ? "工作区接入操作失败" : state.Error;
+            if (!string.IsNullOrEmpty(state.AppliedAt)) ToolHubApplyAppliedAt.Value = state.AppliedAt;
+        }
+    }
+
+    /// <summary>重置工作区接入的界面状态（工作区切换或面板重新挂载前可调用）；进行中的请求结果会被丢弃。</summary>
+    public void ResetToolHubApplyState()
+    {
+        if (_disposed) return;
+        Interlocked.Increment(ref _toolHubApplySeq);
+        _toolHubApplySignature = string.Empty;
+        ToolHubApplyBusy.Value = false;
+        ToolHubApplySupported.Value = false;
+        ToolHubApplyState.Value = ToolHubApplyStatus.NotApplied;
+        ToolHubApplyMessage.Value = string.Empty;
+        ToolHubApplyError.Value = string.Empty;
+        ToolHubApplyFiles.Value = Array.Empty<string>();
+        ToolHubApplyAppliedAt.Value = string.Empty;
+    }
+
+    /// <summary>读取宿主中的工作区接入状态（比较当前计划与磁盘文件哈希），不改变固定项或预算。</summary>
+    public async Task EnsureToolHubApplyStatusAsync(bool force = false)
+    {
+        if (_disposed) return;
+        if (ToolHubApplyBusy.Value) return;
+        if (_host is not IToolHubHost host)
+        {
+            ToolHubApplySupported.Value = false;
+            ToolHubApplyState.Value = ToolHubApplyStatus.Unsupported;
+            ToolHubApplyError.Value = string.Empty;
+            ToolHubApplyMessage.Value = "当前宿主不支持工作区接入，请使用桌面端";
+            ToolHubApplyFiles.Value = Array.Empty<string>();
+            ToolHubApplyAppliedAt.Value = string.Empty;
+            _toolHubApplySignature = string.Empty;
+            return;
+        }
+        if (!ToolHubLoaded.Value)
+        {
+            try
+            {
+                await EnsureToolHubLoadedAsync(force).ConfigureAwait(true);
+            }
+            catch
+            {
+                // 加载失败时仍用当前内存数据构建计划
+            }
+        }
+        if (_disposed || ToolHubApplyBusy.Value) return;
+        ToolHubApplySupported.Value = true;
+        int seq = Interlocked.Increment(ref _toolHubApplySeq);
+        string workspace = Workspace.Value;
+        var plan = BuildCurrentToolHubApplyPlan();
+        string signature = plan.Ok ? ToolHubApply.ComputePlanSignature(plan) : string.Empty;
+        ToolHubApplyResult state;
+        try
+        {
+            state = await host.GetToolHubStatusAsync(workspace, plan.Ok ? plan : null, CancellationToken.None).ConfigureAwait(true);
+        }
+        catch (Exception ex)
+        {
+            state = new ToolHubApplyResult(false, ToolHubApplyStatus.Error, string.Empty, Array.Empty<ToolHubAppliedFile>(),
+                "读取工作区接入状态失败：" + ex.Message, string.Empty);
+        }
+        if (_disposed || seq != Volatile.Read(ref _toolHubApplySeq) || ToolHubApplyBusy.Value) return;
+        ApplyToolHubState(state, signature, fromStatus: true);
+    }
+
+    /// <summary>把当前固定工具 / 预算生成的清单、技能与工具定义写入当前工作区（要求至少固定一个工具）。</summary>
+    public async Task ApplyToolHubToWorkspaceAsync()
+    {
+        if (_disposed || ToolHubApplyBusy.Value) return;
+        if (_host is not IToolHubHost host)
+        {
+            ToolHubApplySupported.Value = false;
+            ToolHubApplyState.Value = ToolHubApplyStatus.Unsupported;
+            const string unsupported = "当前宿主不支持工作区接入，请使用桌面端";
+            ToolHubApplyError.Value = unsupported;
+            ToolHubApplyMessage.Value = unsupported;
+            ShowToast(unsupported, "warn");
+            return;
+        }
+        EnsureToolHubPrefs();
+        if (ToolHubPinned.Value.Count == 0)
+        {
+            const string needPin = "请先固定至少一个工具，再写入工作区";
+            ToolHubApplyError.Value = needPin;
+            ToolHubApplyMessage.Value = string.Empty;
+            ShowToast(needPin, "warn");
+            return;
+        }
+        var plan = BuildCurrentToolHubApplyPlan();
+        if (!plan.Ok)
+        {
+            ToolHubApplyError.Value = plan.Error;
+            ToolHubApplyMessage.Value = string.Empty;
+            ShowToast(plan.Error, "warn");
+            return;
+        }
+        string signature = ToolHubApply.ComputePlanSignature(plan);
+        int seq = Interlocked.Increment(ref _toolHubApplySeq);
+        ToolHubApplyBusy.Value = true;
+        ToolHubApplyError.Value = string.Empty;
+        ToolHubApplyResult state;
+        try
+        {
+            state = await host.ApplyToolHubAsync(Workspace.Value, plan, CancellationToken.None).ConfigureAwait(true);
+        }
+        catch (Exception ex)
+        {
+            state = new ToolHubApplyResult(false, ToolHubApplyStatus.Error, string.Empty, Array.Empty<ToolHubAppliedFile>(),
+                "写入工作区接入失败：" + ex.Message, string.Empty);
+        }
+        ToolHubApplyBusy.Value = false;
+        if (_disposed || seq != Volatile.Read(ref _toolHubApplySeq)) return;
+        ApplyToolHubState(state, signature, fromStatus: false);
+        if (state.Ok)
+        {
+            if (ToolHubApplyState.Value == ToolHubApplyStatus.Applied) _toolHubApplySignature = signature;
+            ShowToast("已写入工具索引工作区接入", "ok");
+        }
+        else
+        {
+            ShowToast(ToolHubApplyError.Value, "warn");
+        }
+    }
+
+    /// <summary>移除由本功能写入当前工作区的接入文件（不动其他文件），并刷新状态。</summary>
+    public async Task RemoveToolHubFromWorkspaceAsync()
+    {
+        if (_disposed || ToolHubApplyBusy.Value) return;
+        if (_host is not IToolHubHost host)
+        {
+            ToolHubApplySupported.Value = false;
+            ToolHubApplyState.Value = ToolHubApplyStatus.Unsupported;
+            const string unsupported = "当前宿主不支持工作区接入，请使用桌面端";
+            ToolHubApplyError.Value = unsupported;
+            ToolHubApplyMessage.Value = unsupported;
+            ShowToast(unsupported, "warn");
+            return;
+        }
+        int seq = Interlocked.Increment(ref _toolHubApplySeq);
+        ToolHubApplyBusy.Value = true;
+        ToolHubApplyError.Value = string.Empty;
+        ToolHubApplyResult state;
+        try
+        {
+            state = await host.RemoveToolHubAsync(Workspace.Value, CancellationToken.None).ConfigureAwait(true);
+        }
+        catch (Exception ex)
+        {
+            state = new ToolHubApplyResult(false, ToolHubApplyStatus.Error, string.Empty, Array.Empty<ToolHubAppliedFile>(),
+                "移除工作区接入失败：" + ex.Message, string.Empty);
+        }
+        ToolHubApplyBusy.Value = false;
+        if (_disposed || seq != Volatile.Read(ref _toolHubApplySeq)) return;
+        ApplyToolHubState(state, string.Empty, fromStatus: false);
+        if (state.Ok)
+        {
+            _toolHubApplySignature = string.Empty;
+            ToolHubApplyMessage.Value = state.Message.Length > 0 ? state.Message : "已移除工作区接入";
+            ShowToast("已移除工具索引工作区接入", "ok");
+        }
+        else
+        {
+            ShowToast(ToolHubApplyError.Value, "warn");
+        }
     }
 
     // ---------------------------------------------------------------- query / filter / mode

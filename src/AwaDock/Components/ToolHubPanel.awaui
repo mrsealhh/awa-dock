@@ -216,6 +216,69 @@
                 <text>工具不会一次性全部暴露给 Agent：固定工具进入清单，其他工具由 Agent 调用 tool_search（工具搜索）按需发现；清单与 tool_search 定义可直接交给 Agent 网关。</text>
             </div>
         </div>
+
+        <div class="toolhub-apply" role="region" aria-label="工作区接入">
+            <div class="toolhub-apply-head">
+                <div class="toolhub-apply-head-copy">
+                    <text class="toolhub-apply-title">工作区接入</text>
+                    <text class="toolhub-apply-note">写入 .awadock/toolhub/manifest.json 与 .opencode/skills/awa-tool-search/SKILL.md，供 Agent 在本工作区按需发现工具；同时生成 .awadock/toolhub/tool-search-spec.json 工具定义。</text>
+                </div>
+                <span class="@ApplyBadgeClass() toolhub-apply-status"><text>@ApplyBadgeText()</text></span>
+            </div>
+            <text class="toolhub-apply-note toolhub-apply-hint">@ApplyNoteText()</text>
+            @if (Store.ToolHubApplyAppliedAt.Value.Length > 0)
+            {
+                <text class="toolhub-apply-time">写入时间：@ApplyTimeText()</text>
+            }
+            <div class="toolhub-apply-actions">
+                <div class="@ApplyButtonClass() toolhub-apply-btn" role="button" tabindex="0" title="@ApplyButtonTitle()" aria-label="@ApplyButtonTitle()" @onclick="ApplyToWorkspace">
+                    @if (Store.ToolHubApplyBusy.Value)
+                    {
+                        <AppIcon Name="loader" Class="ic-xs toolhub-spin" />
+                    }
+                    else
+                    {
+                        <AppIcon Name="file-plus" Class="ic-xs" />
+                    }
+                    <text>@ApplyButtonText()</text>
+                </div>
+                @if (ShowRemoveButton())
+                {
+                    <div class="@RemoveButtonClass() toolhub-apply-remove" role="button" tabindex="0" title="移除由本功能写入的工作区接入文件" aria-label="移除接入" @onclick="RemoveFromWorkspace">
+                        <AppIcon Name="trash" Class="ic-xs" />
+                        <text>@(Store.ToolHubApplyBusy.Value ? "移除中…" : "移除接入")</text>
+                    </div>
+                }
+                <div class="@RefreshStatusClass() toolhub-apply-refresh" role="button" tabindex="0" title="重新检查工作区接入状态" aria-label="刷新接入状态" @onclick="RefreshApplyStatus">
+                    <AppIcon Name="refresh" Class="ic-xs" />
+                    <text>刷新状态</text>
+                </div>
+            </div>
+            @if (Store.ToolHubApplyError.Value.Length > 0)
+            {
+                <div class="toolhub-apply-banner toolhub-apply-error" role="alert">
+                    <AppIcon Name="alert" Class="ic-xs" />
+                    <text>@Store.ToolHubApplyError.Value</text>
+                </div>
+            }
+            else if (Store.ToolHubApplyMessage.Value.Length > 0)
+            {
+                <div class="toolhub-apply-banner toolhub-apply-msg" role="status">
+                    <AppIcon Name="check-circle" Class="ic-xs" />
+                    <text>@Store.ToolHubApplyMessage.Value</text>
+                </div>
+            }
+            @if (Store.ToolHubApplyFiles.Value.Count > 0)
+            {
+                <div class="toolhub-apply-files" role="list" aria-label="已写入的接入文件">
+                    <text class="toolhub-apply-files-label">已写入文件（@Store.ToolHubApplyFiles.Value.Count）</text>
+                    @foreach (var f in Store.ToolHubApplyFiles.Value)
+                    {
+                        <text @key="f" class="toolhub-apply-file" role="listitem">@f</text>
+                    }
+                </div>
+            }
+        </div>
     }
 </div>
 
@@ -229,6 +292,7 @@
     {
         base.OnMount();
         _ = Store.EnsureToolHubLoadedAsync();
+        _ = Store.EnsureToolHubApplyStatusAsync();
     }
 
     sealed record FilterItem(string Key, string Label, int Count);
@@ -537,5 +601,96 @@
         Store.MarkToolHubCopied(ok);
     }
 
-    void Refresh() => Store.RefreshToolHub();
+    // ---------------------------------------------------------------- workspace apply
+
+    string ApplyBadgeText() => ToolHubApply.StatusLabel(Store.ToolHubApplyState.Value);
+
+    string ApplyBadgeClass() => "toolhub-apply-badge" + (Store.ToolHubApplyState.Value switch
+    {
+        ToolHubApplyStatus.Applied => " is-applied",
+        ToolHubApplyStatus.Outdated => " is-outdated",
+        ToolHubApplyStatus.Unsupported => " is-unsupported",
+        ToolHubApplyStatus.Error => " is-error",
+        _ => " is-notapplied",
+    });
+
+    bool ApplyUnsupported() => Store.ToolHubApplyState.Value == ToolHubApplyStatus.Unsupported;
+
+    string ApplyNoteText()
+    {
+        if (ApplyUnsupported()) return "当前宿主不支持工作区接入（仅桌面端支持写入本地工作区文件）。";
+        if (Store.ToolHubApplyBusy.Value) return "正在处理工作区接入文件，请稍候…";
+        return Store.ToolHubApplyState.Value switch
+        {
+            ToolHubApplyStatus.Applied => "工作区已接入：Agent 可从技能与清单按需发现固定工具及其他工具。",
+            ToolHubApplyStatus.Outdated => "固定工具、预算或索引已变化，工作区接入文件需要更新，请点击「更新清单」。",
+            ToolHubApplyStatus.Error => "最近一次操作未成功，可修正后重试；不会影响其他工作区文件。",
+            _ => "尚未写入工作区：固定至少一个工具后写入，Agent 即可在本工作区按需发现工具。",
+        };
+    }
+
+    string ApplyButtonText()
+    {
+        if (Store.ToolHubApplyBusy.Value) return "写入中…";
+        bool hasFiles = Store.ToolHubApplyState.Value == ToolHubApplyStatus.Applied || Store.ToolHubApplyState.Value == ToolHubApplyStatus.Outdated;
+        return hasFiles ? "更新清单" : "写入工作区";
+    }
+
+    string ApplyButtonTitle()
+    {
+        if (ApplyUnsupported()) return "当前宿主不支持工作区接入";
+        if (Store.ToolHubApplyBusy.Value) return "正在处理工作区接入，请稍候";
+        bool hasFiles = Store.ToolHubApplyState.Value == ToolHubApplyStatus.Applied || Store.ToolHubApplyState.Value == ToolHubApplyStatus.Outdated;
+        return hasFiles ? "按当前固定工具与预算更新工作区接入文件" : "写入工具索引清单与 Agent 技能";
+    }
+
+    string ApplyButtonClass()
+    {
+        string cls = "toolhub-apply-btn";
+        if (Store.ToolHubApplyBusy.Value || ApplyUnsupported()) cls += " is-disabled";
+        if (Store.ToolHubApplyState.Value == ToolHubApplyStatus.NotApplied) cls += " is-primary";
+        return cls;
+    }
+
+    bool ShowRemoveButton() =>
+        !ApplyUnsupported() &&
+        (Store.ToolHubApplyState.Value == ToolHubApplyStatus.Applied ||
+         Store.ToolHubApplyState.Value == ToolHubApplyStatus.Outdated ||
+         Store.ToolHubApplyFiles.Value.Count > 0);
+
+    string RemoveButtonClass() => "toolhub-apply-remove" + (Store.ToolHubApplyBusy.Value ? " is-disabled" : string.Empty);
+
+    string RefreshStatusClass() => "toolhub-apply-refresh" + (Store.ToolHubApplyBusy.Value ? " is-disabled" : string.Empty);
+
+    string ApplyTimeText()
+    {
+        string raw = Store.ToolHubApplyAppliedAt.Value;
+        if (DateTimeOffset.TryParse(raw, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.RoundtripKind, out var parsed))
+            return parsed.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture);
+        return raw;
+    }
+
+    void ApplyToWorkspace()
+    {
+        if (Store.ToolHubApplyBusy.Value) return;
+        _ = Store.ApplyToolHubToWorkspaceAsync();
+    }
+
+    void RemoveFromWorkspace()
+    {
+        if (Store.ToolHubApplyBusy.Value) return;
+        _ = Store.RemoveToolHubFromWorkspaceAsync();
+    }
+
+    void RefreshApplyStatus()
+    {
+        if (Store.ToolHubApplyBusy.Value) return;
+        _ = Store.EnsureToolHubApplyStatusAsync();
+    }
+
+    void Refresh()
+    {
+        Store.RefreshToolHub();
+        if (!Store.ToolHubApplyBusy.Value) _ = Store.EnsureToolHubApplyStatusAsync();
+    }
 }
