@@ -14,16 +14,16 @@
   <img alt=".NET" src="https://img.shields.io/badge/.NET-10%20%2F%20C%2314-512bd4?style=flat-square" />
   <img alt="AwAUI" src="https://img.shields.io/badge/AwAUI-0.3.8-1b6fc9?style=flat-square" />
   <img alt="platform" src="https://img.shields.io/badge/platform-Desktop%20%7C%20WebAssembly-0f766e?style=flat-square" />
-  <img alt="tests" src="https://img.shields.io/badge/tests-530%20core%20%2B%20224%20headless%20UI-22a06b?style=flat-square" />
+  <img alt="tests" src="https://img.shields.io/badge/tests-628%20core%20%2B%20242%20headless%20UI-22a06b?style=flat-square" />
   <img alt="ACP" src="https://img.shields.io/badge/ACP-v1%20stdio%20JSON--RPC-1f6b52?style=flat-square" />
-  <img alt="NativeAOT" src="https://img.shields.io/badge/NativeAOT-~22%20MB-d97706?style=flat-square" />
+  <img alt="NativeAOT" src="https://img.shields.io/badge/NativeAOT-~23%20MB-d97706?style=flat-square" />
   <img alt="license" src="https://img.shields.io/badge/license-MIT-f0a24a?style=flat-square" />
 </p>
 
 > 🎮 **在线试玩（免安装，浏览器 WebAssembly 离线演示）**：<https://mrsealhh.github.io/awa-dock/>
 > ✨ **直达 Agent Hub（深色）**：<https://mrsealhh.github.io/awa-dock/?dark=1&tool=agents&fresh=1>
-> ⬇️ **Windows 便携版（NativeAOT 单文件，约 22 MB，免安装）**：<https://github.com/mrsealhh/awa-dock/releases/latest/download/AwaDock.exe>
-> 🏆 参赛作品：**AwAUI 24 小时 AI 造物赛**（2026-12-23 ~ 12-24），当前 **v1.7.0**
+> ⬇️ **Windows 便携版（NativeAOT 单文件，约 23 MB，免安装）**：<https://github.com/mrsealhh/awa-dock/releases/latest/download/AwaDock.exe>
+> 🏆 参赛作品：**AwAUI 24 小时 AI 造物赛**（2026-12-23 ~ 12-24），当前 **v1.8.0**
 
 ![AwaDock 桌面端 · 浅色主界面](docs/assets/screenshot-light-main.png)
 
@@ -57,7 +57,8 @@
 | 出了问题只能翻终端，Agent 跑完 / 出错时切走就错过 | **诊断日志中心 + 系统通知**：底部面板新增「诊断日志」页签，自动记录 Toast、Agent 回合 / 权限等待、文件保存等事件；级别 / 来源 / 关键词过滤、Markdown / JSON 导出、清空；Agent 完成 / 失败触发桌面系统通知并可持久化开关 |
 | 文件只能一个个打开、不能新建 / 重命名 / 删除，外部改过再保存会直接覆盖 | **多标签编辑器 + 文件操作**：工作区文件面板支持新建 / 重命名 / 删除、多标签独立草稿与脏状态圆点、未保存关闭确认；保存前做内容版本校验，外部已修改时弹出冲突横幅（重新加载磁盘版本 / 覆盖保存 / 继续编辑） |
 | MCP 配置写好了但不知道能不能连上、有哪些工具 | **MCP 真实探测**：扩展中心逐个或「探测全部」：本地 stdio 启动（无 shell 包装、环境变量展开、6 秒超时、进程树清理）与远程 Streamable HTTP（JSON / SSE、会话头、2 MB 上限）完成 `initialize → tools/list`，展示状态、耗时、工具数量与可展开工具清单 |
-| 界面只有中文，无法切换语言 | **国际化基础 + 中英切换**：AOT 安全的 328 条词条表（zh-CN / en-US 全量对齐与占位符一致性测试）、设置页语言开关与持久化；外壳 / 标题栏 / 布局 / 侧栏 / 命令面板 / 会话对话框 / 设置已英文化，其余面板待下一阶段接入 |
+| 界面只有中文，无法切换语言 | **国际化基础 + 中英切换**：AOT 安全的 1014 条词条表（zh-CN / en-US 全量对齐与占位符一致性测试）、设置页语言开关与持久化；外壳 / 标题栏 / 布局 / 侧栏 / 命令面板 / 会话对话框 / 设置以及 Files / Git / TimeTravel / Diagnostics / Terminal / Profiles / Usage / Agents / Changes / ChatPane 面板全部英文化，默认中文文案不变 |
+| Agent 可接的工具越来越多，一个个硬编码/直接集成进工作台既臃肿又拖慢模型 | **参考 Magpie 的按需能力接入（Capability Library + Tool Hub）**：扩展中心新增「能力库」页签，从内置离线目录或自定义 HTTPS 目录按需下载安装 MCP / Skills / Plugins 能力包（SHA-256 校验、体积上限、原子写入与失败回滚、可卸载），而不是把所有工具直接集成进应用；右侧新增「工具索引」面板，聚合已探测 MCP 工具 / Skills / Plugins / 内置能力，搜索排序、预算内固定激活并导出 Markdown / JSON 能力清单与 `tool_search` 规格，避免一次性向 Agent 暴露全部工具 |
 
 ### 真实能力，不是静态效果图
 
@@ -75,7 +76,9 @@
 - **Git 部分暂存与提交详情**：`GitPatch` 解析 unified diff 并重建单 hunk 补丁，PowerShell 安全的 Base64 临时文件 + `git apply --cached --whitespace=nowarn`（取消暂存用 `--reverse`）；`git show` 详情解析为文件统计与 patch 预览；全流程有 1 MB 补丁上限与 SHA / 路径注入校验。
 - **安全加固（v1.6.0 审核）**：ACP `fs/read_text_file` 重解析点/ADS/设备名防护与 4 MB 上限、`AcpSessionMapper` 加锁、Time Travel 路径白名单 / 重解析点拒绝 / 32 MB 读取上限 / 持久化隐藏条目偏移修正、更新下载 HTTPS 强制与 512 MB 上限、桌面外链仅 http/https、Git 提交摘要误判修复、Diff 头行识别修复、诊断日志凭据脱敏（Bearer / sk- / ghp_ / password 等）、模型配置并发互斥、快照删除竞态与孤儿清理。
 - **MCP 真实探测**：`McpProtocol` 纯逻辑构建 / 解析 JSON-RPC 与 SSE，桌面宿主本地 stdio 探测（PATH 解析、`.cmd/.bat` 安全转义、${ENV} 展开、stderr 有界收集、200ms 退出宽限后杀进程树）与远程 Streamable HTTP 探测；工具结果脱敏裁剪（工具名 80 / 描述 500 / 最多 50 展示），探测结果不持久化、配置变更自动失效。
-- **国际化**：`Localization` 词条表 + `AppStore.Localization` 持久化 `awadock.lang.v1`；所有界面默认 zh-CN 与既有文案完全一致，切换 English 即时刷新并持久化；27 个命令面板命令标题 / 提示 / 分组均映射英文。
+- **国际化**：`Localization` 词条表（1014 条）+ `AppStore.Localization` 持久化 `awadock.lang.v1`；所有界面默认 zh-CN 与既有文案完全一致，切换 English 即时刷新并持久化；27 个命令面板命令标题 / 提示 / 分组以及 Files / Git / TimeTravel / Diagnostics / Terminal / Profiles / Usage / Agents / Changes / ChatPane 面板均已映射英文。
+- **按需能力接入（Capability Library）**：`CapabilityLibrary` 校验并解析能力目录与能力包（MCP / Skill / Plugin / Bundle），桌面宿主仅允许 HTTPS、重定向 ≤3、8 秒超时、目录 ≤1 MB / 包 ≤2 MB / 文件 ≤1 MB / 16 文件每包 / 200 包，下载内容强制 SHA-256 校验后再原子写入；仅允许写入 `.opencode/skills` 与 `.opencode/commands` 下的安全路径，拒绝穿越 / 绝对路径 / 保留名 / 忽略目录 / 重解析点；任意写入失败回滚文件、`opencode.json` 与安装清单；卸载只清理清单记录的路径与仍匹配配置的 MCP 项；安装记录写入 `<workspace>/.awadock/capabilities.json`，内置 7 个离线能力包 + 演示端失败包用于测试。
+- **工具索引（Tool Hub）**：`ToolHub` 聚合内置本地能力、已探测成功的 MCP 工具、Skills 与 Plugins（去重、最多 500 条、描述 240 字裁剪与脱敏），提供分隔符 / 驼峰感知的分词、名称精确 / 前缀 / 子串 / 来源 / 标签 / 描述分层评分、中文子串匹配、确定性排序与 Top-K（默认 20，上限 100）；固定工具受预算限制（默认 12，范围 1–50，持久化 `awadock.toolhub.v1`）；清单仅导出固定工具并附 `tool_search` 使用指引、预算内裁剪、Markdown / JSON 双格式与 OpenAI 风格 `tool_search` 工具规格。
 - **ACP 设置可视化**：设置与关于弹窗展示 ACP 传输（`opencode acp` / JSON-RPC 2.0 over stdio / ACP v1）、支持能力、子 Agent 会话以及 Claude Code / Codex 适配器配置说明。
 - **Claude Code / Codex**：两者当前版本没有原生 ACP 入口；桌面端会自动探测 `claude-agent-acp` / `claude-code-acp` / `codex-acp` 适配器，存在即按 ACP 启动，否则回退已实测的 `claude -p stream-json` / `codex exec --json` 一次性 JSONL 通道。设置环境变量 `AWADOCK_LEGACY_CLI=1` 可强制 OpenCode 也走旧 JSONL 通道。
 - **离线演示后端（全平台）**：没有配置任何 CLI 也能完整体验「思考 → 读取 → 编辑 Diff → 运行测试 → 总结 + 用量」的流式工作流；浏览器端与桌面端共用同一套 UI 与状态。
@@ -129,7 +132,7 @@ cd awa-dock
 # 2. 运行桌面端（Debug，默认带 F12 DevTools）
 dotnet run --project src\AwaDock.Desktop\AwaDock.Desktop.csproj
 
-# 3. 全部测试（530 条核心 + 224 条无头 UI 集成 = 754 条）
+# 3. 全部测试（628 条核心 + 242 条无头 UI 集成 = 870 条）
 dotnet test AwaDock.slnx
 
 # 4. 发布 NativeAOT 单文件（Windows x64，输出 artifacts\AwaDock.exe）
@@ -202,7 +205,8 @@ python -m http.server 8080 --directory artifacts\browser\wwwroot
 | --- | --- | --- |
 | **文件改动 Changes** | 按文件聚合当前会话所有 `edit/write` 工具卡片：文件路径、增删行数、编辑次数、完整 Diff（点卡片折叠 / 展开，默认展开第一个） | `AppStore.CurrentChanges()` 从会话条目计算 |
 | **Git 工作区 Git** | 当前分支与本地分支列表（切换 / 新建 / 过滤）、Worktree 列表（创建 / 移除 / 切换工作区）、porcelain v2 文件列表与 Diff 抽屉（hunk 级暂存 / 取消暂存）、带图前缀与 ref 标签的最近 40 条提交图（点击查看提交详情：文件统计 + patch）、提交 / 暂存 / Fetch / Pull / Push | 桌面端真实 `git` 命令；浏览器显示演示快照 |
-| **扩展 Extensions** | MCP 服务器（本地 / 远程、启停、增删）、MCP 真实探测（逐个 / 探测全部，状态、耗时、工具清单与描述、失败重试）、Skills（发现 / 说明 / 正文预览）、Plugins（增删启停）；配置路径、重载、错误与空状态 | `IExtensionsHost` + `IMcpProbeHost`：桌面端原子读写工作区 `opencode.json`、技能扫描、stdio / Streamable HTTP 探测；演示端内存样例与确定性模拟探测 |
+| **扩展 Extensions** | MCP 服务器（本地 / 远程、启停、增删）、MCP 真实探测（逐个 / 探测全部，状态、耗时、工具清单与描述、失败重试）、Skills（发现 / 说明 / 正文预览）、Plugins（增删启停）、能力库（内置 / 自定义目录、搜索 / 类型过滤、按需下载安装 / 更新 / 卸载与进度）、配置路径、重载、错误与空状态 | `IExtensionsHost` + `IMcpProbeHost` + `ICapabilityLibraryHost`：桌面端原子读写 `opencode.json`、技能扫描、stdio / Streamable HTTP 探测、HTTPS 能力包下载与 SHA-256 校验；演示端内存样例与确定性模拟 |
+| **工具索引 Tools** | 聚合内置能力 / MCP 工具 / Skills / Plugins；搜索与类型过滤、评分与匹配字段、固定 / 取消固定、预算步进、Markdown / JSON 能力清单预览与复制、`tool_search` 规格；避免一次性向 Agent 暴露全部工具 | `ToolHub` 纯索引 + `AppStore.ToolHub`（读取扩展与探测状态，固定项持久化 `awadock.toolhub.v1`） |
 | **工作区文件 Files** | 文件列表与路径筛选、文本 / Markdown 预览、多标签编辑器（独立草稿、脏状态圆点、未保存关闭确认）、新建 / 重命名 / 删除、冲突横幅（重新加载 / 覆盖保存 / 继续编辑）、文本编辑保存（Ctrl+S）、栅格图片预览、二进制与 512 KB 预览截断 / 1 MB 编辑上限保护 | `IHostServices` 读取 + `IWorkspaceWriteHost` / `IWorkspaceMediaHost` + `IWorkspaceOpsHost`（版本校验写入、创建、重命名、删除） |
 | **Time Travel** | 每回合快照（文件数 / 体积 / 时间）、选择快照看文件级差异预览、恢复代码 / 恢复对话 / 全部恢复、恢复前自动备份、手动快照与刷新 | `ITimeTravelHost`：桌面端落盘快照与备份，演示端内存快照 |
 | **Agent Hub** | 主 Agent 卡片（生命周期状态、模型、工具次数、请求数、输入 / 输出 Token、耗时）+ 子 Agent 卡片 + 本机后端可用性与「设为默认」 | 会话状态 + `IHostServices.DetectBackends()` |
@@ -226,18 +230,18 @@ python -m http.server 8080 --directory artifacts\browser\wwwroot
 ## 架构
 
 ```
-┌────────────────────────────── AwaDock.Core（纯 C#，无 UI / 无第三方依赖，530 单测）──────────────────────────────┐
+┌────────────────────────────── AwaDock.Core（纯 C#，无 UI / 无第三方依赖，628 单测）──────────────────────────────┐
 │ DockEngine / DockState / DockJson      MarkdownLite       DiffUtil       GitCatalog / GitCommands / GitPatch      │
-│ AgentEventParser（OpenCode · Claude · Codex）   ToolPresenter   DemoCatalog   Localization（zh-CN / en-US 词条表） │
+│ AgentEventParser（OpenCode · Claude · Codex）   ToolPresenter   DemoCatalog   Localization（1014 条 zh-CN / en-US）│
 │ SessionExport / SessionSearch   TimeTravel   WorkspaceFiles/Operations   ModelProfiles   ExtensionsCatalog/McpProtocol │
-│ DiagnosticsLog   UpdateLogic                                                                                      │
+│ CapabilityLibrary（目录 / 校验 / 安装计划）   ToolHub（搜索 / 预算 / 清单）   DiagnosticsLog   UpdateLogic           │
 └───────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
                     ▲ 被 UI 与宿主共同引用
 ┌────────────────────────────── AwaDock（共享 UI 核心，.awaui + CSS，AOT 安全）──────────────────────────────┐
 │ AppStore（State<T> 响应式仓库：Dock / Sessions / Git / Terminal / Time Travel / 文件 / 模型与账户 / 扩展 / 诊断 / 偏好） IHostServices │
 │ MainView.awaui（顶栏·侧栏·标签·舞台·浮窗·吸附预览·分屏线·右栏·终端·设置·命令面板）  MainView.awaui.cs（拖拽/吸附/分栏/快捷键）│
-│ ChatPane · TimeTravelPanel · MarkdownView · DiffView · GitPanel · ChangesPanel · AgentsPanel · FilesPanel · ExtensionsPanel        │
-│ ProfilesPanel · DiagnosticsPanel · TerminalPanel · CommandPalette · SessionDialogs · SessionRow · AppIcon   Styles/app.css        │
+│ ChatPane · TimeTravelPanel · MarkdownView · DiffView · GitPanel · ChangesPanel · AgentsPanel · FilesPanel · ExtensionsPanel │
+│ ToolHubPanel · ProfilesPanel · DiagnosticsPanel · TerminalPanel · CommandPalette · SessionDialogs · SessionRow · Styles │
 └───────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
         ▲                                                    ▲
 ┌───────┴──────────────────────┐              ┌───────────────┴─────────────────────────┐
@@ -254,13 +258,13 @@ python -m http.server 8080 --directory artifacts\browser\wwwroot
 ```
 awa-dock/
 ├─ src/
-│  ├─ AwaDock.Core/        DockEngine · AgentModels · AgentParsers · DiffUtil · MarkdownLite · GitCatalog/GitCommands/GitPatch · SessionExport/SessionSearch · TimeTravel · WorkspaceFiles/Operations · ModelProfiles · ExtensionsCatalog/McpProtocol · DiagnosticsLog · Localization · DemoCatalog
+│  ├─ AwaDock.Core/        DockEngine · AgentModels · AgentParsers · DiffUtil · MarkdownLite · GitCatalog/GitCommands/GitPatch · SessionExport/SessionSearch · TimeTravel · WorkspaceFiles/Operations · ModelProfiles · ExtensionsCatalog/McpProtocol/CapabilityLibrary · ToolHub · DiagnosticsLog · Localization · DemoCatalog
 │  ├─ AwaDock/             共享 UI：Pages / Components / Stores / Services / Styles（AwaDock.csproj）
-│  ├─ AwaDock.Desktop/     桌面宿主：Program（含 --agent-check 自检）+ DesktopHostServices（编辑器/文件操作/Time Travel/扩展/MCP 探测/通知 partial）+ 内嵌中文字体
+│  ├─ AwaDock.Desktop/     桌面宿主：Program（含 --agent-check 自检）+ DesktopHostServices（编辑器/文件操作/Time Travel/扩展/MCP 探测/能力库下载/通知 partial）+ 内嵌中文字体
 │  └─ AwaDock.Browser/     WebAssembly 宿主：Program + wwwroot（index.html / main.js / 图标 / 字体）
 ├─ tests/
-│  ├─ AwaDock.CoreTests/   530 条：布局 / 解析 / 导出搜索 / Git / 文件读写与操作 / Time Travel / 模型账户 / 扩展与 MCP / 诊断日志 / 本地化 / 审核回归
-│  └─ AwaDock.Tests/       224 条 AwAUI.Headless 集成测试（真实挂载 MainView，模拟点击与输入）
+│  ├─ AwaDock.CoreTests/   628 条：布局 / 解析 / 导出搜索 / Git / 文件读写与操作 / Time Travel / 模型账户 / 扩展与 MCP / 能力库 / 工具索引 / 诊断日志 / 本地化 / 审核回归
+│  └─ AwaDock.Tests/       242 条 AwAUI.Headless 集成测试（真实挂载 MainView，模拟点击与输入）
 ├─ scripts/                release-desktop.ps1（NativeAOT）· deploy-browser.ps1（gh-pages）
 ├─ tools/                  make_icon.py · screenshot-desktop.ps1 · ui-drag-test.ps1
 ├─ docs/assets/            界面截图与图标
@@ -275,8 +279,8 @@ awa-dock/
 - **细粒度响应式**：`State<T>` / `State<T>.Update` 承载布局、逐会话条目流、用量、Git、终端输出与偏好；`Reactive.Effect` 驱动对话自动滚底；`Ref<Element>` + `GetBoundingClientRect` 完成指针坐标 → 归一化布局换算。
 - **原生指针交互**：`@onpointerdown/@onpointermove/@onpointerup/@onpointercancel`、`PointerId` 指针捕获、`KeyEvent`（Enter / Shift+Enter 发送与换行）、`InputEvent`。
 - **平台服务**：`Platform.Preferences` 持久化、`Platform.Files.PickFolderAsync`、`Platform.Launcher.LaunchUriAsync`；桌面 / 浏览器仅在宿主层注入差异。
-- **AwAUI.Headless 集成测试**：`UIRoot.Mount(MainView)` + `Input.DispatchClick` 覆盖 224 个真实交互场景（含多标签编辑 / 文件操作 / 冲突、MCP 真实探测、i18n 切换、审核回归、编辑保存、Time Travel 恢复、Git 分支 / Worktree / 提交图 / hunk 暂存 / 提交详情、会话操作与命令面板、模型与账户中心、扩展中心、诊断日志与通知）；`AwAUI.DevTools` 仅在 Debug 引用，AOT Release 自动裁剪。
-- **NativeAOT + WASM 双头**：同一 UI 核心，桌面端 NativeAOT 单文件（大小见 Release 资产，约 22 MB）；浏览器端 WebAssembly 离线运行（含完整中文字体）。
+- **AwAUI.Headless 集成测试**：`UIRoot.Mount(MainView)` + `Input.DispatchClick` 覆盖 242 个真实交互场景（含能力库安装 / 卸载、工具索引搜索 / 固定 / 清单、面板中英切换、多标签编辑 / 文件操作 / 冲突、MCP 真实探测、审核回归、编辑保存、Time Travel 恢复、Git 分支 / Worktree / 提交图 / hunk 暂存 / 提交详情、会话操作与命令面板、模型与账户中心、扩展中心、诊断日志与通知）；`AwAUI.DevTools` 仅在 Debug 引用，AOT Release 自动裁剪。
+- **NativeAOT + WASM 双头**：同一 UI 核心，桌面端 NativeAOT 单文件（大小见 Release 资产，约 23 MB）；浏览器端 WebAssembly 离线运行（含完整中文字体）。
 
 ---
 
@@ -286,8 +290,8 @@ awa-dock/
 dotnet test AwaDock.slnx
 ```
 
-- `AwaDock.CoreTests`：**530 passed** — 布局 / 吸附 / 浮窗 / JSON 持久化；OpenCode / Claude / Codex 事件解析与 `ToolPresenter`；`DiffUtil` / `MarkdownLite` / `GitCatalog` / `DemoCatalog`；Git 分支 / Worktree / 提交图与 hunk 补丁构造、提交详情解析；会话导出与搜索；文件读写 / 操作校验与图片检测；Time Travel 快照模型 / 差异 / JSON 往返；模型与账户档案 / ACP 映射 / 持久化；扩展配置解析、技能解析、MCP 协议与 SSE 解析；诊断日志过滤 / 脱敏 / 导出；本地化词条一致性与回退；安全审核回归。
-- `AwaDock.Tests`：**224 passed** — 真实挂载 `MainView` 的 AwAUI.Headless 交互测试：原有工作台、ACP 配置、权限审批、持久化、Git 操作之外，涵盖会话管理 / 搜索 / 命令面板（13）、文件编辑保存 / 脏确认 / 图片预览（14）、多标签与文件操作 / 冲突处理（11）、分支 / Worktree / 提交图（9）、hunk 级暂存与提交详情（9）、Time Travel（13）、模型与账户中心（10）、扩展中心与 MCP 探测（11 + 7）、诊断日志与通知（8）、中英文切换（9）、审核回归（4）。
+- `AwaDock.CoreTests`：**628 passed** — 布局 / 吸附 / 浮窗 / JSON 持久化；OpenCode / Claude / Codex 事件解析与 `ToolPresenter`；`DiffUtil` / `MarkdownLite` / `GitCatalog` / `DemoCatalog`；Git 分支 / Worktree / 提交图与 hunk 补丁构造、提交详情解析；会话导出与搜索；文件读写 / 操作校验与图片检测；Time Travel 快照模型 / 差异 / JSON 往返；模型与账户档案 / ACP 映射 / 持久化；扩展配置解析、技能解析、MCP 协议与 SSE 解析；能力库目录校验 / 安装计划 / 卸载安全；工具索引搜索评分 / 预算 / 清单；诊断日志过滤 / 脱敏 / 导出；本地化词条一致性与面板键；安全审核回归。
+- `AwaDock.Tests`：**242 passed** — 真实挂载 `MainView` 的 AwAUI.Headless 交互测试：原有工作台、ACP 配置、权限审批、持久化、Git 操作之外，涵盖会话管理 / 搜索 / 命令面板、文件编辑保存 / 脏确认 / 图片预览、多标签与文件操作 / 冲突处理、分支 / Worktree / 提交图、hunk 级暂存与提交详情、Time Travel、模型与账户中心、扩展中心与 MCP 探测、能力库安装卸载（6）、工具索引（7）、诊断日志与通知、中英文切换（9）与面板本地化（5）、审核回归等。
 - 实机验证：桌面 Debug / NativeAOT Release 启动截图；真实 `opencode` CLI 流式调用（见上）；浏览器 WebAssembly 无头 Chrome 截图；真实鼠标点击 + 拖拽吸附（`tools/ui-drag-test.ps1`）。
 
 **已知限制**
@@ -298,14 +302,17 @@ dotnet test AwaDock.slnx
 - 模型账户中心不保存 OAuth 令牌或明文 API Key，OAuth / CLI 登录仍沿用本机 CLI 自身凭据；应用模型配置到真实 ACP 会话依赖该会话已返回匹配的 `configOptions`，否则只更新会话显示并提示。
 - 扩展中心只编辑工作区 `opencode.json` 与展示 Skills；MCP 探测会临时启动本地进程或请求远程 URL 以读取 `tools/list`，但 AwaDock 不会常驻托管 MCP 进程，真实挂载仍由 CLI 在下次会话 / 重启时读取；远程 MCP 目前仅支持静态 headers + 环境变量展开，不支持 OAuth / 自动重定向 / resources / prompts。
 - 多标签草稿仅保存在当前会话内（不跨重启持久化）；重命名 / 删除为直接文件操作（无回收站 / 撤销），保存与重命名 / 删除/关闭互斥；冲突检测依赖宿主 `IWorkspaceOpsHost`（桌面与演示端支持，旧式 fake 宿主退化为非版本写入）。
-- 多语言目前覆盖外壳 / 设置 / 命令面板 / 会话对话框，ChatPane / Files / Git / Extensions / Time Travel 等面板正文仍为中文；`zh-CN` 默认行为与既有文案完全一致。
+- 能力库下载仅接受 HTTPS 目录 / 下载地址并强制 SHA-256 校验（内置离线目录的能力包为内联内容，无需网络）；不执行任何脚本，只安装 MCP / Skill / Plugin 声明；桌面宿主首次需用户自行配置可信目录 URL，不提供官方在线仓库；能力包更新需先卸载或覆盖版本比较通过。
+- 工具索引基于当前会话已探测到的 MCP 工具与扩展快照，工作区切换后需手动刷新/重开面板；清单为导出文本（Markdown / JSON / `tool_search` 规格），尚未由 AwaDock 自身拦截模型请求或代理实际工具调用。
+- 多语言已覆盖外壳、设置与全部既有面板及主要 Toast，但 Core 生成的校验错误 / Git 结果摘要 / 诊断导出文本，以及 v1.8 新增的能力库与工具索引面板仍以中文为主。
 - 桌面系统通知仅实现 Windows 气泡通知（依赖 PowerShell + WinForms）；非 Windows 平台会安全跳过并记录日志。
 - 不提供终端 PTY 全交互（vim / top 等），命令面板是「执行并收集输出」模式；浏览器端仍为离线演示模式，不连接本地 CLI。
 
 **路线图（下一阶段）**
 
+- 将 Tool Hub 清单接入真实 Agent 调用链（本地 MCP tool_search 网关 / 代理调用与按需加载），补充能力库远程目录签名与可信源管理。
 - 完整编辑器增强（PDF / Office / 音视频预览、保存全部 / 快捷键、文件夹操作与撤销）、内置浏览器、SSH / WSL 远程工作区。
-- 国际化覆盖所有面板正文与 Toast；操作系统原生独立多窗口、移动端访问、更多 Agent 后端适配器。
+- 完成剩余 Core 生成文案与新增面板的英文化；操作系统原生独立多窗口、移动端访问、更多 Agent 后端适配器。
 - OAuth 账户流程与密钥安全存储、MCP resources/prompts 与 OAuth 探测、诊断日志高熵密钥识别。
 
 ---

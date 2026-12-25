@@ -1,5 +1,25 @@
 ﻿# Changelog
 
+## v1.8.0 — 2026-12-25
+
+### 按需能力接入：能力库（参考 Magpie Library 下载能力接入）
+- 新增 `CapabilityLibrary`：能力目录 / 能力包模型与校验（MCP / Skill / Plugin / Bundle，最多 200 包、48 位十六进制 SHA-256、标签 / 描述裁剪、路径与保留名 / 忽略目录 / 重解析点防护）、搜索过滤、安装 / 卸载计划与 `opencode.json` 变更、安装清单 `<workspace>/.awadock/capabilities.json` 序列化。
+- 新增可选 `ICapabilityLibraryHost`：桌面端仅 HTTPS 加载目录与下载（重定向 ≤3、8 秒超时、目录 ≤1 MB、包 ≤2 MB、文件 ≤1 MB、每包 ≤16 文件、目录声明总量 ≤10 MB），下载前强制 SHA-256 校验，临时文件 + 原子移动写入，任意失败回滚文件 / `opencode.json` / 清单；卸载只移除清单记录文件与仍匹配的 MCP 配置。演示端内存同步扩展状态并提供失败包用于测试。
+- 扩展中心新增「能力库」页签：内置 7 个离线能力包与自定义目录 URL、搜索与类型过滤、包卡片（名称 / 版本 / 作者 / 标签 / 大小 / SHA 提示 / 安装状态）、下载进度、安装 / 更新 / 卸载、错误与安全说明。
+
+### Agent 工具过多治理：工具索引（Tool Hub）
+- 新增 `ToolHub` 纯逻辑：聚合内置本地能力、已探测 MCP 工具、Skills、Plugins（去重、最多 500 条、描述 240 字裁剪与脱敏）；分隔符 / 驼峰感知分词与中文子串匹配；名称精确 / 前缀 / 子串 / 来源 / 标签 / 描述分层评分；Top-K（默认 20 上限 100）；固定预算（默认 12，范围 1–50，持久化 `awadock.toolhub.v1`）。
+- 清单导出：仅导出固定工具并附 `tool_search` 使用指引、预算估算与裁剪（Markdown 有效截断 / JSON 始终合法），另提供 OpenAI 风格 `tool_search` 工具规格 JSON。
+- 右侧栏新增「工具索引」面板（栏位顺序：改动 / Git / 文件 / 扩展 / 工具索引 / Agent Hub / Token / 终端，共 8 项）：汇总、预算步进、固定芯片、搜索与类型过滤、评分与匹配字段、固定 / 取消固定、Markdown / JSON 预览与复制。
+
+### 国际化面板全覆盖
+- 词条表由 328 扩展至 **1014** 条 zh-CN / en-US 全量对齐词条；Files / Git / TimeTravel / Diagnostics / Terminal / Profiles（账户、角色、模型、校验）/ Usage / Agents / Changes / ChatPane 面板与主要 Toast 全部接入 `Store.T` / `FormatT`，以及角色 / 认证 / 思考强度 / 模式 / 日志级别标签本地化；默认 zh-CN 输出保持逐字不变。
+- 补齐此前空置的面板本地化测试：18 个代表性面板键双语存在 + 表对齐 + 英文 / 中文运行时切换断言。
+
+### 质量与版本
+- 新增 58 个能力库 Core 测试 + 6 个 UI 测试、21 个 Tool Hub Core 测试 + 7 个 UI 测试、19 个面板本地化 Core 测试 + 5 个 UI 测试。
+- 合计 **628 core + 242 headless UI = 870 条全部通过**，版本号升至 v1.8.0。
+
 ## v1.7.0 — 2026-12-25
 
 ### 审核与安全加固（v1.6.0 全面审核）
