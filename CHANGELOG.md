@@ -1,5 +1,29 @@
 ﻿# Changelog
 
+## v1.7.0 — 2026-12-25
+
+### 审核与安全加固（v1.6.0 全面审核）
+- 独立审核并修复 12 项问题：ACP `fs/read_text_file` 参数释放后访问 / mapper 线程竞争 / 重解析点与 ADS 路径逃逸 / 4 MB 上限；Time Travel 路径白名单、重解析点拒绝、读取上限、`C:\` 根路径归一化、持久化隐藏条目偏移修正；更新下载 HTTPS 强制与 512 MB 上限；桌面外链仅 http/https；Git 提交摘要含失败词误判；Diff hunk 内 `--`/`++` 误判文件头；模型配置回退持久化、部分失败计数与并发互斥；诊断日志凭据脱敏；快照删除竞态与孤儿清理。
+- 追加修复审核 Deferred 项：删除运行中会话不再提前释放 CTS 并由 `RunTurnAsync` 统一回收，删除后不再产出孤儿通知/快照；Time Travel 备份按会话保留最近 20 份；`MainView.OpenLink` 仅允许 http/https。
+- 审核报告输出至 `C:\Users\Administrator\Desktop\AICoding\awa-dock\audit-v1.6.0.md`。
+
+### 工作区文件操作与多标签编辑器
+- 新增 `WorkspaceOperations`（新建 / 重命名 / 删除路径校验、Windows 保留名 / ADS / 重解析点防护、版本冲突判断、副本命名建议）与可选 `IWorkspaceOpsHost`：桌面端创建 / 重命名 / 删除文件、带版本校验写入（Ok / Conflict / Error）；演示端完整内存实现。
+- `FilesPanel` 新增多标签 `OpenFileTabs`（独立草稿、脏点、关闭确认）、新建 / 重命名 / 删除内联表单、冲突横幅（重新加载磁盘版本 / 覆盖保存 / 继续编辑）、错误与忙碌态。
+
+### MCP 真实探测与工具发现
+- 新增 `McpProtocol`：JSON-RPC 构建 / 解析、`initialize → notifications/initialized → tools/list` 分页、SSE 解析、环境变量展开、结果脱敏裁剪与上限。
+- 新增 `IMcpProbeHost` 与桌面 / 演示实现：本地 stdio 无 shell 启动、UTF-8、6 秒超时、进程树清理；远程 Streamable HTTP（会话头、JSON / SSE、2 MB 上限）；演示端确定性模拟。
+- 扩展面板：每项探测 / 重试、探测全部（最多 8 个启用项顺序执行）、状态徽标、耗时、工具列表展开、配置变更与重载自动失效。
+
+### 国际化基础与中英切换
+- 新增 `Localization` 词条表（328 条 zh-CN / en-US 全量对齐 + 占位符一致性测试）与 `AppStore.Localization`（`awadock.lang.v1` 持久化、规范化与回退）。
+- 设置弹窗新增「语言 / Language」切换；外壳、标题栏、布局、侧栏、命令面板（27 个命令）、会话对话框与设置弹窗全部本地化，默认 zh-CN 文案保持不变。
+
+### 质量与版本
+- 新增 49 个文件操作 Core 测试 + 11 个 UI 测试、14 个 MCP 协议 Core 测试 + 7 个 UI 测试、20 个本地化 Core 测试 + 9 个 UI 测试、25 个审核回归 Core 测试 + 4 个 UI 测试、1 个 Deferred 回归测试。
+- 合计 **530 core + 224 headless UI = 754 条全部通过**，版本号升至 v1.7.0。
+
 ## v1.6.0 — 2026-12-24
 
 ### 统一模型与账户中心
