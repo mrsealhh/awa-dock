@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
 using AwaDock.Core;
@@ -26,6 +27,15 @@ public sealed partial class AppStore
     public State<string> DiagnosticsPreviewFormat { get; } = new("markdown");
     public State<string> DiagnosticsPreviewText { get; } = new(string.Empty);
     public State<bool> DiagnosticsCopied { get; } = new(false);
+
+    public const string SupportBundleModeMarkdown = "md";
+    public const string SupportBundleModeJson = "json";
+
+    public State<bool> SupportBundleOpen { get; } = new(false);
+    public State<string> SupportBundleMode { get; } = new(SupportBundleModeMarkdown);
+    public State<string> SupportBundlePreview { get; } = new(string.Empty);
+    public State<string> SupportBundleError { get; } = new(string.Empty);
+    public State<bool> SupportBundleCopied { get; } = new(false);
 
     long _diagSeq;
     bool _diagnosticsDefaultsLoaded;
@@ -159,6 +169,7 @@ public sealed partial class AppStore
         DiagnosticsFilterLevel.Value = null;
         DiagnosticsSearch.Value = string.Empty;
         CloseDiagnosticsPreview();
+        CloseSupportBundle();
     }
 
     public DiagnosticExportMeta BuildDiagnosticExportMeta()
@@ -183,6 +194,7 @@ public sealed partial class AppStore
 
     public void ShowDiagnosticsPreview(string? format)
     {
+        CloseSupportBundle();
         bool json = string.Equals(format, "json", StringComparison.OrdinalIgnoreCase);
         DiagnosticsPreviewFormat.Value = json ? "json" : "markdown";
         DiagnosticsPreviewText.Value = json ? ExportDiagnosticsJson() : ExportDiagnosticsMarkdown();
@@ -198,6 +210,138 @@ public sealed partial class AppStore
     public void MarkDiagnosticsCopied(bool ok)
     {
         DiagnosticsCopied.Value = ok;
+        if (ok) ShowToast(T("diag.copy.ok"), "ok");
+        else ShowToast(T("diag.copy.fail"), "warn");
+    }
+
+    // ---------------------------------------------------------------- support bundle
+
+    /// <summary>从当前环境、会话、扩展与诊断日志构造诊断包输入（纯数据，不含任何隐私凭据）。</summary>
+    public SupportBundleInput BuildSupportBundleInput()
+    {
+        string os = string.Empty;
+        string osArch = string.Empty;
+        string procArch = string.Empty;
+        try { os = RuntimeInformation.OSDescription ?? string.Empty; } catch { }
+        try { osArch = RuntimeInformation.OSArchitecture.ToString(); } catch { }
+        try { procArch = RuntimeInformation.ProcessArchitecture.ToString(); } catch { }
+
+        int sessions = 0, archived = 0;
+        var sessionList = Sessions.Value;
+        if (sessionList is not null)
+        {
+            for (int i = 0; i < sessionList.Count; i++)
+            {
+                var s = sessionList[i];
+                if (s is null) continue;
+                sessions++;
+                try { if (s.Archived.Value) archived++; } catch { }
+            }
+        }
+
+        var ext = Extensions.Value;
+        int mcpCount = ext?.McpServers?.Count ?? 0;
+        int mcpEnabled = 0;
+        if (ext?.McpServers is not null)
+        {
+            for (int i = 0; i < ext.McpServers.Count; i++)
+                if (ext.McpServers[i] is { Enabled: true }) mcpEnabled++;
+        }
+        int skillCount = ext?.Skills?.Count ?? 0;
+        int pluginCount = ext?.Plugins?.Count ?? 0;
+        int pluginEnabled = 0;
+        if (ext?.Plugins is not null)
+        {
+            for (int i = 0; i < ext.Plugins.Count; i++)
+                if (ext.Plugins[i] is { Enabled: true }) pluginEnabled++;
+        }
+
+        var summary = new List<KeyValuePair<string, string>>
+        {
+            new("sessions.total", sessions.ToString(CultureInfo.InvariantCulture)),
+            new("sessions.archived", archived.ToString(CultureInfo.InvariantCulture)),
+            new("sessions.active", Math.Max(0, sessions - archived).ToString(CultureInfo.InvariantCulture)),
+            new("extensions.mcp", mcpCount.ToString(CultureInfo.InvariantCulture)),
+            new("extensions.mcpEnabled", mcpEnabled.ToString(CultureInfo.InvariantCulture)),
+            new("extensions.skills", skillCount.ToString(CultureInfo.InvariantCulture)),
+            new("extensions.plugins", pluginCount.ToString(CultureInfo.InvariantCulture)),
+            new("extensions.pluginsEnabled", pluginEnabled.ToString(CultureInfo.InvariantCulture)),
+            new("capabilities.installed", (InstalledCapabilities.Value?.Count ?? 0).ToString(CultureInfo.InvariantCulture)),
+            new("toolhub.entries", (ToolHubEntries.Value?.Count ?? 0).ToString(CultureInfo.InvariantCulture)),
+            new("toolhub.pinned", (ToolHubPinned.Value?.Count ?? 0).ToString(CultureInfo.InvariantCulture)),
+            new("backends.total", (Backends.Value?.Count ?? 0).ToString(CultureInfo.InvariantCulture)),
+        };
+
+        return new SupportBundleInput(
+            AppVersion,
+            string.IsNullOrWhiteSpace(PlatformLabel) ? "Desktop" : PlatformLabel,
+            HostName,
+            os,
+            Workspace.Value ?? string.Empty,
+            DiagnosticEntries.Value,
+            summary,
+            Language.Value ?? string.Empty,
+            osArch,
+            procArch);
+    }
+
+    /// <summary>构造诊断包选项（默认上限：200 条 / 总长 120000 字符 / 单条详情 2000 字符）。</summary>
+    public SupportBundleOptions BuildSupportBundleOptions(DateTimeOffset? generatedAt = null) =>
+        new(generatedAt ?? DateTimeOffset.Now);
+
+    /// <summary>生成指定格式（md / json）的诊断包文本，不修改 UI 状态。</summary>
+    public string BuildSupportBundleText(string? mode = SupportBundleModeMarkdown, DateTimeOffset? generatedAt = null)
+    {
+        bool json = string.Equals(mode, SupportBundleModeJson, StringComparison.OrdinalIgnoreCase);
+        var input = BuildSupportBundleInput();
+        var options = BuildSupportBundleOptions(generatedAt);
+        return json ? SupportBundle.BuildJson(input, options) : SupportBundle.BuildMarkdown(input, options);
+    }
+
+    /// <summary>生成诊断包并打开预览面板；失败时记录错误信息而不抛出。</summary>
+    public string GenerateSupportBundle(string? mode = SupportBundleModeMarkdown, DateTimeOffset? generatedAt = null)
+    {
+        CloseDiagnosticsPreview();
+        string fmt = string.Equals(mode, SupportBundleModeJson, StringComparison.OrdinalIgnoreCase)
+            ? SupportBundleModeJson
+            : SupportBundleModeMarkdown;
+        SupportBundleMode.Value = fmt;
+        SupportBundleCopied.Value = false;
+        try
+        {
+            string text = BuildSupportBundleText(fmt, generatedAt);
+            SupportBundlePreview.Value = text;
+            SupportBundleError.Value = string.Empty;
+            SupportBundleOpen.Value = true;
+            return text;
+        }
+        catch (Exception ex)
+        {
+            string message = string.IsNullOrWhiteSpace(ex.Message) ? "生成诊断包失败" : DiagnosticLog.Clip(ex.Message, 200);
+            SupportBundlePreview.Value = string.Empty;
+            SupportBundleError.Value = message;
+            SupportBundleOpen.Value = true;
+            return string.Empty;
+        }
+    }
+
+    public void ShowSupportBundle(string? mode = SupportBundleModeMarkdown, DateTimeOffset? generatedAt = null) =>
+        _ = GenerateSupportBundle(mode, generatedAt);
+
+    public void SetSupportBundleMode(string? mode, DateTimeOffset? generatedAt = null) =>
+        _ = GenerateSupportBundle(mode, generatedAt);
+
+    public void CloseSupportBundle()
+    {
+        SupportBundleOpen.Value = false;
+        SupportBundlePreview.Value = string.Empty;
+        SupportBundleError.Value = string.Empty;
+        SupportBundleCopied.Value = false;
+    }
+
+    public void MarkSupportBundleCopied(bool ok)
+    {
+        SupportBundleCopied.Value = ok;
         if (ok) ShowToast(T("diag.copy.ok"), "ok");
         else ShowToast(T("diag.copy.fail"), "warn");
     }

@@ -37,6 +37,10 @@
                 <AppIcon Name="code" Class="ic-xs" />
                 <text>@Store.T("diag.exportJson")</text>
             </div>
+            <div class="diag-btn diag-support-btn" role="button" tabindex="0" title="生成并预览已脱敏的诊断包" aria-label="导出诊断包" @onclick="OpenSupportBundle">
+                <AppIcon Name="shield" Class="ic-xs" />
+                <text>导出诊断包</text>
+            </div>
         </div>
     </div>
 
@@ -63,7 +67,52 @@
         </div>
     </div>
 
-    @if (HasPreview())
+    @if (Store.SupportBundleOpen.Value)
+    {
+        <div class="diag-support-panel">
+            <div class="diag-support-head">
+                <span class="diag-support-title">
+                    <AppIcon Name="shield" Class="ic-xs" />
+                    <text>诊断包预览</text>
+                </span>
+                <span class="diag-grow"></span>
+                <div class="@("diag-support-tab diag-support-tab-md" + (IsSupportMode("md") ? " is-active" : ""))" role="button" tabindex="0" title="Markdown 诊断包" aria-label="Markdown 诊断包" @onclick="SetSupportMarkdown">
+                    <text>Markdown</text>
+                </div>
+                <div class="@("diag-support-tab diag-support-tab-json" + (IsSupportMode("json") ? " is-active" : ""))" role="button" tabindex="0" title="JSON 诊断包" aria-label="JSON 诊断包" @onclick="SetSupportJson">
+                    <text>JSON</text>
+                </div>
+                <div class="@("diag-btn diag-support-copy" + (Store.SupportBundleCopied.Value ? " is-copied" : ""))" role="button" tabindex="0" title="复制诊断包内容" aria-label="复制诊断包" @onclick="CopySupportBundle">
+                    <AppIcon Name="@(Store.SupportBundleCopied.Value ? "check" : "restore")" Class="ic-xs" />
+                    <text>@(Store.SupportBundleCopied.Value ? "已复制" : "复制")</text>
+                </div>
+                <div class="diag-btn diag-support-close" role="button" tabindex="0" title="关闭诊断包预览" aria-label="关闭诊断包预览" @onclick="CloseSupportBundle">
+                    <AppIcon Name="x" Class="ic-xs" />
+                    <text>关闭</text>
+                </div>
+            </div>
+            <div class="diag-support-note">
+                <AppIcon Name="shield" Class="ic-xs" />
+                <text>已自动脱敏 · 仅包含本机诊断摘要与最近日志</text>
+                <span class="diag-grow"></span>
+                <text class="diag-support-meta">@SupportBundleMeta()</text>
+            </div>
+            @if (Store.SupportBundleError.Value.Length > 0)
+            {
+                <div class="diag-support-error" role="alert">
+                    <AppIcon Name="alert" Class="ic-xs" />
+                    <text>生成诊断包失败：@Store.SupportBundleError.Value</text>
+                </div>
+            }
+            <div class="diag-support-preview">
+                @if (Store.SupportBundlePreview.Value.Length > 0)
+                {
+                    <text class="diag-code-text">@Store.SupportBundlePreview.Value</text>
+                }
+            </div>
+        </div>
+    }
+    else if (HasPreview())
     {
         <div class="diag-preview">
             <div class="diag-preview-head">
@@ -233,5 +282,49 @@
             ok = false;
         }
         Store.MarkDiagnosticsCopied(ok);
+    }
+
+    // ---------------------------------------------------------------- support bundle
+
+    bool IsSupportMode(string mode) =>
+        string.Equals(Store.SupportBundleMode.Value, mode, StringComparison.OrdinalIgnoreCase);
+
+    string SupportBundleMeta()
+    {
+        string ext = IsSupportMode("json") ? "json" : "md";
+        int len = Store.SupportBundlePreview.Value.Length;
+        return "awadock-support-bundle." + ext + " · " + len.ToString(System.Globalization.CultureInfo.InvariantCulture) + " 字符";
+    }
+
+    void OpenSupportBundle() => Store.GenerateSupportBundle("md");
+
+    void SetSupportMode(string mode) => Store.SetSupportBundleMode(mode);
+
+    void SetSupportMarkdown() => SetSupportMode("md");
+
+    void SetSupportJson() => SetSupportMode("json");
+
+    void CloseSupportBundle() => Store.CloseSupportBundle();
+
+    void CopySupportBundle() => _ = CopySupportBundleAsync();
+
+    async Task CopySupportBundleAsync()
+    {
+        string text = Store.SupportBundlePreview.Value;
+        bool ok = false;
+        if (text.Length > 0)
+        {
+            try
+            {
+                var platform = Platform;
+                if (platform is not null)
+                    ok = await platform.Clipboard.SetTextAsync(text).ConfigureAwait(true);
+            }
+            catch
+            {
+                ok = false;
+            }
+        }
+        Store.MarkSupportBundleCopied(ok);
     }
 }
