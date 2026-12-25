@@ -1,13 +1,43 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using AwaDock.Core;
+using CoreWorkspace = AwaDock.Core.WorkspaceFiles;
 using AwaDock.Services;
 using AwAUI.UI;
 
 namespace AwaDock.Stores;
+
+/// <summary>一个打开的文件标签页：保存独立草稿、保存基线文本、内容版本与冲突状态。</summary>
+public sealed record OpenFileTab(
+    string Id,
+    string RelativePath,
+    WorkspaceFileContent? Content,
+    string SavedText,
+    string Draft,
+    string ContentVersion,
+    bool IsEditing,
+    bool IsLoading,
+    bool IsSaving,
+    string SaveError,
+    FileConflictState? Conflict)
+{
+    /// <summary>编辑中且草稿与已保存文本不一致。</summary>
+    public bool IsDirty => IsEditing && !string.Equals(Draft ?? string.Empty, SavedText ?? string.Empty, StringComparison.Ordinal);
+}
+
+/// <summary>保存时检测到的过期写入冲突：携带磁盘最新内容与版本，供界面重新加载 / 覆盖保存 / 继续编辑。</summary>
+public sealed record FileConflictState(
+    string RelativePath,
+    string DiskContent,
+    string DiskContentVersion,
+    bool DiskExists,
+    string ExpectedVersion,
+    string Message);
 
 public sealed partial class AppStore
 {
@@ -20,7 +50,17 @@ public sealed partial class AppStore
     public State<bool> FileContentLoading { get; } = new(false);
     public State<string> FilesError { get; } = new(string.Empty);
 
-    // 文件编辑状态
+    // 多标签编辑状态：OpenFileTabs 为规范数据源，下面旧的单文件状态始终镜像「当前活动标签」，保持既有调用方 / 测试兼容。
+    public State<IReadOnlyList<OpenFileTab>> OpenFileTabs { get; } = new(Array.Empty<OpenFileTab>());
+    public State<string> ActiveTabId { get; } = new(string.Empty);
+    public State<FileConflictState?> FileConflict { get; } = new((FileConflictState?)null);
+    public State<string> PendingCloseTabId { get; } = new(string.Empty);
+
+    // 文件操作（新建 / 重命名 / 删除）状态
+    public State<bool> FileOpBusy { get; } = new(false);
+    public State<string> FileOpError { get; } = new(string.Empty);
+
+    // 文件编辑状态（当前活动标签镜像）
     public State<bool> IsEditing { get; } = new(false);
     public State<string> EditDraft { get; } = new(string.Empty);
     public State<bool> IsDirty { get; } = new(false);
@@ -35,13 +75,208 @@ public sealed partial class AppStore
     public State<string> ImagePreviewError { get; } = new(string.Empty);
 
     int _filesSeq;
-    int _fileContentSeq;
     int _imagePreviewSeq;
-    int _editSeq;
-    string _editSavedText = string.Empty;
+    int _tabSeq;
     bool _filesLoaded;
     string _filesLoadedWorkspace = string.Empty;
     string _filesLoadingWorkspace = string.Empty;
+
+    /// <summary>当前宿主是否支持新建 / 重命名 / 删除（可选能力 <see cref="IWorkspaceOpsHost"/>）。</summary>
+    public bool SupportsWorkspaceOps => _host is IWorkspaceOpsHost;
+
+    // ---------------------------------------------------------------- 标签内部辅助
+
+    OpenFileTab? TabById(string? id)
+    {
+        if (string.IsNullOrEmpty(id)) return null;
+        var tabs = OpenFileTabs.Value;
+        for (int i = 0; i < tabs.Count; i++)
+        {
+            if (string.Equals(tabs[i].Id, id, StringComparison.Ordinal)) return tabs[i];
+        }
+        return null;
+    }
+
+    OpenFileTab? ActiveTab() => TabById(ActiveTabId.Value);
+
+    OpenFileTab? TabByPath(string path)
+    {
+        var tabs = OpenFileTabs.Value;
+        for (int i = 0; i < tabs.Count; i++)
+        {
+            if (string.Equals(tabs[i].RelativePath, path, StringComparison.OrdinalIgnoreCase)) return tabs[i];
+        }
+        return null;
+    }
+
+    void ReplaceTab(OpenFileTab tab)
+    {
+        var tabs = OpenFileTabs.Value;
+        var copy = new List<OpenFileTab>(tabs.Count);
+        bool replaced = false;
+        for (int i = 0; i < tabs.Count; i++)
+        {
+            if (string.Equals(tabs[i].Id, tab.Id, StringComparison.Ordinal))
+            {
+                copy.Add(tab);
+                replaced = true;
+            }
+            else
+            {
+                copy.Add(tabs[i]);
+            }
+        }
+        if (!replaced) return;
+        OpenFileTabs.Value = copy;
+    }
+
+    static bool PathEquals(string? a, string? b) =>
+        string.Equals(a ?? string.Empty, b ?? string.Empty, StringComparison.OrdinalIgnoreCase);
+
+    void ClearLegacyFileState()
+    {
+        SelectedFilePath.Value = string.Empty;
+        SelectedFileContent.Value = null;
+        FileContentLoading.Value = false;
+        IsEditing.Value = false;
+        EditDraft.Value = string.Empty;
+        IsDirty.Value = false;
+        IsSaving.Value = false;
+        SaveError.Value = string.Empty;
+        OriginalContentVersion.Value = string.Empty;
+        FileConflict.Value = null;
+        PendingFilePath.Value = string.Empty;
+    }
+
+    /// <summary>把当前活动标签快照同步到旧的单文件镜像状态；无活动标签时清空。</summary>
+    void HydrateActive(bool reloadImage = false)
+    {
+        var tab = ActiveTab();
+        if (tab is null)
+        {
+            ClearLegacyFileState();
+            if (reloadImage) ResetImagePreview();
+            return;
+        }
+        SelectedFilePath.Value = tab.RelativePath;
+        SelectedFileContent.Value = tab.Content;
+        FileContentLoading.Value = tab.IsLoading;
+        IsEditing.Value = tab.IsEditing;
+        EditDraft.Value = tab.IsEditing ? tab.Draft ?? string.Empty : string.Empty;
+        IsDirty.Value = tab.IsDirty;
+        IsSaving.Value = tab.IsSaving;
+        SaveError.Value = tab.SaveError ?? string.Empty;
+        OriginalContentVersion.Value = tab.IsEditing ? tab.ContentVersion ?? string.Empty : string.Empty;
+        FileConflict.Value = tab.Conflict;
+
+        if (reloadImage)
+        {
+            int imageSeq = ResetImagePreview();
+            if (tab.Content is { } content && content.Error.Length == 0
+                && CoreWorkspace.IsRasterImagePath(content.RelativePath) && !tab.IsLoading)
+            {
+                _ = LoadImagePreviewAsync(content.RelativePath, imageSeq);
+            }
+        }
+    }
+
+    void ActivateTab(string tabId, bool reloadImage = true)
+    {
+        ActiveTabId.Value = tabId;
+        PendingFilePath.Value = string.Empty;
+        HydrateActive(reloadImage);
+    }
+
+    async Task<WorkspaceFileContent> ReadFileContentAsync(string path)
+    {
+        var host = _host;
+        string ws = Workspace.Value ?? string.Empty;
+        try
+        {
+            if (host is null)
+                return new WorkspaceFileContent(path, string.Empty, CoreWorkspace.LanguageFor(path), 0, false, false, "宿主尚未初始化");
+            return await host.ReadWorkspaceFileAsync(ws, path, CancellationToken.None).ConfigureAwait(false)
+                   ?? new WorkspaceFileContent(path, string.Empty, CoreWorkspace.LanguageFor(path), 0, false, false, "无法读取文件内容");
+        }
+        catch (Exception ex)
+        {
+            return new WorkspaceFileContent(
+                path,
+                string.Empty,
+                CoreWorkspace.LanguageFor(path),
+                0,
+                false,
+                false,
+                string.IsNullOrWhiteSpace(ex.Message) ? "无法读取文件内容" : ex.Message);
+        }
+    }
+
+    void ApplyLoadedContent(OpenFileTab tab, WorkspaceFileContent content, bool startEditing)
+    {
+        bool hasError = content.Error.Length > 0;
+        string saved = hasError ? string.Empty : content.Text ?? string.Empty;
+        bool editing = startEditing && CoreWorkspace.IsEditableContent(content);
+        string path = CoreWorkspace.ToDisplayPath(content.RelativePath.Length > 0 ? content.RelativePath : tab.RelativePath);
+        if (path.Length == 0) path = tab.RelativePath;
+        var updated = tab with
+        {
+            RelativePath = path,
+            Content = content,
+            SavedText = saved,
+            Draft = editing ? saved : string.Empty,
+            ContentVersion = hasError ? string.Empty : CoreWorkspace.ComputeContentVersion(saved),
+            IsEditing = editing,
+            IsLoading = false,
+            SaveError = string.Empty,
+            Conflict = null,
+        };
+        ReplaceTab(updated);
+        if (string.Equals(ActiveTabId.Value, updated.Id, StringComparison.Ordinal))
+            HydrateActive(reloadImage: true);
+    }
+
+    async Task<string> OpenNewTabAsync(string path, bool startEditing)
+    {
+        if (_disposed) return string.Empty;
+        string id = "tab-" + (++_tabSeq).ToString(CultureInfo.InvariantCulture);
+        var tab = new OpenFileTab(id, path, null, string.Empty, string.Empty, string.Empty, false, true, false, string.Empty, null);
+        var list = new List<OpenFileTab>(OpenFileTabs.Value.Count + 1);
+        list.AddRange(OpenFileTabs.Value);
+        list.Add(tab);
+        OpenFileTabs.Value = list;
+        ActivateTab(id, reloadImage: true);
+        var content = await ReadFileContentAsync(path).ConfigureAwait(false);
+        if (_disposed) return id;
+        var current = TabById(id);
+        if (current is null) return id;
+        ApplyLoadedContent(current, content, startEditing);
+        return id;
+    }
+
+    async Task ReloadTabAsync(string tabId, bool exitEditing)
+    {
+        var tab = TabById(tabId);
+        if (tab is null) return;
+        var loading = tab with
+        {
+            Content = null,
+            IsLoading = true,
+            IsEditing = false,
+            Draft = string.Empty,
+            SaveError = string.Empty,
+            Conflict = null,
+        };
+        ReplaceTab(loading);
+        if (string.Equals(ActiveTabId.Value, tabId, StringComparison.Ordinal))
+            HydrateActive(reloadImage: false);
+        var content = await ReadFileContentAsync(tab.RelativePath).ConfigureAwait(false);
+        if (_disposed) return;
+        var current = TabById(tabId);
+        if (current is null) return;
+        ApplyLoadedContent(current, content, startEditing: false);
+    }
+
+    // ---------------------------------------------------------------- 文件列表
 
     /// <summary>加载当前工作区文件列表；同一工作区已加载且非 force 时直接复用。并发请求以序号丢弃旧结果。</summary>
     public async Task EnsureWorkspaceFilesLoadedAsync(bool force = false)
@@ -76,18 +311,31 @@ public sealed partial class AppStore
             _filesLoaded = true;
             _filesLoadedWorkspace = ws;
 
-            string selected = SelectedFilePath.Value;
-            if (selected.Length > 0 && !list.Any(f => !f.IsDirectory && string.Equals(f.RelativePath, selected, StringComparison.OrdinalIgnoreCase)))
+            // 同步标签：列表中已消失的干净标签关闭；仍有未保存草稿的标签保留以免丢失修改。
+            var tabs = OpenFileTabs.Value;
+            List<OpenFileTab>? kept = null;
+            for (int i = 0; i < tabs.Count; i++)
             {
-                // 正在编辑且有未保存修改时保留当前选择与草稿，避免刷新静默丢失修改。
-                if (!(IsEditing.Value && IsDirty.Value))
+                var t = tabs[i];
+                bool exists = list.Any(f => !f.IsDirectory && PathEquals(f.RelativePath, t.RelativePath));
+                bool keep = exists || (t.IsEditing && t.IsDirty);
+                if (!keep && kept is null)
                 {
-                    _fileContentSeq++;
-                    ResetImagePreview();
-                    SelectedFilePath.Value = string.Empty;
-                    SelectedFileContent.Value = null;
-                    FileContentLoading.Value = false;
-                    ResetEditState();
+                    kept = new List<OpenFileTab>(tabs.Count);
+                    for (int j = 0; j < i; j++) kept.Add(tabs[j]);
+                }
+                if (keep && kept is not null) kept.Add(t);
+            }
+            if (kept is not null)
+            {
+                bool activeRemoved = ActiveTabId.Value.Length > 0 && !kept.Any(t => string.Equals(t.Id, ActiveTabId.Value, StringComparison.Ordinal));
+                OpenFileTabs.Value = kept;
+                if (PendingCloseTabId.Value.Length > 0 && !kept.Any(t => string.Equals(t.Id, PendingCloseTabId.Value, StringComparison.Ordinal)))
+                    PendingCloseTabId.Value = string.Empty;
+                if (activeRemoved)
+                {
+                    ActiveTabId.Value = string.Empty;
+                    HydrateActive(reloadImage: true);
                 }
             }
         }
@@ -108,7 +356,7 @@ public sealed partial class AppStore
         }
     }
 
-    /// <summary>强制刷新文件列表；若当前选中的文件仍存在，同时刷新预览内容。编辑中且有未保存修改时只刷新列表并保留草稿。</summary>
+    /// <summary>强制刷新文件列表；若当前活动文件仍存在且没有未保存修改，则同时重新读取其内容。编辑中且有未保存修改时只刷新列表并保留草稿。</summary>
     public async Task RefreshWorkspaceFilesAsync()
     {
         if (_disposed) return;
@@ -116,221 +364,412 @@ public sealed partial class AppStore
         await EnsureWorkspaceFilesLoadedAsync(force: true).ConfigureAwait(false);
         if (_disposed) return;
         if (selected.Length == 0) return;
-        if (IsEditing.Value && IsDirty.Value) return;
+        var tab = ActiveTab();
+        if (tab is null) return;
+        if (tab.IsEditing && tab.IsDirty) return;
         bool stillExists = FilesError.Value.Length == 0
-            && WorkspaceFiles.Value.Any(f => !f.IsDirectory && string.Equals(f.RelativePath, selected, StringComparison.OrdinalIgnoreCase));
+            && WorkspaceFiles.Value.Any(f => !f.IsDirectory && PathEquals(f.RelativePath, selected));
         if (stillExists)
-        {
-            await OpenWorkspaceFileAsync(selected).ConfigureAwait(false);
-        }
-        else if (FilesError.Value.Length == 0)
-        {
-            _fileContentSeq++;
-            ResetImagePreview();
-            SelectedFilePath.Value = string.Empty;
-            SelectedFileContent.Value = null;
-            FileContentLoading.Value = false;
-            ResetEditState();
-        }
+            await ReloadTabAsync(tab.Id, exitEditing: true).ConfigureAwait(false);
     }
 
+    // ---------------------------------------------------------------- 打开 / 切换 / 关闭标签
+
     /// <summary>
-    /// 打开（或重新读取）工作区中的某个文件并更新预览内容。
-    /// 若当前正在编辑且有未保存修改，不静默丢弃草稿，而是记录待打开路径交由界面确认。
+    /// 打开（或切换到已打开的）工作区文件。若目标已是一个标签页则直接切换并保留各标签草稿；
+    /// 若当前活动标签有未保存修改且目标是新标签，则不静默丢弃草稿，而是记录待打开路径交由界面确认。
     /// </summary>
     public async Task OpenWorkspaceFileAsync(string relativePath)
     {
         if (_disposed) return;
-        string path = AwaDock.Core.WorkspaceFiles.ToDisplayPath(relativePath);
+        string path = CoreWorkspace.ToDisplayPath(relativePath);
         if (path.Length == 0) return;
-        if (IsEditing.Value && IsDirty.Value)
+        var existing = TabByPath(path);
+        if (existing is not null)
+        {
+            PendingFilePath.Value = string.Empty;
+            if (!string.Equals(ActiveTabId.Value, existing.Id, StringComparison.Ordinal))
+                ActivateTab(existing.Id);
+            else
+                HydrateActive();
+            return;
+        }
+        var active = ActiveTab();
+        if (active is not null && active.IsEditing && active.IsDirty)
         {
             PendingFilePath.Value = path;
             return;
         }
         PendingFilePath.Value = string.Empty;
-        if (IsEditing.Value) ResetEditState();
-        await LoadWorkspaceFileAsync(path).ConfigureAwait(false);
+        await OpenNewTabAsync(path, startEditing: false).ConfigureAwait(false);
     }
 
-    async Task LoadWorkspaceFileAsync(string path)
+    /// <summary>切换到指定标签页（保留每个标签的草稿与编辑状态）。</summary>
+    public void ActivateFileTab(string tabId)
     {
         if (_disposed) return;
-        int seq = ++_fileContentSeq;
-        int imageSeq = ResetImagePreview();
-        SelectedFilePath.Value = path;
-        SelectedFileContent.Value = null;
-        FileContentLoading.Value = true;
-        try
+        var tab = TabById(tabId);
+        if (tab is null) return;
+        PendingFilePath.Value = string.Empty;
+        PendingCloseTabId.Value = string.Empty;
+        if (string.Equals(ActiveTabId.Value, tabId, StringComparison.Ordinal))
         {
-            var host = _host;
-            string ws = Workspace.Value ?? string.Empty;
-            WorkspaceFileContent content;
-            if (host is null)
-            {
-                content = new WorkspaceFileContent(path, string.Empty, AwaDock.Core.WorkspaceFiles.LanguageFor(path), 0, false, false, "宿主尚未初始化");
-            }
-            else
-            {
-                content = await host.ReadWorkspaceFileAsync(ws, path, CancellationToken.None).ConfigureAwait(false)
-                          ?? new WorkspaceFileContent(path, string.Empty, AwaDock.Core.WorkspaceFiles.LanguageFor(path), 0, false, false, "无法读取文件内容");
-            }
-            if (_disposed || seq != _fileContentSeq) return;
-            SelectedFileContent.Value = content;
-            if (AwaDock.Core.WorkspaceFiles.IsRasterImagePath(content.RelativePath) && content.Error.Length == 0)
-                _ = LoadImagePreviewAsync(content.RelativePath, imageSeq);
+            HydrateActive(reloadImage: true);
+            return;
         }
-        catch (Exception ex)
+        ActivateTab(tabId, reloadImage: true);
+    }
+
+    /// <summary>请求关闭标签：有未保存修改且非强制时记录 PendingCloseTabId 等待确认；保存中禁止关闭。</summary>
+    public void RequestCloseFileTab(string tabId, bool force = false)
+    {
+        if (_disposed) return;
+        var tab = TabById(tabId);
+        if (tab is null) return;
+        if (tab.IsSaving)
         {
-            if (_disposed || seq != _fileContentSeq) return;
-            SelectedFileContent.Value = new WorkspaceFileContent(
-                path,
-                string.Empty,
-                AwaDock.Core.WorkspaceFiles.LanguageFor(path),
-                0,
-                false,
-                false,
-                string.IsNullOrWhiteSpace(ex.Message) ? "无法读取文件内容" : ex.Message);
+            FailFileOp("文件正在保存，暂时无法关闭");
+            return;
         }
-        finally
+        if (tab.IsDirty && !force)
         {
-            if (seq == _fileContentSeq) FileContentLoading.Value = false;
+            PendingCloseTabId.Value = tabId;
+            PendingFilePath.Value = string.Empty;
+            return;
+        }
+        PendingCloseTabId.Value = string.Empty;
+        CloseTabCore(tabId);
+    }
+
+    /// <summary>放弃未保存草稿并关闭待确认的标签。</summary>
+    public void ConfirmClosePendingTab()
+    {
+        if (_disposed) return;
+        string id = PendingCloseTabId.Value;
+        PendingCloseTabId.Value = string.Empty;
+        if (id.Length == 0) return;
+        var tab = TabById(id);
+        if (tab is null) return;
+        if (tab.IsSaving)
+        {
+            FailFileOp("文件正在保存，暂时无法关闭");
+            return;
+        }
+        CloseTabCore(id);
+    }
+
+    /// <summary>取消关闭标签，继续编辑。</summary>
+    public void CancelClosePendingTab()
+    {
+        if (_disposed) return;
+        PendingCloseTabId.Value = string.Empty;
+    }
+
+    void CloseTabCore(string tabId)
+    {
+        var tabs = OpenFileTabs.Value;
+        int index = -1;
+        for (int i = 0; i < tabs.Count; i++)
+        {
+            if (string.Equals(tabs[i].Id, tabId, StringComparison.Ordinal))
+            {
+                index = i;
+                break;
+            }
+        }
+        if (index < 0) return;
+        bool wasActive = string.Equals(ActiveTabId.Value, tabId, StringComparison.Ordinal);
+        var copy = new List<OpenFileTab>(tabs.Count - 1);
+        for (int i = 0; i < tabs.Count; i++)
+        {
+            if (i != index) copy.Add(tabs[i]);
+        }
+        OpenFileTabs.Value = copy;
+        PendingCloseTabId.Value = string.Empty;
+        PendingFilePath.Value = string.Empty;
+        if (!wasActive) return;
+        if (copy.Count == 0)
+        {
+            ActiveTabId.Value = string.Empty;
+            HydrateActive(reloadImage: true);
+        }
+        else
+        {
+            var next = copy[Math.Min(index, copy.Count - 1)];
+            ActivateTab(next.Id, reloadImage: true);
         }
     }
 
     // ---------------------------------------------------------------- 文件编辑
 
-    /// <summary>进入编辑模式：仅对可编辑的文本文件生效，并以当前预览内容初始化草稿。</summary>
+    /// <summary>进入编辑模式：仅对活动标签中可编辑的文本文件生效，并以已保存内容初始化草稿与版本号。</summary>
     public void BeginEdit()
     {
         if (_disposed) return;
-        var content = SelectedFileContent.Value;
-        if (!AwaDock.Core.WorkspaceFiles.IsEditableContent(content)) return;
-        _editSeq++;
-        _editSavedText = content!.Text ?? string.Empty;
-        EditDraft.Value = _editSavedText;
-        IsDirty.Value = false;
-        IsSaving.Value = false;
-        SaveError.Value = string.Empty;
-        OriginalContentVersion.Value = AwaDock.Core.WorkspaceFiles.ComputeContentVersion(_editSavedText);
+        var tab = ActiveTab();
+        if (tab is null || tab.IsLoading || tab.IsSaving) return;
+        if (!CoreWorkspace.IsEditableContent(tab.Content)) return;
+        string saved = tab.Content!.Text ?? string.Empty;
+        string version = tab.ContentVersion.Length > 0 ? tab.ContentVersion : CoreWorkspace.ComputeContentVersion(saved);
+        var updated = tab with
+        {
+            SavedText = saved,
+            Draft = saved,
+            ContentVersion = version,
+            IsEditing = true,
+            SaveError = string.Empty,
+            Conflict = null,
+        };
+        ReplaceTab(updated);
         PendingFilePath.Value = string.Empty;
-        IsEditing.Value = true;
+        HydrateActive();
     }
 
-    /// <summary>更新编辑草稿并重新计算脏状态。</summary>
+    /// <summary>更新活动标签的编辑草稿并重新计算脏状态。</summary>
     public void UpdateDraft(string? text)
     {
-        if (_disposed || !IsEditing.Value || IsSaving.Value) return;
+        if (_disposed) return;
+        var tab = ActiveTab();
+        if (tab is null || !tab.IsEditing || tab.IsSaving) return;
         string next = text ?? string.Empty;
-        EditDraft.Value = next;
-        IsDirty.Value = !string.Equals(next, _editSavedText, StringComparison.Ordinal);
-        if (SaveError.Value.Length > 0) SaveError.Value = string.Empty;
+        var updated = tab with { Draft = next, SaveError = string.Empty };
+        ReplaceTab(updated);
+        HydrateActive();
     }
 
-    /// <summary>放弃当前草稿并退出编辑模式。</summary>
+    /// <summary>放弃活动标签的草稿并退出编辑模式（标签仍保持打开）。</summary>
     public void CancelEdit()
     {
         if (_disposed) return;
-        if (IsSaving.Value) return;
-        ResetEditState();
+        var tab = ActiveTab();
+        if (tab is null || tab.IsSaving) return;
+        var updated = tab with { IsEditing = false, Draft = string.Empty, SaveError = string.Empty, Conflict = null };
+        ReplaceTab(updated);
+        PendingFilePath.Value = string.Empty;
+        HydrateActive();
     }
 
-    /// <summary>保存当前编辑草稿：校验大小/路径，通过宿主写回工作区并更新预览、列表大小与脏状态。</summary>
-    public async Task<bool> SaveEditAsync()
+    /// <summary>保存活动标签的编辑草稿（带内容版本校验）：磁盘被外部修改时进入冲突状态而不覆盖。</summary>
+    public Task<bool> SaveEditAsync() => SaveActiveEditAsync(force: false);
+
+    /// <summary>忽略磁盘版本冲突，用当前草稿强制覆盖保存。</summary>
+    public Task<bool> OverwriteConflictAsync() => SaveActiveEditAsync(force: true);
+
+    /// <summary>冲突时重新加载磁盘版本：丢弃本地草稿并退出编辑，展示磁盘最新内容。</summary>
+    public async Task<bool> ReloadConflictFromDiskAsync()
     {
         if (_disposed) return false;
-        if (!IsEditing.Value || IsSaving.Value) return false;
-        var content = SelectedFileContent.Value;
-        if (!AwaDock.Core.WorkspaceFiles.IsEditableContent(content))
+        var tab = ActiveTab();
+        if (tab is null || tab.Conflict is null || tab.IsSaving) return false;
+        await ReloadTabAsync(tab.Id, exitEditing: true).ConfigureAwait(false);
+        if (_disposed) return false;
+        ShowToast("已重新加载磁盘版本", "ok");
+        return true;
+    }
+
+    /// <summary>冲突时继续编辑：仅关闭冲突提示，保留本地草稿。</summary>
+    public void CancelConflict()
+    {
+        if (_disposed) return;
+        var tab = ActiveTab();
+        if (tab is null || tab.Conflict is null) return;
+        var updated = tab with { Conflict = null };
+        ReplaceTab(updated);
+        HydrateActive();
+    }
+
+    async Task<bool> SaveActiveEditAsync(bool force)
+    {
+        if (_disposed) return false;
+        var tab = ActiveTab();
+        if (tab is null || !tab.IsEditing || tab.IsSaving) return false;
+        var content = tab.Content;
+        string path = tab.RelativePath;
+        if (!CoreWorkspace.IsEditableContent(content))
         {
-            SaveError.Value = "当前文件不支持编辑保存";
+            var failed = tab with { SaveError = "当前文件不支持编辑保存" };
+            ReplaceTab(failed);
+            HydrateActive();
             return false;
         }
-        string draft = EditDraft.Value ?? string.Empty;
-        string validation = AwaDock.Core.WorkspaceFiles.ValidateWriteText(draft);
+        string draft = tab.Draft ?? string.Empty;
+        string validation = CoreWorkspace.ValidateWriteText(draft);
         if (validation.Length > 0)
         {
-            SaveError.Value = validation;
-            ShowToast(validation, "warn");
-            RecordFileSaveDiagnostic(false, content?.RelativePath, validation);
+            FailTabSave(tab, validation, path);
             return false;
         }
-        if (_host is not IWorkspaceWriteHost writer)
+        var host = _host;
+        IWorkspaceOpsHost? ops = host as IWorkspaceOpsHost;
+        IWorkspaceWriteHost? writer = host as IWorkspaceWriteHost;
+        if (ops is null && writer is null)
         {
-            const string unsupported = "当前宿主不支持保存文件";
-            SaveError.Value = unsupported;
-            ShowToast(unsupported, "warn");
-            RecordFileSaveDiagnostic(false, content?.RelativePath, unsupported);
+            FailTabSave(tab, "当前宿主不支持保存文件", path);
             return false;
         }
 
-        int editSeq = _editSeq;
-        IsSaving.Value = true;
-        SaveError.Value = string.Empty;
+        string expectedVersion = tab.ContentVersion ?? string.Empty;
+        var saving = tab with { IsSaving = true, SaveError = string.Empty };
+        ReplaceTab(saving);
+        if (string.Equals(ActiveTabId.Value, tab.Id, StringComparison.Ordinal))
+            HydrateActive();
         try
         {
             string ws = Workspace.Value ?? string.Empty;
-            string path = content!.RelativePath;
-            var result = await writer.WriteWorkspaceFileAsync(ws, path, draft, CancellationToken.None).ConfigureAwait(false);
-            if (_disposed) return false;
-            if (result is null || !result.Ok)
+            if (ops is not null)
             {
-                string message = result is null || string.IsNullOrWhiteSpace(result.Error) ? "保存失败" : result.Error;
-                if (editSeq == _editSeq)
+                var result = await ops.WriteWorkspaceFileWithVersionAsync(ws, path, draft, expectedVersion, force, CancellationToken.None).ConfigureAwait(false);
+                if (_disposed) return false;
+                var current = TabById(tab.Id);
+                if (result is null)
                 {
-                    SaveError.Value = message;
+                    string nullMessage = "保存失败";
+                    if (current is not null) ApplyTabFailure(current, nullMessage);
+                    ShowToast(nullMessage, "warn");
+                    RecordFileSaveDiagnostic(false, current?.RelativePath ?? path, nullMessage);
+                    return false;
+                }
+                if (result.Conflict)
+                {
+                    string conflictMessage = string.IsNullOrWhiteSpace(result.Error) ? "文件已在磁盘上被修改" : result.Error;
+                    if (current is not null)
+                    {
+                        var conflicted = current with
+                        {
+                            IsSaving = false,
+                            SaveError = string.Empty,
+                            Conflict = new FileConflictState(
+                                current.RelativePath,
+                                result.DiskContent ?? string.Empty,
+                                result.DiskContentVersion ?? string.Empty,
+                                result.DiskExists,
+                                expectedVersion,
+                                conflictMessage),
+                        };
+                        ReplaceTab(conflicted);
+                        if (string.Equals(ActiveTabId.Value, conflicted.Id, StringComparison.Ordinal))
+                            HydrateActive();
+                    }
+                    ShowToast(conflictMessage, "warn");
+                    RecordFileSaveDiagnostic(false, current?.RelativePath ?? path, conflictMessage);
+                    return false;
+                }
+                if (!result.Ok)
+                {
+                    string message = string.IsNullOrWhiteSpace(result.Error) ? "保存失败" : result.Error;
+                    if (current is not null) ApplyTabFailure(current, message);
                     ShowToast(message, "warn");
+                    RecordFileSaveDiagnostic(false, current?.RelativePath ?? path, message);
+                    return false;
                 }
-                RecordFileSaveDiagnostic(false, path, message);
-                return false;
+                return ApplySaveSuccess(tab.Id, draft, result.RelativePath, result.SizeBytes, result.ContentVersion, path);
             }
-            string savedPath = AwaDock.Core.WorkspaceFiles.ToDisplayPath(result.RelativePath.Length > 0 ? result.RelativePath : path);
-            long size = result.SizeBytes > 0 ? result.SizeBytes : System.Text.Encoding.UTF8.GetByteCount(draft);
-            if (editSeq == _editSeq && IsEditing.Value)
+            else
             {
-                if (SelectedFileContent.Value is { } current
-                    && string.Equals(AwaDock.Core.WorkspaceFiles.ToDisplayPath(current.RelativePath), savedPath, StringComparison.OrdinalIgnoreCase))
+                var result = await writer!.WriteWorkspaceFileAsync(ws, path, draft, CancellationToken.None).ConfigureAwait(false);
+                if (_disposed) return false;
+                var current = TabById(tab.Id);
+                if (result is null || !result.Ok)
                 {
-                    SelectedFileContent.Value = current with { Text = draft, SizeBytes = size, IsTruncated = false, Error = string.Empty };
+                    string message = result is null || string.IsNullOrWhiteSpace(result.Error) ? "保存失败" : result.Error;
+                    if (current is not null) ApplyTabFailure(current, message);
+                    ShowToast(message, "warn");
+                    RecordFileSaveDiagnostic(false, current?.RelativePath ?? path, message);
+                    return false;
                 }
-                UpdateFileSizeInList(savedPath, size);
-                _editSavedText = draft;
-                EditDraft.Value = draft;
-                IsDirty.Value = false;
-                OriginalContentVersion.Value = result.ContentVersion.Length > 0 ? result.ContentVersion : AwaDock.Core.WorkspaceFiles.ComputeContentVersion(draft);
-                SaveError.Value = string.Empty;
-                ShowToast("已保存 " + savedPath, "ok");
-                RecordFileSaveDiagnostic(true, savedPath, null);
+                return ApplySaveSuccess(tab.Id, draft, result.RelativePath, result.SizeBytes, result.ContentVersion, path);
             }
-            return true;
         }
         catch (Exception ex)
         {
             if (_disposed) return false;
             string message = "保存失败：" + (string.IsNullOrWhiteSpace(ex.Message) ? "未知错误" : ex.Message);
-            if (editSeq == _editSeq)
-            {
-                SaveError.Value = message;
-                ShowToast(message, "warn");
-            }
-            RecordFileSaveDiagnostic(false, content?.RelativePath, message);
+            var current = TabById(tab.Id);
+            if (current is not null) ApplyTabFailure(current, message);
+            ShowToast(message, "warn");
+            RecordFileSaveDiagnostic(false, current?.RelativePath ?? path, message);
             return false;
-        }
-        finally
-        {
-            if (!_disposed && editSeq == _editSeq) IsSaving.Value = false;
         }
     }
 
-    /// <summary>确认放弃未保存修改并打开之前请求切换的文件。</summary>
+    void ApplyTabFailure(OpenFileTab tab, string message)
+    {
+        var failed = tab with { IsSaving = false, SaveError = message };
+        ReplaceTab(failed);
+        if (string.Equals(ActiveTabId.Value, failed.Id, StringComparison.Ordinal))
+            HydrateActive();
+    }
+
+    void FailTabSave(OpenFileTab tab, string message, string path)
+    {
+        ApplyTabFailure(tab, message);
+        ShowToast(message, "warn");
+        RecordFileSaveDiagnostic(false, path, message);
+    }
+
+    bool ApplySaveSuccess(string tabId, string draft, string? resultPath, long resultSize, string? resultVersion, string fallbackPath)
+    {
+        var tab = TabById(tabId);
+        if (tab is null) return true;
+        string savedPath = CoreWorkspace.ToDisplayPath(string.IsNullOrWhiteSpace(resultPath) ? fallbackPath : resultPath);
+        if (savedPath.Length == 0) savedPath = fallbackPath;
+        long size = resultSize > 0 ? resultSize : Encoding.UTF8.GetByteCount(draft);
+        string version = !string.IsNullOrWhiteSpace(resultVersion) ? resultVersion! : CoreWorkspace.ComputeContentVersion(draft);
+        var updatedContent = tab.Content is { } existing
+            ? existing with
+            {
+                RelativePath = savedPath,
+                Language = CoreWorkspace.LanguageFor(savedPath),
+                Text = draft,
+                SizeBytes = size,
+                IsTruncated = false,
+                IsBinary = false,
+                Error = string.Empty,
+            }
+            : CoreWorkspace.CreateContent(savedPath, Encoding.UTF8.GetBytes(draft));
+        updatedContent = updatedContent with { IsBinary = false };
+        var updated = tab with
+        {
+            RelativePath = savedPath,
+            Content = updatedContent,
+            SavedText = draft,
+            Draft = draft,
+            ContentVersion = version,
+            IsEditing = true,
+            IsSaving = false,
+            SaveError = string.Empty,
+            Conflict = null,
+        };
+        ReplaceTab(updated);
+        UpdateFileSizeInList(savedPath, size);
+        if (string.Equals(ActiveTabId.Value, tabId, StringComparison.Ordinal))
+            HydrateActive();
+        ShowToast("已保存 " + savedPath, "ok");
+        RecordFileSaveDiagnostic(true, savedPath, null);
+        return true;
+    }
+
+    /// <summary>确认放弃未保存修改并打开之前请求切换的文件（原标签转为干净状态并保留在标签栏）。</summary>
     public async Task DiscardPendingAndOpenAsync()
     {
         if (_disposed) return;
         string target = PendingFilePath.Value;
         PendingFilePath.Value = string.Empty;
         if (target.Length == 0) return;
-        ResetEditState();
-        await LoadWorkspaceFileAsync(target).ConfigureAwait(false);
+        var tab = ActiveTab();
+        if (tab is not null && (tab.IsEditing || tab.IsDirty || tab.Conflict is not null))
+        {
+            var updated = tab with { IsEditing = false, Draft = string.Empty, SaveError = string.Empty, Conflict = null };
+            ReplaceTab(updated);
+            HydrateActive();
+        }
+        var existing = TabByPath(target);
+        if (existing is not null)
+        {
+            ActivateTab(existing.Id);
+            return;
+        }
+        await OpenNewTabAsync(target, startEditing: false).ConfigureAwait(false);
     }
 
     /// <summary>继续编辑，取消待切换文件的提示。</summary>
@@ -338,6 +777,353 @@ public sealed partial class AppStore
     {
         if (_disposed) return;
         PendingFilePath.Value = string.Empty;
+    }
+
+    // ---------------------------------------------------------------- 文件操作（新建 / 重命名 / 删除）
+
+    /// <summary>当前宿主不支持文件操作时的统一提示入口。</summary>
+    public void ReportWorkspaceOpsUnsupported()
+    {
+        if (_disposed) return;
+        const string message = "当前宿主不支持新建、重命名或删除文件";
+        FileOpError.Value = message;
+        ShowToast(message, "warn");
+    }
+
+    /// <summary>清空文件操作错误提示（打开内联表单时调用）。</summary>
+    public void ClearFileOpError()
+    {
+        if (_disposed) return;
+        FileOpError.Value = string.Empty;
+    }
+
+    /// <summary>在当前工作区新建文本文件（UTF-8 无 BOM，默认空内容），成功后加入列表并打开编辑标签。</summary>
+    public async Task<bool> CreateWorkspaceFileAsync(string relativePath, string? content = null)
+    {
+        if (_disposed) return false;
+        if (FileOpBusy.Value) return false;
+        FileOpError.Value = string.Empty;
+        if (_host is not IWorkspaceOpsHost ops)
+        {
+            ReportWorkspaceOpsUnsupported();
+            return false;
+        }
+        string ws = Workspace.Value ?? string.Empty;
+        string pathError = WorkspaceOperations.ValidateNewFilePath(ws, relativePath, out string display, out _);
+        if (pathError.Length > 0)
+        {
+            FailFileOp(pathError);
+            return false;
+        }
+        if (WorkspaceFiles.Value.Any(f => !f.IsDirectory && PathEquals(f.RelativePath, display)))
+        {
+            FailFileOp("文件已存在：" + display);
+            return false;
+        }
+        string text = content ?? string.Empty;
+        string textError = CoreWorkspace.ValidateWriteText(text);
+        if (textError.Length > 0)
+        {
+            FailFileOp(textError);
+            return false;
+        }
+        FileOpBusy.Value = true;
+        try
+        {
+            var result = await ops.CreateWorkspaceFileAsync(ws, display, text, CancellationToken.None).ConfigureAwait(false);
+            if (_disposed) return false;
+            if (result is null || !result.Ok)
+            {
+                FailFileOp(result is null || string.IsNullOrWhiteSpace(result.Error) ? "新建文件失败" : result.Error);
+                return false;
+            }
+            string created = CoreWorkspace.ToDisplayPath(result.RelativePath.Length > 0 ? result.RelativePath : display);
+            if (created.Length == 0) created = display;
+            long size = result.SizeBytes > 0 ? result.SizeBytes : Encoding.UTF8.GetByteCount(text);
+            InsertFileEntry(created, size);
+            FileOpError.Value = string.Empty;
+            ShowToast("已新建 " + created, "ok");
+            await OpenNewTabAsync(created, startEditing: true).ConfigureAwait(false);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            if (_disposed) return false;
+            FailFileOp("新建文件失败：" + (string.IsNullOrWhiteSpace(ex.Message) ? "未知错误" : ex.Message));
+            return false;
+        }
+        finally
+        {
+            if (!_disposed) FileOpBusy.Value = false;
+        }
+    }
+
+    /// <summary>重命名工作区文件：拒绝覆盖已存在目标；同步更新文件列表与已打开标签路径，保留草稿。</summary>
+    public async Task<bool> RenameWorkspaceFileAsync(string oldPath, string newPath)
+    {
+        if (_disposed) return false;
+        if (FileOpBusy.Value) return false;
+        FileOpError.Value = string.Empty;
+        if (_host is not IWorkspaceOpsHost ops)
+        {
+            ReportWorkspaceOpsUnsupported();
+            return false;
+        }
+        string ws = Workspace.Value ?? string.Empty;
+        string pathError = WorkspaceOperations.ValidateRenamePath(ws, oldPath, newPath, out string oldDisplay, out string newDisplay, out _, out _);
+        if (pathError.Length > 0)
+        {
+            FailFileOp(pathError);
+            return false;
+        }
+        if (OpenFileTabs.Value.Any(t => t.IsSaving && PathEquals(t.RelativePath, oldDisplay)))
+        {
+            FailFileOp("文件正在保存，请稍后再试");
+            return false;
+        }
+        if (WorkspaceFiles.Value.Any(f => !f.IsDirectory && PathEquals(f.RelativePath, newDisplay))
+            || OpenFileTabs.Value.Any(t => PathEquals(t.RelativePath, newDisplay)))
+        {
+            FailFileOp("目标文件已存在：" + newDisplay);
+            return false;
+        }
+        FileOpBusy.Value = true;
+        try
+        {
+            var result = await ops.RenameWorkspaceFileAsync(ws, oldDisplay, newDisplay, CancellationToken.None).ConfigureAwait(false);
+            if (_disposed) return false;
+            if (result is null || !result.Ok)
+            {
+                FailFileOp(result is null || string.IsNullOrWhiteSpace(result.Error) ? "重命名失败" : result.Error);
+                return false;
+            }
+            string renamed = CoreWorkspace.ToDisplayPath(!string.IsNullOrEmpty(result.RelativePath) ? result.RelativePath : newDisplay);
+            if (renamed.Length == 0) renamed = newDisplay;
+            string previous = CoreWorkspace.ToDisplayPath(!string.IsNullOrEmpty(result.OldRelativePath) ? result.OldRelativePath : oldDisplay);
+            if (previous.Length == 0) previous = oldDisplay;
+            RenameFileEntry(previous, renamed);
+            RenameTabsForPath(previous, renamed);
+            PendingFilePath.Value = string.Empty;
+            FileOpError.Value = string.Empty;
+            ShowToast("已重命名为 " + renamed, "ok");
+            return true;
+        }
+        catch (Exception ex)
+        {
+            if (_disposed) return false;
+            FailFileOp("重命名失败：" + (string.IsNullOrWhiteSpace(ex.Message) ? "未知错误" : ex.Message));
+            return false;
+        }
+        finally
+        {
+            if (!_disposed) FileOpBusy.Value = false;
+        }
+    }
+
+    /// <summary>删除工作区内的单个文件：移除列表项并关闭引用它的标签（活动标签被删则切换到相邻标签）。</summary>
+    public async Task<bool> DeleteWorkspaceFileAsync(string relativePath)
+    {
+        if (_disposed) return false;
+        if (FileOpBusy.Value) return false;
+        FileOpError.Value = string.Empty;
+        if (_host is not IWorkspaceOpsHost ops)
+        {
+            ReportWorkspaceOpsUnsupported();
+            return false;
+        }
+        string ws = Workspace.Value ?? string.Empty;
+        string pathError = WorkspaceOperations.ValidateDeletePath(ws, relativePath, out string display, out _);
+        if (pathError.Length > 0)
+        {
+            FailFileOp(pathError);
+            return false;
+        }
+        if (OpenFileTabs.Value.Any(t => t.IsSaving && PathEquals(t.RelativePath, display)))
+        {
+            FailFileOp("文件正在保存，请稍后再试");
+            return false;
+        }
+        FileOpBusy.Value = true;
+        try
+        {
+            var result = await ops.DeleteWorkspaceFileAsync(ws, display, CancellationToken.None).ConfigureAwait(false);
+            if (_disposed) return false;
+            if (result is null || !result.Ok)
+            {
+                FailFileOp(result is null || string.IsNullOrWhiteSpace(result.Error) ? "删除失败" : result.Error);
+                return false;
+            }
+            string deleted = CoreWorkspace.ToDisplayPath(!string.IsNullOrEmpty(result.RelativePath) ? result.RelativePath : display);
+            if (deleted.Length == 0) deleted = display;
+            RemoveFileEntry(deleted);
+            CloseTabsForPath(deleted);
+            PendingFilePath.Value = string.Empty;
+            FileOpError.Value = string.Empty;
+            ShowToast("已删除 " + deleted, "ok");
+            return true;
+        }
+        catch (Exception ex)
+        {
+            if (_disposed) return false;
+            FailFileOp("删除失败：" + (string.IsNullOrWhiteSpace(ex.Message) ? "未知错误" : ex.Message));
+            return false;
+        }
+        finally
+        {
+            if (!_disposed) FileOpBusy.Value = false;
+        }
+    }
+
+    void FailFileOp(string message)
+    {
+        FileOpError.Value = message;
+        ShowToast(message, "warn");
+    }
+
+    void InsertFileEntry(string relativePath, long size)
+    {
+        string path = CoreWorkspace.ToDisplayPath(relativePath);
+        if (path.Length == 0) return;
+        var list = WorkspaceFiles.Value;
+        for (int i = 0; i < list.Count; i++)
+        {
+            if (!list[i].IsDirectory && PathEquals(list[i].RelativePath, path))
+            {
+                UpdateFileSizeInList(path, size);
+                return;
+            }
+        }
+        string name = path.Contains('/') ? path[(path.LastIndexOf('/') + 1)..] : path;
+        var entry = new WorkspaceFileEntry(path, name, false, size, CoreWorkspace.LanguageFor(path));
+        var copy = new List<WorkspaceFileEntry>(list.Count + 1);
+        copy.AddRange(list);
+        copy.Add(entry);
+        copy.Sort(CompareFileEntries);
+        WorkspaceFiles.Value = copy;
+    }
+
+    void RenameFileEntry(string oldPath, string newPath)
+    {
+        var list = WorkspaceFiles.Value;
+        int index = -1;
+        for (int i = 0; i < list.Count; i++)
+        {
+            if (!list[i].IsDirectory && PathEquals(list[i].RelativePath, oldPath))
+            {
+                index = i;
+                break;
+            }
+        }
+        if (index < 0)
+        {
+            InsertFileEntry(newPath, 0);
+            return;
+        }
+        string name = newPath.Contains('/') ? newPath[(newPath.LastIndexOf('/') + 1)..] : newPath;
+        var copy = new List<WorkspaceFileEntry>(list);
+        copy[index] = copy[index] with { RelativePath = newPath, Name = name, Language = CoreWorkspace.LanguageFor(newPath) };
+        copy.Sort(CompareFileEntries);
+        WorkspaceFiles.Value = copy;
+    }
+
+    static int CompareFileEntries(WorkspaceFileEntry a, WorkspaceFileEntry b)
+    {
+        int c = string.Compare(a.RelativePath, b.RelativePath, StringComparison.OrdinalIgnoreCase);
+        return c != 0 ? c : string.CompareOrdinal(a.RelativePath, b.RelativePath);
+    }
+
+    void RemoveFileEntry(string relativePath)
+    {
+        var list = WorkspaceFiles.Value;
+        var copy = new List<WorkspaceFileEntry>(list.Count);
+        bool removed = false;
+        for (int i = 0; i < list.Count; i++)
+        {
+            if (!list[i].IsDirectory && PathEquals(list[i].RelativePath, relativePath))
+            {
+                removed = true;
+                continue;
+            }
+            copy.Add(list[i]);
+        }
+        if (removed) WorkspaceFiles.Value = copy;
+    }
+
+    void RenameTabsForPath(string oldPath, string newPath)
+    {
+        var tabs = OpenFileTabs.Value;
+        var copy = new List<OpenFileTab>(tabs.Count);
+        bool changed = false;
+        bool activeChanged = false;
+        for (int i = 0; i < tabs.Count; i++)
+        {
+            var t = tabs[i];
+            if (!PathEquals(t.RelativePath, oldPath))
+            {
+                copy.Add(t);
+                continue;
+            }
+            changed = true;
+            bool isActive = string.Equals(t.Id, ActiveTabId.Value, StringComparison.Ordinal);
+            if (isActive) activeChanged = true;
+            WorkspaceFileContent? content = t.Content;
+            if (content is not null)
+            {
+                content = content with
+                {
+                    RelativePath = newPath,
+                    Language = CoreWorkspace.LanguageFor(newPath),
+                };
+            }
+            copy.Add(t with
+            {
+                RelativePath = newPath,
+                Content = content,
+                Conflict = null,
+                SaveError = string.Empty,
+            });
+        }
+        if (changed)
+        {
+            OpenFileTabs.Value = copy;
+            if (activeChanged) HydrateActive(reloadImage: true);
+        }
+    }
+
+    void CloseTabsForPath(string relativePath)
+    {
+        var tabs = OpenFileTabs.Value;
+        var kept = new List<OpenFileTab>(tabs.Count);
+        int removedActiveIndex = -1;
+        bool anyRemoved = false;
+        for (int i = 0; i < tabs.Count; i++)
+        {
+            var t = tabs[i];
+            if (PathEquals(t.RelativePath, relativePath))
+            {
+                anyRemoved = true;
+                if (string.Equals(t.Id, ActiveTabId.Value, StringComparison.Ordinal))
+                    removedActiveIndex = kept.Count;
+                continue;
+            }
+            kept.Add(t);
+        }
+        if (!anyRemoved) return;
+        OpenFileTabs.Value = kept;
+        if (PendingCloseTabId.Value.Length > 0 && !kept.Any(t => string.Equals(t.Id, PendingCloseTabId.Value, StringComparison.Ordinal)))
+            PendingCloseTabId.Value = string.Empty;
+        if (removedActiveIndex >= 0)
+        {
+            if (kept.Count == 0)
+            {
+                ActiveTabId.Value = string.Empty;
+                HydrateActive(reloadImage: true);
+            }
+            else
+            {
+                ActivateTab(kept[Math.Min(removedActiveIndex, kept.Count - 1)].Id, reloadImage: true);
+            }
+        }
     }
 
     void UpdateFileSizeInList(string relativePath, long size)
@@ -356,19 +1142,6 @@ public sealed partial class AppStore
         var copy = new List<WorkspaceFileEntry>(list);
         copy[index] = copy[index] with { SizeBytes = size };
         WorkspaceFiles.Value = copy;
-    }
-
-    void ResetEditState()
-    {
-        _editSeq++;
-        _editSavedText = string.Empty;
-        IsEditing.Value = false;
-        EditDraft.Value = string.Empty;
-        IsDirty.Value = false;
-        IsSaving.Value = false;
-        SaveError.Value = string.Empty;
-        OriginalContentVersion.Value = string.Empty;
-        PendingFilePath.Value = string.Empty;
     }
 
     // ---------------------------------------------------------------- 图片预览
@@ -405,13 +1178,13 @@ public sealed partial class AppStore
                 PreviewImageDataUrl.Value = string.Empty;
                 return;
             }
-            if (result.Bytes.Length > AwaDock.Core.WorkspaceFiles.MaxImageBytes)
+            if (result.Bytes.Length > CoreWorkspace.MaxImageBytes)
             {
-                ImagePreviewError.Value = "图片超过 " + AwaDock.Core.WorkspaceFiles.FormatSize(AwaDock.Core.WorkspaceFiles.MaxImageBytes) + " 预览上限";
+                ImagePreviewError.Value = "图片超过 " + CoreWorkspace.FormatSize(CoreWorkspace.MaxImageBytes) + " 预览上限";
                 PreviewImageDataUrl.Value = string.Empty;
                 return;
             }
-            string dataUrl = AwaDock.Core.WorkspaceFiles.BuildImageDataUrl(relativePath, result.Bytes);
+            string dataUrl = CoreWorkspace.BuildImageDataUrl(relativePath, result.Bytes);
             if (dataUrl.Length == 0)
             {
                 ImagePreviewError.Value = "无法生成图片预览";
@@ -433,22 +1206,25 @@ public sealed partial class AppStore
         }
     }
 
-    /// <summary>工作区切换时清空文件选择并重新加载新工作区的文件列表。</summary>
+    /// <summary>工作区切换时清空文件选择、标签与操作状态，并重新加载新工作区的文件列表。</summary>
     public void ResetWorkspaceFiles()
     {
         if (_disposed) return;
         _filesSeq++;
-        _fileContentSeq++;
         _filesLoaded = false;
         _filesLoadedWorkspace = string.Empty;
         _filesLoadingWorkspace = string.Empty;
         FilesLoading.Value = false;
         FileContentLoading.Value = false;
         WorkspaceFiles.Value = Array.Empty<WorkspaceFileEntry>();
-        SelectedFilePath.Value = string.Empty;
-        SelectedFileContent.Value = null;
+        OpenFileTabs.Value = Array.Empty<OpenFileTab>();
+        ActiveTabId.Value = string.Empty;
+        PendingCloseTabId.Value = string.Empty;
+        PendingFilePath.Value = string.Empty;
         FilesError.Value = string.Empty;
-        ResetEditState();
+        FileOpBusy.Value = false;
+        FileOpError.Value = string.Empty;
+        ClearLegacyFileState();
         ResetImagePreview();
         _ = EnsureWorkspaceFilesLoadedAsync(force: true);
     }

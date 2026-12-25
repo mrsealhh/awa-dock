@@ -24,6 +24,7 @@ public sealed partial class DemoHostServices : IWorkspaceWriteHost, IWorkspaceMe
             var list = new List<string>(DemoFilePaths.Length + _demoExtraPaths.Count);
             foreach (string p in DemoFilePaths)
             {
+                if (_demoRemovedBasePaths.Contains(p)) continue;
                 if (seen.Add(p)) list.Add(p);
             }
             foreach (string p in _demoExtraPaths)
@@ -82,6 +83,7 @@ public sealed partial class DemoHostServices : IWorkspaceWriteHost, IWorkspaceMe
         content ??= string.Empty;
 
         string baseKey = DemoBytesPathMatch(display);
+        if (baseKey.Length > 0 && _demoRemovedBasePaths.Contains(baseKey)) baseKey = string.Empty;
         string key = baseKey.Length > 0 ? baseKey : CanonicalDemoExtraPath(display);
 
         byte[]? existing = null;
@@ -112,6 +114,7 @@ public sealed partial class DemoHostServices : IWorkspaceWriteHost, IWorkspaceMe
             return Task.FromResult(new WorkspaceImageResult(false, display, Array.Empty<byte>(), contentType, "无效的文件路径"));
 
         string baseKey = DemoBytesPathMatch(display);
+        if (baseKey.Length > 0 && _demoRemovedBasePaths.Contains(baseKey)) baseKey = string.Empty;
         string key = baseKey.Length > 0 ? baseKey : CanonicalDemoExtraPath(display);
         byte[]? bytes = null;
         if (TryGetDemoOverride(key, out byte[] overridden)) bytes = overridden;

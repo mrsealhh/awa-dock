@@ -340,6 +340,7 @@ public sealed class TokenGuardConcurrencyTests
         if (WorkspaceFiles.NormalizeWorkspacePath(root, relativePath) is null)
             return Task.FromResult(new WorkspaceFileContent(display, string.Empty, language, 0, false, false, "无效的文件路径"));
         string key = DemoBytesPathMatch(display);
+        if (key.Length > 0 && _demoRemovedBasePaths.Contains(key)) key = string.Empty;
         if (key.Length == 0)
         {
             string extraKey = CanonicalDemoExtraPath(display);

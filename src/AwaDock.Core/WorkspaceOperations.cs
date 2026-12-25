@@ -1,0 +1,258 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+
+namespace AwaDock.Core;
+
+/// <summary>
+/// 工作区文件操作（新建 / 重命名 / 删除）的纯校验逻辑，以及基于内容版本的保存冲突检测。
+/// 不依赖 UI / 进程，Desktop 与 Browser / 演示宿主共用，NativeAOT 安全。
+/// </summary>
+public static class WorkspaceOperations
+{
+    /// <summary>工作区相对路径最大长度（展示路径字符数）。</summary>
+    public const int MaxPathLength = 240;
+
+    /// <summary>单级文件 / 目录名称最大长度。</summary>
+    public const int MaxSegmentLength = 120;
+
+    static readonly char[] InvalidNameChars = ['<', '>', ':', '"', '|', '?', '*'];
+
+    static readonly HashSet<string> ReservedDeviceNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "CON", "PRN", "AUX", "NUL",
+        "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
+        "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
+    };
+
+    /// <summary>
+    /// 校验待新建文件的相对路径：在 <see cref="WorkspaceFiles.ValidateEditablePath"/> 的基础上，
+    /// 进一步拒绝控制字符、非法字符、保留设备名、首尾空格 / 结尾句点与超长名称。
+    /// 返回空字符串表示通过，否则返回可直接展示的错误信息。
+    /// </summary>
+    public static string ValidateNewFilePath(string? workspace, string? relativePath, out string displayPath, out string fullPath)
+    {
+        displayPath = WorkspaceFiles.ToDisplayPath(relativePath);
+        fullPath = string.Empty;
+        if (string.IsNullOrWhiteSpace(relativePath)) return "文件路径不能为空";
+
+        // 先在原始路径上做结构判断：结构合法时先给出具体的名称错误（保留名 / 非法字符 / 过长等），
+        // 避免 Windows 上 Path.GetFullPath 对保留设备名提前失败而只得到笼统的「无效路径」。
+        string raw = relativePath.Trim();
+        bool structureOk = true;
+        if (raw.IndexOf('\0') >= 0) structureOk = false;
+        if (structureOk && (raw.StartsWith('/') || raw.StartsWith('\\') || Path.IsPathRooted(raw))) structureOk = false;
+        if (structureOk && raw.Length >= 2 && raw[1] == ':') structureOk = false;
+        if (structureOk)
+        {
+            foreach (string seg in raw.Replace('\\', '/').Split('/'))
+            {
+                if (seg.Length == 0 || seg == "." || seg == "..")
+                {
+                    structureOk = false;
+                    break;
+                }
+            }
+        }
+        if (structureOk)
+        {
+            // 展示路径使用未裁剪空格的原始相对路径，才能识别首尾空格。
+            string shown = (relativePath ?? string.Empty).Replace('\\', '/').Trim('/');
+            string nameError = ValidateFileNameSegments(shown);
+            if (nameError.Length > 0)
+            {
+                displayPath = WorkspaceFiles.ToDisplayPath(relativePath);
+                return nameError;
+            }
+            displayPath = shown;
+        }
+
+        string error = WorkspaceFiles.ValidateEditablePath(workspace, relativePath, out displayPath, out fullPath);
+        if (error.Length > 0)
+        {
+            fullPath = string.Empty;
+            return error;
+        }
+        string finalNameError = ValidateFileNameSegments(displayPath);
+        if (finalNameError.Length > 0)
+        {
+            fullPath = string.Empty;
+            return finalNameError;
+        }
+        return string.Empty;
+    }
+
+    /// <summary>校验展示路径的每一级名称（非法字符 / 保留名 / 长度 / 控制字符）。</summary>
+    public static string ValidateFileNameSegments(string? displayPath)
+    {
+        string path = WorkspaceFiles.ToDisplayPath(displayPath);
+        if (path.Length == 0) return "无效的文件路径";
+        if (path.Length > MaxPathLength) return "路径过长，最多 " + MaxPathLength.ToString(CultureInfo.InvariantCulture) + " 个字符";
+        string[] segments = path.Split('/');
+        foreach (string segment in segments)
+        {
+            if (segment.Length == 0) return "无效的文件路径";
+            if (segment.Length > MaxSegmentLength)
+                return "名称过长，最多 " + MaxSegmentLength.ToString(CultureInfo.InvariantCulture) + " 个字符";
+            if (segment != segment.Trim()) return "名称不能以空格开头或结尾";
+            for (int i = 0; i < segment.Length; i++)
+            {
+                char ch = segment[i];
+                if (char.IsControl(ch)) return "名称不能包含控制字符";
+                if (Array.IndexOf(InvalidNameChars, ch) >= 0) return "名称包含非法字符：" + ch;
+            }
+            if (segment.EndsWith(".", StringComparison.Ordinal)) return "名称不能以句点结尾";
+            string stem = segment;
+            int dot = stem.IndexOf('.');
+            if (dot >= 0) stem = stem[..dot];
+            if (ReservedDeviceNames.Contains(stem.TrimEnd())) return "名称是系统保留名称：" + segment;
+        }
+        return string.Empty;
+    }
+
+    /// <summary>
+    /// 校验重命名：旧路径必须是可写入的工作区文件路径，新路径需通过新建文件校验，且不能与旧路径相同。
+    /// 是否覆盖已存在的目标由宿主在文件系统 / 内存存储层拒绝。
+    /// </summary>
+    public static string ValidateRenamePath(
+        string? workspace,
+        string? oldPath,
+        string? newPath,
+        out string oldDisplay,
+        out string newDisplay,
+        out string oldFull,
+        out string newFull)
+    {
+        oldDisplay = WorkspaceFiles.ToDisplayPath(oldPath);
+        newDisplay = WorkspaceFiles.ToDisplayPath(newPath);
+        oldFull = string.Empty;
+        newFull = string.Empty;
+
+        string oldError = WorkspaceFiles.ValidateEditablePath(workspace, oldPath, out oldDisplay, out oldFull);
+        if (oldError.Length > 0)
+        {
+            oldFull = string.Empty;
+            return oldError;
+        }
+        string newError = ValidateNewFilePath(workspace, newPath, out newDisplay, out newFull);
+        if (newError.Length > 0)
+        {
+            newFull = string.Empty;
+            return newError;
+        }
+        if (string.Equals(oldDisplay, newDisplay, StringComparison.OrdinalIgnoreCase))
+            return "新旧路径相同";
+        return string.Empty;
+    }
+
+    /// <summary>校验删除路径：只允许工作区内的可写文件相对路径（忽略目录同样拒绝）。</summary>
+    public static string ValidateDeletePath(string? workspace, string? relativePath, out string displayPath, out string fullPath) =>
+        WorkspaceFiles.ValidateEditablePath(workspace, relativePath, out displayPath, out fullPath);
+
+    /// <summary>路径本身是否为符号链接 / 目录联接 / 其他重解析点。</summary>
+    public static bool IsReparsePoint(string? path)
+    {
+        if (string.IsNullOrEmpty(path)) return false;
+        try
+        {
+            return (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// 检查工作区内部路径（含目标本身与所有已存在的父级目录，不含工作区根目录）是否存在重解析点，
+    /// 防止通过符号链接或目录联接近似越界写入。返回空字符串表示安全。
+    /// </summary>
+    public static string ValidateNoReparsePoints(string? workspace, string? fullPath)
+    {
+        if (string.IsNullOrWhiteSpace(workspace) || string.IsNullOrWhiteSpace(fullPath)) return "无效的文件路径";
+        string root;
+        string full;
+        try
+        {
+            root = Path.GetFullPath(workspace);
+            full = Path.GetFullPath(fullPath);
+        }
+        catch
+        {
+            return "无效的文件路径";
+        }
+        char sep = Path.DirectorySeparatorChar;
+        string rootWithSep = root.EndsWith(sep) || root.EndsWith(Path.AltDirectorySeparatorChar) ? root : root + sep;
+        var cmp = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        if (!full.StartsWith(rootWithSep, cmp)) return "无效的文件路径";
+
+        var chain = new List<string>();
+        string? current = full;
+        while (current is not null && current.Length > rootWithSep.Length && current.StartsWith(rootWithSep, cmp))
+        {
+            chain.Add(current);
+            current = Path.GetDirectoryName(current);
+        }
+        for (int i = chain.Count - 1; i >= 0; i--)
+        {
+            string segment = chain[i];
+            if (!File.Exists(segment) && !Directory.Exists(segment)) continue;
+            if (IsReparsePoint(segment))
+                return "路径包含符号链接或重解析点，无法安全操作";
+        }
+        return string.Empty;
+    }
+
+    /// <summary>比较两个内容版本号是否一致（大小写敏感的 16 位十六进制；空版本永不相等）。</summary>
+    public static bool IsSameVersion(string? left, string? right) =>
+        !string.IsNullOrEmpty(left) && string.Equals(left, right, StringComparison.Ordinal);
+
+    /// <summary>
+    /// 判断保存时是否发生过期冲突：期望版本为空时只要磁盘已存在文件即冲突；
+    /// 期望版本非空时，磁盘文件被删除或版本号不一致均视为冲突。
+    /// </summary>
+    public static bool HasConflict(string? expectedVersion, string? diskVersion, bool diskExists)
+    {
+        if (string.IsNullOrEmpty(expectedVersion)) return diskExists;
+        if (!diskExists) return true;
+        return !IsSameVersion(expectedVersion, diskVersion);
+    }
+
+    /// <summary>
+    /// 为重复文件名生成不冲突的副本路径：<c>notes.md</c> → <c>notes copy.md</c> → <c>notes copy 2.md</c>。
+    /// <paramref name="existingPaths"/> 为空时返回第一候选 <c>notes copy.md</c>。
+    /// </summary>
+    public static string SuggestCopyPath(string? relativePath, IEnumerable<string>? existingPaths = null)
+    {
+        string display = WorkspaceFiles.ToDisplayPath(relativePath);
+        if (display.Length == 0) return string.Empty;
+
+        var existing = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (existingPaths is not null)
+        {
+            foreach (string p in existingPaths)
+            {
+                string normalized = WorkspaceFiles.ToDisplayPath(p);
+                if (normalized.Length > 0) existing.Add(normalized);
+            }
+        }
+
+        int slash = display.LastIndexOf('/');
+        string dir = slash >= 0 ? display[..(slash + 1)] : string.Empty;
+        string name = slash >= 0 ? display[(slash + 1)..] : display;
+        string stem = name;
+        string ext = string.Empty;
+        int dot = name.LastIndexOf('.');
+        if (dot > 0)
+        {
+            stem = name[..dot];
+            ext = name[dot..];
+        }
+
+        string candidate = dir + stem + " copy" + ext;
+        for (int i = 2; existing.Contains(candidate) && i <= 999; i++)
+            candidate = dir + stem + " copy " + i.ToString(CultureInfo.InvariantCulture) + ext;
+        return candidate;
+    }
+}

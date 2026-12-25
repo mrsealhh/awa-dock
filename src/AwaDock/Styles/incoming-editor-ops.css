@@ -1,0 +1,377 @@
+/* ============================== incoming-editor-ops.css ============================== */
+/*
+ * AwaDock v1.7.0 · Workspace file operations, multi-tab editing & save-conflict UI
+ * Uses only existing design tokens from app.css (light default, .dock-root.dark overrides).
+ * Font sizes >= 11px; radii 6-10px matching existing file panel controls.
+ */
+
+/* ── Toolbar actions: 新建文件 / 重命名 / 删除 ───────────────────────────── */
+.dock-root .files-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.dock-root .files-action-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 28px;
+  padding: 0 9px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--ink-2);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+  transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+}
+.dock-root .files-action-btn:hover {
+  background: var(--panel-2);
+  border-color: var(--line-2);
+  color: var(--ink);
+}
+.dock-root .files-new-btn {
+  border-color: var(--accent-line);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.dock-root .files-new-btn:hover {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.dock-root .files-delete-btn {
+  color: var(--err);
+}
+.dock-root .files-delete-btn:hover {
+  background: var(--err-bg);
+  border-color: var(--err);
+  color: var(--err);
+}
+.dock-root .files-action-btn.is-disabled {
+  opacity: 0.48;
+  cursor: default;
+  pointer-events: none;
+}
+
+/* ── Inline operation form (create / rename / delete confirm) ───────────── */
+.dock-root .files-op-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel);
+  min-width: 0;
+}
+.dock-root .files-op-delete {
+  border-color: var(--err);
+  background: var(--panel);
+}
+.dock-root .files-op-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.dock-root .files-op-ico {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.dock-root .files-op-delete .files-op-ico {
+  background: var(--err-bg);
+  color: var(--err);
+}
+.dock-root .files-op-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.dock-root .files-op-delete .files-op-title {
+  color: var(--err);
+}
+.dock-root .files-op-desc {
+  font-size: 11px;
+  line-height: 1.6;
+  color: var(--muted);
+  word-break: break-word;
+}
+.dock-root .files-op-input {
+  width: 100%;
+  box-sizing: border-box;
+  height: 30px;
+  padding: 0 9px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  outline: none;
+  background: var(--panel-2);
+  color: var(--ink);
+  font-family: var(--font-code);
+  font-size: 11px;
+  line-height: 1.4;
+  transition: border-color 0.12s ease, box-shadow 0.12s ease, background 0.12s ease;
+}
+.dock-root .files-op-input::placeholder {
+  color: var(--faint);
+  font-family: var(--font-ui);
+}
+.dock-root .files-op-input:focus {
+  border-color: var(--accent-line);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+  background: var(--panel);
+}
+.dock-root .files-op-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.dock-root .files-op-confirm.files-op-create-btn,
+.dock-root .files-op-confirm.files-op-rename-btn {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #ffffff;
+}
+.dock-root .files-op-confirm.files-op-create-btn:hover,
+.dock-root .files-op-confirm.files-op-rename-btn:hover {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #ffffff;
+  filter: brightness(1.05);
+}
+.dock-root .files-op-confirm.files-op-delete-btn {
+  border-color: transparent;
+  background: var(--err-bg);
+  color: var(--err);
+}
+.dock-root .files-op-confirm.files-op-delete-btn:hover {
+  background: var(--err-bg);
+  border-color: var(--err);
+  color: var(--err);
+}
+.dock-root .files-confirm-btn.is-disabled {
+  opacity: 0.5;
+  cursor: default;
+  pointer-events: none;
+}
+
+/* ── Open file tabs ─────────────────────────────────────────────────────── */
+.dock-root .files-tabs {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel-2);
+  overflow-x: auto;
+  overflow-y: hidden;
+  min-width: 0;
+  max-width: 100%;
+}
+.dock-root .files-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: 0 0 auto;
+  max-width: 180px;
+  height: 26px;
+  padding: 0 5px 0 9px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+  transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+}
+.dock-root .files-tab:hover {
+  background: var(--panel);
+  color: var(--ink);
+}
+.dock-root .files-tab.is-active {
+  background: var(--panel);
+  border-color: var(--accent-line);
+  color: var(--accent);
+  font-weight: 600;
+}
+.dock-root .files-tab.is-dirty:not(.is-active) {
+  color: var(--ink-2);
+}
+.dock-root .files-tab-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex: 0 0 auto;
+  background: var(--warn);
+}
+.dock-root .files-tab-name {
+  font-size: 11px;
+  line-height: 1.4;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+.dock-root .files-tab-close {
+  width: 18px;
+  height: 18px;
+  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  color: var(--faint);
+  cursor: pointer;
+  transition: background 0.12s ease, color 0.12s ease;
+}
+.dock-root .files-tab-close:hover {
+  background: var(--panel-3);
+  color: var(--err);
+}
+.dock-root .files-tab-close.is-disabled {
+  opacity: 0.4;
+  pointer-events: none;
+}
+
+/* ── Stale-write conflict banner ────────────────────────────────────────── */
+.dock-root .files-conflict {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border-radius: 10px;
+  border: 1px solid var(--warn);
+  background: var(--warn-bg);
+  color: var(--warn);
+  min-width: 0;
+}
+.dock-root .files-conflict-copy {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+}
+.dock-root .files-conflict-ico {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  background: var(--panel);
+  color: var(--warn);
+}
+.dock-root .files-conflict-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+}
+.dock-root .files-conflict-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--warn);
+  line-height: 1.45;
+}
+.dock-root .files-conflict-sub {
+  font-size: 11px;
+  line-height: 1.6;
+  color: var(--ink-2);
+  word-break: break-word;
+}
+.dock-root .files-conflict-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.dock-root .files-conflict-reload {
+  border-color: var(--warn);
+  background: var(--panel);
+  color: var(--ink-2);
+}
+.dock-root .files-conflict-reload:hover {
+  background: var(--panel-2);
+  border-color: var(--warn);
+  color: var(--ink);
+}
+.dock-root .files-conflict-overwrite {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #ffffff;
+}
+.dock-root .files-conflict-overwrite:hover {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #ffffff;
+  filter: brightness(1.05);
+}
+.dock-root .files-conflict-cancel {
+  background: transparent;
+  border-color: var(--line);
+  color: var(--ink-2);
+}
+
+/* ── Close-tab dirty confirmation inherits .files-confirm tokens ────────── */
+.dock-root .files-tab-close-confirm {
+  border-radius: 10px;
+}
+
+/* ── Dark theme refinements ─────────────────────────────────────────────── */
+.dock-root.dark .files-action-btn {
+  background: var(--panel);
+}
+.dock-root.dark .files-new-btn {
+  background: var(--accent-soft);
+}
+.dock-root.dark .files-action-btn.is-disabled {
+  background: var(--panel);
+}
+.dock-root.dark .files-op-input {
+  background: var(--code-bg);
+}
+.dock-root.dark .files-op-input:focus {
+  background: var(--code-bg);
+}
+.dock-root.dark .files-op-confirm.files-op-create-btn,
+.dock-root.dark .files-op-confirm.files-op-rename-btn,
+.dock-root.dark .files-conflict-overwrite {
+  color: #08101f;
+}
+.dock-root.dark .files-conflict-ico {
+  background: var(--panel-2);
+}
+.dock-root.dark .files-conflict-reload {
+  background: var(--panel-2);
+}
+.dock-root.dark .files-tab.is-active {
+  background: var(--panel);
+}
+.dock-root.dark .files-tab-close:hover {
+  background: var(--panel-3);
+}

@@ -1,5 +1,6 @@
 @namespace AwaDock.Components
 @using AwaDock.Core
+@using AwaDock.Stores
 
 <div class="panel-body files-panel">
     <div class="files-head">
@@ -13,6 +14,50 @@
             <AppIcon Name="refresh" Class="ic-sm" />
         </div>
     </div>
+
+    <div class="files-actions">
+        <div class="@NewButtonClass()" role="button" tabindex="0" title="新建文件" aria-label="新建文件" @onclick="StartCreate">
+            <AppIcon Name="file-plus" Class="ic-xs" />
+            <text>新建文件</text>
+        </div>
+        <div class="@RenameButtonClass()" role="button" tabindex="0" title="重命名当前文件" aria-label="重命名文件" @onclick="StartRename">
+            <AppIcon Name="pencil" Class="ic-xs" />
+            <text>重命名</text>
+        </div>
+        <div class="@DeleteButtonClass()" role="button" tabindex="0" title="删除当前文件" aria-label="删除文件" @onclick="StartDelete">
+            <AppIcon Name="trash" Class="ic-xs" />
+            <text>删除</text>
+        </div>
+    </div>
+
+    @if (Store.FileOpError.Value.Length > 0)
+    {
+        <div class="files-banner files-banner-err files-op-error" role="alert">
+            <AppIcon Name="alert" Class="ic-xs" />
+            <text class="files-banner-text">@Store.FileOpError.Value</text>
+        </div>
+    }
+
+    @if (_op.Value.Length > 0)
+    {
+        <div class="@OpFormClass()">
+            <div class="files-op-head">
+                <span class="files-op-ico"><AppIcon Name="@OpIcon()" Class="ic-xs" /></span>
+                <text class="files-op-title">@OpTitle()</text>
+            </div>
+            <text class="files-op-desc">@OpDesc()</text>
+            @if (_op.Value != "delete")
+            {
+                <input class="@OpInputClass()" value="@_opPath.Value" @oninput="OnOpInput" @onkeydown="OnOpKey" placeholder="@OpPlaceholder()" />
+            }
+            <div class="files-op-actions">
+                <div class="@("files-confirm-btn files-op-cancel" + (Store.FileOpBusy.Value ? " is-disabled" : ""))" role="button" tabindex="0" title="取消" aria-label="取消文件操作" @onclick="CancelOp">取消</div>
+                <div class="@("files-confirm-btn files-op-confirm " + OpConfirmClass() + (Store.FileOpBusy.Value ? " is-disabled" : ""))" role="button" tabindex="0" title="@ConfirmLabel()" aria-label="@ConfirmLabel()" @onclick="ConfirmOp">
+                    <text>@(Store.FileOpBusy.Value ? "处理中…" : ConfirmLabel())</text>
+                </div>
+            </div>
+        </div>
+    }
 
     <div class="files-search">
         <AppIcon Name="search" Class="ic-xs" />
@@ -64,6 +109,29 @@
         </div>
     }
 
+    @if (Store.OpenFileTabs.Value.Count > 0)
+    {
+        <div class="files-tabs" role="tablist" aria-label="打开的文件">
+            @foreach (var tab in Store.OpenFileTabs.Value)
+            {
+                <div @key="tab.Id" class="@TabClass(tab)" role="tab" title="@tab.RelativePath" aria-label="@("切换到 " + tab.RelativePath)" @onclick="() => SwitchTab(tab.Id)">
+                    @if (tab.IsDirty)
+                    {
+                        <span class="files-tab-dot" title="未保存修改"></span>
+                    }
+                    <text class="files-tab-name">@TabName(tab)</text>
+                    @if (tab.IsSaving)
+                    {
+                        <AppIcon Name="loader" Class="ic-xs files-spin-ico" />
+                    }
+                    <span class="@("files-tab-close" + (tab.IsSaving ? " is-disabled" : ""))" role="button" tabindex="0" title="关闭标签" aria-label="@("关闭 " + tab.RelativePath)" @onclick="e => CloseTabClick(e, tab.Id)">
+                        <AppIcon Name="x" Class="ic-xs" />
+                    </span>
+                </div>
+            }
+        </div>
+    }
+
     <div class="panel-section-head files-preview-head">
         <text class="panel-section-title">文件预览</text>
         <span class="panel-grow"></span>
@@ -83,6 +151,20 @@
             <div class="files-confirm-actions">
                 <div class="files-confirm-btn files-confirm-keep" role="button" tabindex="0" title="继续编辑当前文件" aria-label="继续编辑" @onclick="KeepEditing">继续编辑</div>
                 <div class="files-confirm-btn files-confirm-discard" role="button" tabindex="0" title="放弃修改并打开目标文件" aria-label="放弃修改" @onclick="DiscardAndOpen">放弃修改</div>
+            </div>
+        </div>
+    }
+
+    @if (Store.PendingCloseTabId.Value.Length > 0)
+    {
+        <div class="files-confirm files-tab-close-confirm" role="alert">
+            <div class="files-confirm-copy">
+                <AppIcon Name="alert" Class="ic-xs" />
+                <text class="files-confirm-text">@PendingCloseText()</text>
+            </div>
+            <div class="files-confirm-actions">
+                <div class="files-confirm-btn files-close-keep" role="button" tabindex="0" title="继续编辑该标签" aria-label="继续编辑" @onclick="CancelCloseTab">继续编辑</div>
+                <div class="files-confirm-btn files-confirm-discard files-close-discard" role="button" tabindex="0" title="放弃修改并关闭标签" aria-label="放弃并关闭" @onclick="ConfirmCloseTab">放弃并关闭</div>
             </div>
         </div>
     }
@@ -114,6 +196,23 @@
                     <span class="files-chip files-chip-muted">@WorkspaceFiles.FormatSize(content.SizeBytes)</span>
                 </div>
             </div>
+            @if (Store.FileConflict.Value is { } conflict)
+            {
+                <div class="files-conflict" role="alert">
+                    <div class="files-conflict-copy">
+                        <span class="files-conflict-ico"><AppIcon Name="alert" Class="ic-sm" /></span>
+                        <div class="files-conflict-text">
+                            <text class="files-conflict-title">保存冲突：文件已在磁盘上发生变化</text>
+                            <text class="files-conflict-sub">@ConflictDetail(conflict)</text>
+                        </div>
+                    </div>
+                    <div class="files-conflict-actions">
+                        <div class="files-confirm-btn files-conflict-reload" role="button" tabindex="0" title="丢弃本地草稿并重新加载磁盘版本" aria-label="重新加载磁盘版本" @onclick="ReloadConflict">重新加载磁盘版本</div>
+                        <div class="files-confirm-btn files-conflict-overwrite" role="button" tabindex="0" title="用当前草稿覆盖磁盘文件" aria-label="覆盖保存" @onclick="OverwriteConflict">覆盖保存</div>
+                        <div class="files-confirm-btn files-conflict-cancel" role="button" tabindex="0" title="关闭冲突提示并继续编辑" aria-label="继续编辑" @onclick="KeepEditingOnConflict">继续编辑</div>
+                    </div>
+                </div>
+            }
             @if (content.Error.Length > 0)
             {
                 <div class="files-banner files-banner-err" role="alert">
@@ -230,6 +329,9 @@
     public AppStore Store { get; set; } = null!;
 
     readonly State<string> _filter = new(string.Empty);
+    readonly State<string> _op = new(string.Empty);
+    readonly State<string> _opPath = new(string.Empty);
+    readonly State<string> _opTarget = new(string.Empty);
 
     protected override void OnMount()
     {
@@ -289,6 +391,8 @@
     {
         if (Store.FilesLoading.Value) return "刷新中…";
         if (Store.FileContentLoading.Value) return "读取中…";
+        if (Store.FileConflict.Value is not null) return "保存冲突";
+        if (Store.FileOpBusy.Value) return "处理中…";
         if (Store.IsEditing.Value)
         {
             if (Store.IsSaving.Value) return "保存中…";
@@ -366,8 +470,192 @@
         "文件较大，仅显示前 " + WorkspaceFiles.FormatSize(WorkspaceFiles.MaxPreviewBytes) + "，完整大小为 " + WorkspaceFiles.FormatSize(c.SizeBytes) + "。";
 
     string FootNote() => Store.CanRunProcesses
-        ? "支持文本编辑保存：仅操作当前工作区内的文件，自动忽略 bin / obj / node_modules 等目录；单文件预览上限 512 KB，编辑保存上限 1 MB。"
-        : "演示工作区：浏览器端展示内置文件树与示例内容，修改保存在当前会话内存中；桌面端读写真实工作区文件。";
+        ? "支持多标签文本编辑保存与保存冲突保护：仅操作当前工作区内的文件，自动忽略 bin / obj / node_modules 等目录；单文件预览上限 512 KB，编辑保存上限 1 MB。"
+        : "演示工作区：浏览器端展示内置文件树与示例内容，新建 / 重命名 / 删除 / 修改保存在当前会话内存中；桌面端读写真实工作区文件。";
+
+    // ---------------------------------------------------------------- 工具栏动作与内联表单
+
+    string NewButtonClass() =>
+        "files-action-btn files-new-btn" + (!Store.SupportsWorkspaceOps || Store.FileOpBusy.Value ? " is-disabled" : "");
+
+    string RenameButtonClass() =>
+        "files-action-btn files-rename-btn" + (!Store.SupportsWorkspaceOps || Store.FileOpBusy.Value || Store.SelectedFilePath.Value.Length == 0 ? " is-disabled" : "");
+
+    string DeleteButtonClass() =>
+        "files-action-btn files-delete-btn" + (!Store.SupportsWorkspaceOps || Store.FileOpBusy.Value || Store.SelectedFilePath.Value.Length == 0 ? " is-disabled" : "");
+
+    string OpIcon() => _op.Value switch { "create" => "file-plus", "rename" => "pencil", _ => "trash" };
+
+    string OpTitle() => _op.Value switch { "create" => "新建文件", "rename" => "重命名文件", _ => "删除文件" };
+
+    string OpDesc() => _op.Value switch
+    {
+        "create" => "输入工作区内的相对路径，例如 docs/notes.md；新文件以空内容创建并直接进入编辑。",
+        "rename" => "当前文件：" + _opTarget.Value + "。输入新的相对路径；若目标已存在会被拒绝，不会覆盖。",
+        _ => "确认删除 " + _opTarget.Value + "？删除后无法恢复，该文件的标签页与未保存草稿也会一并关闭。",
+    };
+
+    string OpPlaceholder() => _op.Value == "create" ? "例如 docs/notes.md" : "新的文件路径";
+
+    string ConfirmLabel() => _op.Value switch { "create" => "创建", "rename" => "重命名", _ => "删除" };
+
+    string OpFormClass() => _op.Value switch
+    {
+        "create" => "files-op-form files-op-create files-new-form",
+        "rename" => "files-op-form files-op-rename files-rename-form",
+        _ => "files-op-form files-op-delete files-delete-confirm",
+    };
+
+    string OpInputClass() => _op.Value == "create" ? "files-op-input files-new-input" : "files-op-input files-rename-input";
+
+    string OpConfirmClass() => _op.Value switch
+    {
+        "create" => "files-op-submit files-op-create-btn files-new-confirm",
+        "rename" => "files-op-submit files-op-rename-btn files-rename-confirm",
+        _ => "files-op-submit files-op-delete-btn files-delete-confirm-btn files-confirm-discard",
+    };
+
+    void StartCreate()
+    {
+        if (!Store.SupportsWorkspaceOps) { Store.ReportWorkspaceOpsUnsupported(); return; }
+        if (Store.FileOpBusy.Value) return;
+        Store.ClearFileOpError();
+        _opTarget.Value = string.Empty;
+        _opPath.Value = string.Empty;
+        _op.Value = "create";
+    }
+
+    void StartRename()
+    {
+        if (!Store.SupportsWorkspaceOps) { Store.ReportWorkspaceOpsUnsupported(); return; }
+        if (Store.FileOpBusy.Value) return;
+        string selected = Store.SelectedFilePath.Value;
+        if (selected.Length == 0) return;
+        Store.ClearFileOpError();
+        _opTarget.Value = selected;
+        _opPath.Value = selected;
+        _op.Value = "rename";
+    }
+
+    void StartDelete()
+    {
+        if (!Store.SupportsWorkspaceOps) { Store.ReportWorkspaceOpsUnsupported(); return; }
+        if (Store.FileOpBusy.Value) return;
+        string selected = Store.SelectedFilePath.Value;
+        if (selected.Length == 0) return;
+        Store.ClearFileOpError();
+        _opTarget.Value = selected;
+        _opPath.Value = string.Empty;
+        _op.Value = "delete";
+    }
+
+    void OnOpInput(InputEvent e) => _opPath.Value = e.Value ?? string.Empty;
+
+    void OnOpKey(KeyEvent e)
+    {
+        if (string.Equals(e.Key, "Escape", StringComparison.OrdinalIgnoreCase) || e.Key == "Esc")
+        {
+            e.PreventDefault();
+            CancelOp();
+            return;
+        }
+        if (string.Equals(e.Key, "Enter", StringComparison.OrdinalIgnoreCase))
+        {
+            e.PreventDefault();
+            ConfirmOp();
+        }
+    }
+
+    void CancelOp()
+    {
+        if (Store.FileOpBusy.Value) return;
+        _op.Value = string.Empty;
+        _opPath.Value = string.Empty;
+        _opTarget.Value = string.Empty;
+        Store.ClearFileOpError();
+    }
+
+    void ConfirmOp()
+    {
+        if (Store.FileOpBusy.Value) return;
+        _ = ConfirmOpAsync();
+    }
+
+    async Task ConfirmOpAsync()
+    {
+        string mode = _op.Value;
+        if (mode.Length == 0) return;
+        bool ok = false;
+        if (mode == "create") ok = await Store.CreateWorkspaceFileAsync(_opPath.Value);
+        else if (mode == "rename") ok = await Store.RenameWorkspaceFileAsync(_opTarget.Value, _opPath.Value);
+        else if (mode == "delete") ok = await Store.DeleteWorkspaceFileAsync(_opTarget.Value);
+        if (ok && _op.Value == mode)
+        {
+            _op.Value = string.Empty;
+            _opPath.Value = string.Empty;
+            _opTarget.Value = string.Empty;
+        }
+    }
+
+    // ---------------------------------------------------------------- 多标签条
+
+    string TabClass(OpenFileTab tab)
+    {
+        bool active = string.Equals(tab.Id, Store.ActiveTabId.Value, StringComparison.Ordinal);
+        return "files-tab" + (active ? " is-active" : "") + (tab.IsDirty ? " is-dirty" : "") + (tab.IsSaving ? " is-saving" : "");
+    }
+
+    static string TabName(OpenFileTab tab)
+    {
+        string p = tab.RelativePath;
+        int i = p.LastIndexOf('/');
+        return i >= 0 && i < p.Length - 1 ? p[(i + 1)..] : p;
+    }
+
+    void SwitchTab(string tabId) => Store.ActivateFileTab(tabId);
+
+    void CloseTabClick(PointerEvent e, string tabId)
+    {
+        e.StopPropagation();
+        Store.RequestCloseFileTab(tabId);
+    }
+
+    string PendingCloseText()
+    {
+        string id = Store.PendingCloseTabId.Value;
+        string path = string.Empty;
+        foreach (var tab in Store.OpenFileTabs.Value)
+        {
+            if (string.Equals(tab.Id, id, StringComparison.Ordinal)) { path = tab.RelativePath; break; }
+        }
+        return "标签 " + (path.Length > 0 ? path : "当前文件") + " 有未保存修改，关闭后会丢失草稿。";
+    }
+
+    void CancelCloseTab() => Store.CancelClosePendingTab();
+
+    void ConfirmCloseTab() => Store.ConfirmClosePendingTab();
+
+    // ---------------------------------------------------------------- 冲突提示
+
+    string ConflictDetail(FileConflictState c) => c.DiskExists
+        ? "保存前检测到磁盘上的 " + c.RelativePath + " 已被外部修改。可重新加载磁盘版本（丢弃本地草稿）、覆盖保存（用当前草稿覆盖磁盘）或继续编辑。"
+        : "保存前检测到磁盘上的 " + c.RelativePath + " 已被移除。可重新加载（显示文件缺失）、覆盖保存（重新创建文件）或继续编辑。";
+
+    void ReloadConflict()
+    {
+        if (Store.IsSaving.Value) return;
+        _ = Store.ReloadConflictFromDiskAsync();
+    }
+
+    void OverwriteConflict()
+    {
+        if (Store.IsSaving.Value) return;
+        _ = Store.OverwriteConflictAsync();
+    }
+
+    void KeepEditingOnConflict() => Store.CancelConflict();
+
+    // ---------------------------------------------------------------- 列表 / 编辑事件
 
     void OpenFile(string relativePath) => _ = Store.OpenWorkspaceFileAsync(relativePath);
 
