@@ -5,7 +5,7 @@
     <div class="usage-hero">
         <div class="usage-hero-top">
             <div>
-                <text class="usage-kicker">当前会话用量</text>
+                <text class="usage-kicker">@Store.T("usage.kicker")</text>
                 <text class="usage-title">@Store.ActiveChat?.Title.Value</text>
             </div>
             <span class="usage-cost">@AppStore.FmtCost(Usage().CostUsd)</span>
@@ -13,15 +13,15 @@
         <div class="usage-big-row">
             <div class="usage-big">
                 <text class="usage-big-num">@AppStore.FmtTokens(Usage().TotalTokens)</text>
-                <text class="usage-big-label">总 Token</text>
+                <text class="usage-big-label">@Store.T("usage.total")</text>
             </div>
             <div class="usage-big">
                 <text class="usage-big-num">@Usage().Requests</text>
-                <text class="usage-big-label">请求次数</text>
+                <text class="usage-big-label">@Store.T("usage.requests")</text>
             </div>
             <div class="usage-big">
                 <text class="usage-big-num">@AppStore.FmtDuration(Usage().DurationMs)</text>
-                <text class="usage-big-label">累计耗时</text>
+                <text class="usage-big-label">@Store.T("usage.duration")</text>
             </div>
         </div>
         <div class="usage-stack">
@@ -46,9 +46,9 @@
     </div>
 
     <div class="panel-section-head">
-        <text class="panel-section-title">会话 Token 排行</text>
+        <text class="panel-section-title">@Store.T("usage.ranking")</text>
         <span class="panel-grow"></span>
-        <span class="panel-subtle">总计 @AppStore.FmtTokens(TotalAll())</span>
+        <span class="panel-subtle">@Store.FormatT("usage.totalAll", AppStore.FmtTokens(TotalAll()))</span>
     </div>
     <div class="usage-rank">
         @foreach (var row in Ranking())
@@ -68,7 +68,7 @@
     </div>
     <div class="panel-foot-note">
         <AppIcon Name="info" Class="ic-xs" />
-        <text>Token 与成本由各后端的 JSON 事件上报（OpenCode step_finish / Claude result / Codex turn.completed）；Demo 后端为演示数据。</text>
+        <text>@Store.T("usage.foot")</text>
     </div>
 </div>
 
@@ -86,11 +86,11 @@
         long total = Math.Max(1, u.InputTokens + u.OutputTokens + u.CacheRead + u.CacheWrite + u.ReasoningTokens);
         return
         [
-            Make("输入", u.InputTokens, total, "seg-blue"),
-            Make("缓存读取", u.CacheRead, total, "seg-cyan"),
-            Make("输出", u.OutputTokens, total, "seg-amber"),
-            Make("缓存写入", u.CacheWrite, total, "seg-violet"),
-            Make("推理", u.ReasoningTokens, total, "seg-pink"),
+            Make(Store.T("usage.input"), u.InputTokens, total, "seg-blue"),
+            Make(Store.T("usage.cacheRead"), u.CacheRead, total, "seg-cyan"),
+            Make(Store.T("usage.output"), u.OutputTokens, total, "seg-amber"),
+            Make(Store.T("usage.cacheWrite"), u.CacheWrite, total, "seg-violet"),
+            Make(Store.T("usage.reasoning"), u.ReasoningTokens, total, "seg-pink"),
         ];
     }
 

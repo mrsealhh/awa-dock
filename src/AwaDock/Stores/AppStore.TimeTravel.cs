@@ -97,7 +97,7 @@ public sealed partial class AppStore
         if (_disposed || s is null) return;
         if (_host is not ITimeTravelHost tt)
         {
-            TimeTravelNote.Value = "当前宿主不支持时间旅行快照";
+            TimeTravelNote.Value = T("tt.note.unsupported");
             return;
         }
         string ws = WorkspaceForSession(s);
@@ -133,7 +133,7 @@ public sealed partial class AppStore
         {
             if (_disposed) return;
             if (TtCanUpdateVisibleFor(s))
-                TimeTravelError.Value = string.IsNullOrWhiteSpace(ex.Message) ? "读取时间旅行快照失败" : ex.Message;
+                TimeTravelError.Value = string.IsNullOrWhiteSpace(ex.Message) ? T("tt.err.list") : ex.Message;
         }
         finally
         {
@@ -169,7 +169,7 @@ public sealed partial class AppStore
         }
         else
         {
-            TimeTravelNote.Value = "当前宿主不支持时间旅行快照";
+            TimeTravelNote.Value = T("tt.note.unsupported");
             Snapshots.Value = Array.Empty<TimeTravelSnapshotMeta>();
         }
     }
@@ -219,7 +219,7 @@ public sealed partial class AppStore
             foreach (var m in cached)
                 if (m.TurnNumber > maxTurn) maxTurn = m.TurnNumber;
             int turn = maxTurn + 1;
-            string snapLabel = string.IsNullOrWhiteSpace(label) ? "回合 " + turn : label.Trim();
+            string snapLabel = string.IsNullOrWhiteSpace(label) ? FormatT("tt.row.turn", turn) : label.Trim();
             int itemCount = s.Items.Value.Count;
             string title = s.Title.Value;
             var meta = await tt.CaptureTimeTravelSnapshotAsync(ws, s.Id, turn, snapLabel, title, itemCount, CancellationToken.None).ConfigureAwait(false);
@@ -228,8 +228,8 @@ public sealed partial class AppStore
             {
                 if (TtCanUpdateVisibleFor(s))
                 {
-                    TimeTravelError.Value = "创建快照失败：无法读取工作区或写入快照存储";
-                    if (TtPanelVisibleFor(s)) ShowToast("创建快照失败，请稍后重试", "warn");
+                    TimeTravelError.Value = T("tt.err.captureNone");
+                    if (TtPanelVisibleFor(s)) ShowToast(T("tt.toast.captureFailed"), "warn");
                 }
                 return;
             }
@@ -252,7 +252,7 @@ public sealed partial class AppStore
         {
             if (!_disposed && TtCanUpdateVisibleFor(s))
             {
-                TimeTravelError.Value = string.IsNullOrWhiteSpace(ex.Message) ? "创建快照失败" : "创建快照失败：" + ex.Message;
+                TimeTravelError.Value = string.IsNullOrWhiteSpace(ex.Message) ? T("tt.err.capture") : FormatT("tt.err.captureDetail", ex.Message);
                 if (TtPanelVisibleFor(s)) ShowToast(TimeTravelError.Value, "warn");
             }
         }
@@ -276,14 +276,14 @@ public sealed partial class AppStore
         var meta = Snapshots.Value.FirstOrDefault(m => string.Equals(m.SnapshotId, snapshotId, StringComparison.Ordinal));
         if (meta is null)
         {
-            TimeTravelError.Value = "未找到快照，可能已被删除";
+            TimeTravelError.Value = T("tt.err.notFound");
             return;
         }
         string sessionId = meta.SessionId.Length > 0 ? meta.SessionId : TimeTravelSessionId.Value;
         var s = Session(sessionId);
         if (s is null)
         {
-            TimeTravelError.Value = "快照所属会话已不存在";
+            TimeTravelError.Value = T("tt.err.noSession");
             return;
         }
         SelectedSnapshotId.Value = snapshotId;
@@ -301,7 +301,7 @@ public sealed partial class AppStore
         {
             if (_host is not ITimeTravelHost tt)
             {
-                TimeTravelError.Value = "当前宿主不支持时间旅行快照";
+                TimeTravelError.Value = T("tt.note.unsupported");
                 SnapshotPreview.Value = null;
                 return;
             }
@@ -312,7 +312,7 @@ public sealed partial class AppStore
             if (preview is null)
             {
                 SnapshotPreview.Value = null;
-                TimeTravelError.Value = "无法读取该快照的差异预览（可能已被删除或属于其他工作区）";
+                TimeTravelError.Value = T("tt.err.preview");
                 return;
             }
             SnapshotPreview.Value = preview;
@@ -323,7 +323,7 @@ public sealed partial class AppStore
         {
             if (_disposed || seq != _ttPreviewSeq) return;
             SnapshotPreview.Value = null;
-            TimeTravelError.Value = string.IsNullOrWhiteSpace(ex.Message) ? "计算快照差异失败" : ex.Message;
+            TimeTravelError.Value = string.IsNullOrWhiteSpace(ex.Message) ? T("tt.err.previewCalc") : ex.Message;
         }
         finally
         {
@@ -337,13 +337,13 @@ public sealed partial class AppStore
 
     public Task RestoreBothAsync(string snapshotId) => RestoreAsync(snapshotId, TimeTravelRestoreMode.Both);
 
-    static string BuildBackupNote(TimeTravelRestoreResult result)
+    string BuildBackupNote(TimeTravelRestoreResult result)
     {
         string id = result.BackupId ?? string.Empty;
         string path = result.BackupPath ?? string.Empty;
         if (id.Length == 0 && path.Length == 0) return string.Empty;
-        if (id.Length > 0 && path.Length > 0) return "恢复前已备份：" + id + "（" + path + "）";
-        return "恢复前已备份：" + (id.Length > 0 ? id : path);
+        if (id.Length > 0 && path.Length > 0) return FormatT("tt.ok.backupDetailPath", id, path);
+        return FormatT("tt.ok.backupDetail", id.Length > 0 ? id : path);
     }
 
     async Task RestoreAsync(string snapshotId, TimeTravelRestoreMode mode)
@@ -353,7 +353,7 @@ public sealed partial class AppStore
         var meta = Snapshots.Value.FirstOrDefault(m => string.Equals(m.SnapshotId, snapshotId, StringComparison.Ordinal));
         if (meta is null)
         {
-            TimeTravelError.Value = "未找到快照，可能已被删除";
+            TimeTravelError.Value = T("tt.err.notFound");
             ShowToast(TimeTravelError.Value, "warn");
             return;
         }
@@ -361,19 +361,19 @@ public sealed partial class AppStore
         var s = Session(sessionId);
         if (s is null)
         {
-            TimeTravelError.Value = "快照所属会话已不存在，无法恢复";
+            TimeTravelError.Value = T("tt.err.noSessionRestore");
             ShowToast(TimeTravelError.Value, "warn");
             return;
         }
         if (s.Status.Value == SessionStatus.Running)
         {
-            TimeTravelError.Value = TimeTravelRules.RunningSessionMessage;
-            ShowToast(TimeTravelRules.RunningSessionMessage, "warn");
+            TimeTravelError.Value = T("tt.running");
+            ShowToast(T("tt.running"), "warn");
             return;
         }
         if (TimeTravelRules.RestoresCode(mode) && _host is not ITimeTravelHost)
         {
-            TimeTravelError.Value = "当前宿主不支持时间旅行代码恢复";
+            TimeTravelError.Value = T("tt.err.codeHost");
             ShowToast(TimeTravelError.Value, "warn");
             return;
         }
@@ -395,7 +395,7 @@ public sealed partial class AppStore
                 }
                 catch (Exception ex)
                 {
-                    result = TimeTravelRestoreResult.Fail(string.IsNullOrWhiteSpace(ex.Message) ? "恢复代码失败" : ex.Message);
+                    result = TimeTravelRestoreResult.Fail(string.IsNullOrWhiteSpace(ex.Message) ? T("tt.err.codeFailed") : ex.Message);
                 }
                 if (_disposed) return;
                 if (!result.Ok)
@@ -403,12 +403,12 @@ public sealed partial class AppStore
                     // 备份失败 / 写入失败：对话保持不动，直接反馈错误（若有备份信息一并展示）。
                     if (!string.IsNullOrWhiteSpace(result.BackupId) || !string.IsNullOrWhiteSpace(result.BackupPath))
                         TimeTravelBackupNote.Value = BuildBackupNote(result);
-                    string err = string.IsNullOrWhiteSpace(result.Message) ? "恢复代码失败" : result.Message;
+                    string err = string.IsNullOrWhiteSpace(result.Message) ? T("tt.err.codeFailed") : result.Message;
                     TimeTravelError.Value = err;
                     ShowToast(err, "warn");
                     return;
                 }
-                codeMessage = string.IsNullOrWhiteSpace(result.Message) ? "已恢复工作区文件" : result.Message;
+                codeMessage = string.IsNullOrWhiteSpace(result.Message) ? T("tt.ok.code") : result.Message;
                 if (!string.IsNullOrWhiteSpace(result.BackupId) || !string.IsNullOrWhiteSpace(result.BackupPath))
                 {
                     backupNote = BuildBackupNote(result);
@@ -430,7 +430,7 @@ public sealed partial class AppStore
                         ConversationRestoreKind.Invalid,
                         0,
                         0,
-                        $"快照记录的对话边界（{meta.ItemCount} 条）早于当前保留的历史窗口（前 {hidden} 条已省略），无法精确回退");
+                        FormatT("tt.err.convWindow", meta.ItemCount, hidden));
                 }
                 switch (plan.Kind)
                 {
@@ -479,13 +479,13 @@ public sealed partial class AppStore
                 string warn = string.Join("；", parts);
                 if (backupNote.Length > 0) warn += "；" + backupNote;
                 TimeTravelError.Value = warn;
-                ShowToast(warn.Length > 0 ? warn : "对话无法恢复", "warn");
+                ShowToast(warn.Length > 0 ? warn : T("tt.err.convFailed"), "warn");
                 return;
             }
 
             if (backupNote.Length > 0)
             {
-                if (parts.Count == 0) parts.Add("恢复前已备份");
+                if (parts.Count == 0) parts.Add(T("tt.ok.backup"));
                 string summary = string.Join("；", parts);
                 summary += "；" + backupNote;
                 ShowToast(summary, "ok");
@@ -493,7 +493,7 @@ public sealed partial class AppStore
             else
             {
                 string summary = string.Join("；", parts);
-                if (summary.Length == 0) summary = TimeTravelRules.ModeLabel(mode) + "完成";
+                if (summary.Length == 0) summary = FormatT("tt.ok.modeDone", T(mode switch { TimeTravelRestoreMode.Code => "tt.mode.code", TimeTravelRestoreMode.Conversation => "tt.mode.conv", _ => "tt.mode.both" }));
                 ShowToast(summary, "ok");
             }
         }
@@ -501,7 +501,7 @@ public sealed partial class AppStore
         {
             if (!_disposed)
             {
-                TimeTravelError.Value = string.IsNullOrWhiteSpace(ex.Message) ? "恢复失败" : ex.Message;
+                TimeTravelError.Value = string.IsNullOrWhiteSpace(ex.Message) ? T("tt.err.restoreFailed") : ex.Message;
                 ShowToast(TimeTravelError.Value, "warn");
             }
         }
@@ -536,7 +536,7 @@ public sealed partial class AppStore
             if (meta is null) return;
             if (_host is not ITimeTravelHost tt)
             {
-                TimeTravelError.Value = "当前宿主不支持时间旅行快照";
+                TimeTravelError.Value = T("tt.note.unsupported");
                 return;
             }
             string sessionId = meta.SessionId.Length > 0 ? meta.SessionId : TimeTravelSessionId.Value;
@@ -549,7 +549,7 @@ public sealed partial class AppStore
                 if (_disposed) return;
                 if (!ok)
                 {
-                    TimeTravelError.Value = "删除快照失败";
+                    TimeTravelError.Value = T("tt.err.deleteFailed");
                     ShowToast(TimeTravelError.Value, "warn");
                     return;
                 }
@@ -575,13 +575,13 @@ public sealed partial class AppStore
                     SnapshotPreview.Value = null;
                 }
                 TimeTravelError.Value = string.Empty;
-                ShowToast("已删除快照", "ok");
+                ShowToast(T("tt.toast.deleted"), "ok");
             }
             catch (Exception ex)
             {
                 if (!_disposed)
                 {
-                    TimeTravelError.Value = string.IsNullOrWhiteSpace(ex.Message) ? "删除快照失败" : ex.Message;
+                    TimeTravelError.Value = string.IsNullOrWhiteSpace(ex.Message) ? T("tt.err.deleteFailed") : ex.Message;
                     ShowToast(TimeTravelError.Value, "warn");
                 }
             }

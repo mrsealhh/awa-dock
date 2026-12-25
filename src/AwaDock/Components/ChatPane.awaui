@@ -5,15 +5,15 @@
     <div class="chat-meta">
         <span class="chat-meta-item"><AppIcon Name="folder" Class="ic-xs" /><text>@ShortWs()</text></span>
         <span class="chat-meta-sep"></span>
-        <span class="chat-meta-item"><AppIcon Name="git-branch" Class="ic-xs" /><text>@(Session.Branch.Value.Length > 0 ? Session.Branch.Value : "工作区")</text></span>
+        <span class="chat-meta-item"><AppIcon Name="git-branch" Class="ic-xs" /><text>@(Session.Branch.Value.Length > 0 ? Session.Branch.Value : Store.T("chat.branch.workspace"))</text></span>
         <span class="chat-grow"></span>
         <span class="@StatusPillClass()"><span class="@StatusDotClass()"></span><text>@StatusText()</text></span>
-        <span class="chat-meta-stat" title="本轮会话累计 Token"><AppIcon Name="zap" Class="ic-xs" /><text>@Tok(Session.Usage.Value.TotalTokens)</text></span>
-        <span class="chat-meta-stat" title="按后端上报的调用成本"><text>@Cost(Session.Usage.Value.CostUsd)</text></span>
+        <span class="chat-meta-stat" title="@Store.T("chat.usage.tokens")"><AppIcon Name="zap" Class="ic-xs" /><text>@Tok(Session.Usage.Value.TotalTokens)</text></span>
+        <span class="chat-meta-stat" title="@Store.T("chat.usage.cost")"><text>@Cost(Session.Usage.Value.CostUsd)</text></span>
         <span class="chat-meta-sep"></span>
-        <div class="@TimeTravelToggleClass()" role="button" tabindex="0" title="时间旅行：查看每回合快照并恢复工作区或对话" aria-label="打开时间旅行" @onclick="() => Store.ToggleTimeTravel(Session)">
+        <div class="@TimeTravelToggleClass()" role="button" tabindex="0" title="@Store.T("chat.tt.title")" aria-label="@Store.T("chat.tt.aria")" @onclick="() => Store.ToggleTimeTravel(Session)">
             <AppIcon Name="clock" Class="ic-xs" />
-            <text>时间旅行</text>
+            <text>@Store.T("chat.tt")</text>
             @if (SnapshotCount() > 0)
             {
                 <span class="tt-toggle-count"><text>@SnapshotCount()</text></span>
@@ -55,7 +55,7 @@
                 {
                     <div @key="item.Id" class="msg msg-user">
                         <div class="msg-user-bubble"><text class="msg-user-text">@item.Text</text></div>
-                        <div class="msg-avatar human">你</div>
+                        <div class="msg-avatar human">@Store.T("chat.user.avatar")</div>
                     </div>
                 }
                 else if (item.Kind == ItemKind.Assistant)
@@ -73,7 +73,7 @@
                     <div @key="item.Id" class="msg-thinking">
                         <div class="msg-thinking-head">
                             <AppIcon Name="bulb" Class="ic-xs" />
-                            <text>思考过程</text>
+                            <text>@Store.T("chat.thinking")</text>
                         </div>
                         <text class="msg-thinking-text">@item.Text</text>
                     </div>
@@ -128,7 +128,7 @@
                             }
                             else if (item.Status == ToolState.Running)
                             {
-                                <div class="tool-pending"><text>调用中，等待工具返回…</text></div>
+                                <div class="tool-pending"><text>@Store.T("chat.tool.pending")</text></div>
                             }
                         }
                     </div>
@@ -139,7 +139,7 @@
                         <div class="subagent-head">
                             <span class="subagent-ico"><AppIcon Name="bot" Class="ic-sm" /></span>
                             <div class="subagent-title-wrap">
-                                <text class="subagent-kicker">子 Agent</text>
+                                <text class="subagent-kicker">@Store.T("chat.subagent.kicker")</text>
                                 <text class="subagent-title">@item.ToolTitle</text>
                             </div>
                             <span class="subagent-grow"></span>
@@ -160,7 +160,7 @@
                             }
                             @if (item.TokensIn > 0 || item.TokensOut > 0)
                             {
-                                <span class="subagent-chip"><text>@Tok(item.TokensIn + item.TokensOut) tokens</text></span>
+                                <span class="subagent-chip"><text>@Store.FormatT("chat.subagent.tokens", Tok(item.TokensIn + item.TokensOut))</text></span>
                             }
                             @if (item.DurationMs > 0)
                             {
@@ -188,7 +188,7 @@
             {
                 <div class="chat-running">
                     <span class="run-dots"><span class="run-dot"></span><span class="run-dot"></span><span class="run-dot"></span></span>
-                    <text>Agent 正在工作，思考、工具输出与用量会实时回流</text>
+                    <text>@Store.T("chat.running")</text>
                 </div>
             }
         }
@@ -203,7 +203,7 @@
                     <div class="perm-head">
                         <span class="perm-ico"><AppIcon Name="shield" Class="ic-sm" /></span>
                         <div class="perm-title-wrap">
-                            <text class="perm-kicker">等待你的授权</text>
+                            <text class="perm-kicker">@Store.T("chat.perm.kicker")</text>
                             <text class="perm-title">@p.Title</text>
                         </div>
                         @if (p.Kind.Length > 0)
@@ -276,8 +276,8 @@
         {
             <div class="cmd-suggest">
                 <div class="cmd-suggest-head">
-                    <text class="cmd-suggest-title">斜杠命令</text>
-                    <span class="cmd-suggest-count"><text>@cmds.Count 条匹配</text></span>
+                    <text class="cmd-suggest-title">@Store.T("chat.cmd.slash")</text>
+                    <span class="cmd-suggest-count"><text>@Store.FormatT("chat.cmd.count", cmds.Count)</text></span>
                 </div>
                 <div class="cmd-suggest-list">
                     @foreach (var cmd in cmds)
@@ -296,7 +296,7 @@
         <div class="composer-box">
             <textarea class="composer-text" value="@_draft.Value" @oninput="OnDraftInput" @onkeydown="OnKeyDown" placeholder="@Placeholder()"></textarea>
             <div class="composer-bar">
-                <div class="composer-backend" role="button" tabindex="0" title="切换本会话后端（仅空会话可切换）" @onclick="() => Store.SwitchSessionBackend(Session)">
+                <div class="composer-backend" role="button" tabindex="0" title="@Store.T("chat.backend.switch.title")" @onclick="() => Store.SwitchSessionBackend(Session)">
                     <span class="@("composer-dot " + BackendTone(Session.BackendId))"></span>
                     <text class="composer-backend-name">@Session.BackendLabel.Value</text>
                     <text class="composer-backend-model">@Session.Model.Value</text>
@@ -304,24 +304,24 @@
                 </div>
                 @if (Session.Commands.Value.Count > 0)
                 {
-                    <div class="@("composer-slash-btn" + (SlashActive() ? " is-on" : ""))" role="button" tabindex="0" title="插入斜杠命令" @onclick="OpenCommands">
+                    <div class="@("composer-slash-btn" + (SlashActive() ? " is-on" : ""))" role="button" tabindex="0" title="@Store.T("chat.slash.insert.title")" @onclick="OpenCommands">
                         <text>/</text>
                     </div>
                 }
                 <span class="composer-grow"></span>
-                <text class="composer-hint">Enter 发送，Shift+Enter 换行</text>
+                <text class="composer-hint">@Store.T("chat.hint")</text>
                 @if (Session.Status.Value == SessionStatus.Running)
                 {
-                    <div class="composer-stop" role="button" tabindex="0" title="停止本轮生成" @onclick="() => Store.Stop(Session)">
+                    <div class="composer-stop" role="button" tabindex="0" title="@Store.T("chat.stop.title")" @onclick="() => Store.Stop(Session)">
                         <AppIcon Name="stop" Class="ic-sm" />
-                        <text>停止</text>
+                        <text>@Store.T("chat.stop")</text>
                     </div>
                 }
                 else
                 {
-                    <div class="@SendButtonClass()" role="button" tabindex="0" title="发送（Enter）" @onclick="SendDraft">
+                    <div class="@SendButtonClass()" role="button" tabindex="0" title="@Store.T("chat.send.title")" @onclick="SendDraft">
                         <AppIcon Name="send" Class="ic-sm" />
-                        <text>发送</text>
+                        <text>@Store.T("chat.send")</text>
                     </div>
                 }
             </div>
@@ -373,9 +373,9 @@
 
     IReadOnlyList<SuggestionRow> Suggestions() =>
     [
-        new(0, "定位登录页 401 闪退的根因"),
-        new(1, "给停靠引擎补一组边界测试"),
-        new(2, "审查当前改动并给出风险清单"),
+        new(0, Store.T("chat.suggest.0")),
+        new(1, Store.T("chat.suggest.1")),
+        new(2, Store.T("chat.suggest.2")),
     ];
 
     void UseSuggestion(string text)
@@ -384,24 +384,24 @@
         Store.Send(Session, text);
     }
 
-    string EmptyTitle() => Session.BackendLabel.Value + " 已就绪";
+    string EmptyTitle() => Store.FormatT("chat.empty.title", Session.BackendLabel.Value);
 
     string EmptySub() => Session.BackendId == AgentEventParser.BackendDemo
-        ? "这是离线演示后端：点一条建议或直接输入，观察 思考 → 工具 → Diff → 测试 的完整流式工作流。"
-        : "输入任务描述开始本轮对话；桌面端会调用本机 CLI，并把思考、工具调用、Diff 与 Token 用量实时回流。";
+        ? Store.T("chat.empty.sub.demo")
+        : Store.T("chat.empty.sub.local");
 
     string Placeholder()
     {
-        if (Session.Status.Value == SessionStatus.Running) return "Agent 正在执行，可以稍候或点「停止」…";
+        if (Session.Status.Value == SessionStatus.Running) return Store.T("chat.placeholder.running");
         return Session.BackendId == AgentEventParser.BackendDemo
-            ? "给 Demo Agent 发消息（离线脚本，流式演示完整工作流）…"
-            : $"给 {Session.BackendLabel.Value} 发消息（Enter 发送，Shift+Enter 换行）…";
+            ? Store.T("chat.placeholder.demo")
+            : Store.FormatT("chat.placeholder.local", Session.BackendLabel.Value);
     }
 
     string ShortWs()
     {
         string ws = Session.Workspace.Value;
-        if (string.IsNullOrEmpty(ws)) return "未选择工作区";
+        if (string.IsNullOrEmpty(ws)) return Store.T("chat.ws.none");
         string p = ws.Replace('\\', '/').TrimEnd('/');
         int i = p.LastIndexOf('/');
         return i >= 0 && i < p.Length - 1 ? p[(i + 1)..] : p;
@@ -409,10 +409,10 @@
 
     string StatusText() => Session.Status.Value switch
     {
-        SessionStatus.Running => "运行中",
-        SessionStatus.Error => "需处理",
-        SessionStatus.Idle => "空闲",
-        _ => "已完成",
+        SessionStatus.Running => Store.T("chat.status.running"),
+        SessionStatus.Error => Store.T("chat.status.error"),
+        SessionStatus.Idle => Store.T("chat.status.idle"),
+        _ => Store.T("chat.status.done"),
     };
 
     string StatusPillClass() => "chat-status " + Session.Status.Value switch
@@ -466,13 +466,13 @@
             || id is "model" or "mode" or "effort" or "thought_level" or "reasoning_effort" or "thought";
     }
 
-    static string ConfigChipLabel(AcpConfigOption opt)
+    string ConfigChipLabel(AcpConfigOption opt)
     {
         string category = (opt.Category ?? string.Empty).ToLowerInvariant();
         string id = (opt.Id ?? string.Empty).ToLowerInvariant();
-        if (category == "model" || id == "model") return "模型";
-        if (category == "mode" || id == "mode") return "模式";
-        if (category is "thought_level" or "effort" or "reasoning_effort" or "thought" || id is "effort" or "thought_level" or "reasoning_effort" or "thought") return "思考";
+        if (category == "model" || id == "model") return Store.T("chat.cfg.model");
+        if (category == "mode" || id == "mode") return Store.T("chat.cfg.mode");
+        if (category is "thought_level" or "effort" or "reasoning_effort" or "thought" || id is "effort" or "thought_level" or "reasoning_effort" or "thought") return Store.T("chat.cfg.thought");
         return string.IsNullOrWhiteSpace(opt.Name) ? opt.Id : opt.Name;
     }
 
@@ -624,18 +624,18 @@
         _ => "wrench",
     };
 
-    static string ToolLabel(string tool) => tool switch
+    string ToolLabel(string tool) => tool switch
     {
-        "read" => "读取文件",
-        "edit" => "编辑文件",
-        "write" => "写入文件",
-        "shell" => "执行命令",
-        "search" => "搜索内容",
-        "glob" => "查找文件",
-        "subagent" => "子 Agent",
-        "web" => "联网查询",
-        "todo" => "更新计划",
-        _ => "工具调用",
+        "read" => Store.T("chat.tool.read"),
+        "edit" => Store.T("chat.tool.edit"),
+        "write" => Store.T("chat.tool.write"),
+        "shell" => Store.T("chat.tool.shell"),
+        "search" => Store.T("chat.tool.search"),
+        "glob" => Store.T("chat.tool.glob"),
+        "subagent" => Store.T("chat.tool.subagent"),
+        "web" => Store.T("chat.tool.web"),
+        "todo" => Store.T("chat.tool.todo"),
+        _ => Store.T("chat.tool.default"),
     };
 
     static string ToolTone(string tool) => tool switch
@@ -663,11 +663,11 @@
         _ => "check",
     };
 
-    static string StateText(ToolState state) => state switch
+    string StateText(ToolState state) => state switch
     {
-        ToolState.Running => "运行中",
-        ToolState.Failed => "失败",
-        _ => "已完成",
+        ToolState.Running => Store.T("chat.state.running"),
+        ToolState.Failed => Store.T("chat.state.failed"),
+        _ => Store.T("chat.state.done"),
     };
 
     static string ToolCardClass(ChatItem item) => item.Status == ToolState.Failed ? "tool-card tool-card-failed" : "tool-card";

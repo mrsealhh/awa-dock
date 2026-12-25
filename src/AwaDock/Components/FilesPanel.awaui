@@ -6,27 +6,27 @@
     <div class="files-head">
         <span class="files-head-ico"><AppIcon Name="folder-open" Class="ic-sm" /></span>
         <div class="files-head-copy">
-            <text class="files-kicker">工作区文件</text>
+            <text class="files-kicker">@Store.T("files.kicker")</text>
             <text class="files-title" title="@Store.Workspace.Value">@FolderName()</text>
             <text class="files-sub">@FileCountText()</text>
         </div>
-        <div class="@("icon-btn files-refresh" + (Store.FilesLoading.Value ? " icon-btn-spin" : ""))" role="button" tabindex="0" title="刷新工作区文件" aria-label="刷新工作区文件" @onclick="Refresh">
+        <div class="@("icon-btn files-refresh" + (Store.FilesLoading.Value ? " icon-btn-spin" : ""))" role="button" tabindex="0" title="@Store.T("files.refresh.title")" aria-label="@Store.T("files.refresh.aria")" @onclick="Refresh">
             <AppIcon Name="refresh" Class="ic-sm" />
         </div>
     </div>
 
     <div class="files-actions">
-        <div class="@NewButtonClass()" role="button" tabindex="0" title="新建文件" aria-label="新建文件" @onclick="StartCreate">
+        <div class="@NewButtonClass()" role="button" tabindex="0" title="@Store.T("files.new.title")" aria-label="@Store.T("files.new.title")" @onclick="StartCreate">
             <AppIcon Name="file-plus" Class="ic-xs" />
-            <text>新建文件</text>
+            <text>@Store.T("files.new")</text>
         </div>
-        <div class="@RenameButtonClass()" role="button" tabindex="0" title="重命名当前文件" aria-label="重命名文件" @onclick="StartRename">
+        <div class="@RenameButtonClass()" role="button" tabindex="0" title="@Store.T("files.rename.title")" aria-label="@Store.T("files.rename.aria")" @onclick="StartRename">
             <AppIcon Name="pencil" Class="ic-xs" />
-            <text>重命名</text>
+            <text>@Store.T("files.rename")</text>
         </div>
-        <div class="@DeleteButtonClass()" role="button" tabindex="0" title="删除当前文件" aria-label="删除文件" @onclick="StartDelete">
+        <div class="@DeleteButtonClass()" role="button" tabindex="0" title="@Store.T("files.delete.title")" aria-label="@Store.T("files.delete.aria")" @onclick="StartDelete">
             <AppIcon Name="trash" Class="ic-xs" />
-            <text>删除</text>
+            <text>@Store.T("files.delete")</text>
         </div>
     </div>
 
@@ -51,9 +51,9 @@
                 <input class="@OpInputClass()" value="@_opPath.Value" @oninput="OnOpInput" @onkeydown="OnOpKey" placeholder="@OpPlaceholder()" />
             }
             <div class="files-op-actions">
-                <div class="@("files-confirm-btn files-op-cancel" + (Store.FileOpBusy.Value ? " is-disabled" : ""))" role="button" tabindex="0" title="取消" aria-label="取消文件操作" @onclick="CancelOp">取消</div>
+                <div class="@("files-confirm-btn files-op-cancel" + (Store.FileOpBusy.Value ? " is-disabled" : ""))" role="button" tabindex="0" title="@Store.T("files.op.cancel.title")" aria-label="@Store.T("files.op.cancel.aria")" @onclick="CancelOp">@Store.T("common.cancel")</div>
                 <div class="@("files-confirm-btn files-op-confirm " + OpConfirmClass() + (Store.FileOpBusy.Value ? " is-disabled" : ""))" role="button" tabindex="0" title="@ConfirmLabel()" aria-label="@ConfirmLabel()" @onclick="ConfirmOp">
-                    <text>@(Store.FileOpBusy.Value ? "处理中…" : ConfirmLabel())</text>
+                    <text>@(Store.FileOpBusy.Value ? Store.T("files.op.processing") : ConfirmLabel())</text>
                 </div>
             </div>
         </div>
@@ -61,10 +61,10 @@
 
     <div class="files-search">
         <AppIcon Name="search" Class="ic-xs" />
-        <input class="files-search-input" value="@_filter.Value" @oninput="OnFilter" placeholder="筛选文件路径…" />
+        <input class="files-search-input" value="@_filter.Value" @oninput="OnFilter" placeholder="@Store.T("files.filter.placeholder")" />
         @if (_filter.Value.Length > 0)
         {
-            <div class="files-search-clear" role="button" tabindex="0" title="清空筛选" aria-label="清空筛选" @onclick="ClearFilter">
+            <div class="files-search-clear" role="button" tabindex="0" title="@Store.T("files.filter.clear")" aria-label="@Store.T("files.filter.clear")" @onclick="ClearFilter">
                 <AppIcon Name="x" Class="ic-xs" />
             </div>
         }
@@ -82,7 +82,7 @@
     {
         <div class="files-list files-list-state">
             <AppIcon Name="loader" Class="ic-sm files-spin-ico" />
-            <text class="files-state-text">正在读取工作区文件…</text>
+            <text class="files-state-text">@Store.T("files.loading")</text>
         </div>
     }
     else if (VisibleFiles().Count == 0)
@@ -97,7 +97,7 @@
         <div class="files-list" role="list">
             @foreach (var f in VisibleFiles())
             {
-                <div @key="f.RelativePath" class="@FileRowClass(f)" role="button" tabindex="0" title="@f.RelativePath" aria-label="@("预览 " + f.RelativePath)" @onclick="() => OpenFile(f.RelativePath)">
+                <div @key="f.RelativePath" class="@FileRowClass(f)" role="button" tabindex="0" title="@f.RelativePath" aria-label="@Store.FormatT("files.row.preview", f.RelativePath)" @onclick="() => OpenFile(f.RelativePath)">
                     <span class="files-row-ico"><AppIcon Name="@FileIcon(f)" Class="ic-sm" /></span>
                     <div class="files-row-copy">
                         <text class="files-row-name">@f.Name</text>
@@ -111,20 +111,20 @@
 
     @if (Store.OpenFileTabs.Value.Count > 0)
     {
-        <div class="files-tabs" role="tablist" aria-label="打开的文件">
+        <div class="files-tabs" role="tablist" aria-label="@Store.T("files.tabs.aria")">
             @foreach (var tab in Store.OpenFileTabs.Value)
             {
-                <div @key="tab.Id" class="@TabClass(tab)" role="tab" title="@tab.RelativePath" aria-label="@("切换到 " + tab.RelativePath)" @onclick="() => SwitchTab(tab.Id)">
+                <div @key="tab.Id" class="@TabClass(tab)" role="tab" title="@tab.RelativePath" aria-label="@Store.FormatT("files.tab.switch", tab.RelativePath)" @onclick="() => SwitchTab(tab.Id)">
                     @if (tab.IsDirty)
                     {
-                        <span class="files-tab-dot" title="未保存修改"></span>
+                        <span class="files-tab-dot" title="@Store.T("files.tab.unsaved")"></span>
                     }
                     <text class="files-tab-name">@TabName(tab)</text>
                     @if (tab.IsSaving)
                     {
                         <AppIcon Name="loader" Class="ic-xs files-spin-ico" />
                     }
-                    <span class="@("files-tab-close" + (tab.IsSaving ? " is-disabled" : ""))" role="button" tabindex="0" title="关闭标签" aria-label="@("关闭 " + tab.RelativePath)" @onclick="e => CloseTabClick(e, tab.Id)">
+                    <span class="@("files-tab-close" + (tab.IsSaving ? " is-disabled" : ""))" role="button" tabindex="0" title="@Store.T("files.tab.close.title")" aria-label="@Store.FormatT("files.tab.close.aria", tab.RelativePath)" @onclick="e => CloseTabClick(e, tab.Id)">
                         <AppIcon Name="x" Class="ic-xs" />
                     </span>
                 </div>
@@ -133,7 +133,7 @@
     }
 
     <div class="panel-section-head files-preview-head">
-        <text class="panel-section-title">文件预览</text>
+        <text class="panel-section-title">@Store.T("files.preview.title")</text>
         <span class="panel-grow"></span>
         @if (HeaderHint().Length > 0)
         {
@@ -146,11 +146,11 @@
         <div class="files-confirm" role="alert">
             <div class="files-confirm-copy">
                 <AppIcon Name="alert" Class="ic-xs" />
-                <text class="files-confirm-text">当前文件有未保存修改，放弃后会丢失草稿。打开 @Store.PendingFilePath.Value？</text>
+                <text class="files-confirm-text">@Store.FormatT("files.pending.unsaved", Store.PendingFilePath.Value)</text>
             </div>
             <div class="files-confirm-actions">
-                <div class="files-confirm-btn files-confirm-keep" role="button" tabindex="0" title="继续编辑当前文件" aria-label="继续编辑" @onclick="KeepEditing">继续编辑</div>
-                <div class="files-confirm-btn files-confirm-discard" role="button" tabindex="0" title="放弃修改并打开目标文件" aria-label="放弃修改" @onclick="DiscardAndOpen">放弃修改</div>
+                <div class="files-confirm-btn files-confirm-keep" role="button" tabindex="0" title="@Store.T("files.keep.title")" aria-label="@Store.T("files.keep.aria")" @onclick="KeepEditing">@Store.T("files.keep")</div>
+                <div class="files-confirm-btn files-confirm-discard" role="button" tabindex="0" title="@Store.T("files.discard.title")" aria-label="@Store.T("files.discard.aria")" @onclick="DiscardAndOpen">@Store.T("files.discard")</div>
             </div>
         </div>
     }
@@ -163,8 +163,8 @@
                 <text class="files-confirm-text">@PendingCloseText()</text>
             </div>
             <div class="files-confirm-actions">
-                <div class="files-confirm-btn files-close-keep" role="button" tabindex="0" title="继续编辑该标签" aria-label="继续编辑" @onclick="CancelCloseTab">继续编辑</div>
-                <div class="files-confirm-btn files-confirm-discard files-close-discard" role="button" tabindex="0" title="放弃修改并关闭标签" aria-label="放弃并关闭" @onclick="ConfirmCloseTab">放弃并关闭</div>
+                <div class="files-confirm-btn files-close-keep" role="button" tabindex="0" title="@Store.T("files.tabClose.keep.title")" aria-label="@Store.T("files.keep.aria")" @onclick="CancelCloseTab">@Store.T("files.keep")</div>
+                <div class="files-confirm-btn files-confirm-discard files-close-discard" role="button" tabindex="0" title="@Store.T("files.tabClose.discard.title")" aria-label="@Store.T("files.tabClose.discard.aria")" @onclick="ConfirmCloseTab">@Store.T("files.tabClose.discard")</div>
             </div>
         </div>
     }
@@ -173,7 +173,7 @@
     {
         <div class="files-preview files-preview-state">
             <AppIcon Name="loader" Class="ic-sm files-spin-ico" />
-            <text class="files-state-text">正在读取文件内容…</text>
+            <text class="files-state-text">@Store.T("files.content.loading")</text>
         </div>
     }
     else if (Store.SelectedFileContent.Value is { } content)
@@ -186,9 +186,9 @@
                 </div>
                 @if (ShowEditAction(content))
                 {
-                    <div class="files-edit-btn" role="button" tabindex="0" title="编辑文件" aria-label="编辑文件" @onclick="BeginEdit">
+                    <div class="files-edit-btn" role="button" tabindex="0" title="@Store.T("files.edit.title")" aria-label="@Store.T("files.edit.aria")" @onclick="BeginEdit">
                         <AppIcon Name="pencil" Class="ic-xs" />
-                        <text>编辑</text>
+                        <text>@Store.T("panel.edit")</text>
                     </div>
                 }
                 <div class="files-preview-chips">
@@ -202,14 +202,14 @@
                     <div class="files-conflict-copy">
                         <span class="files-conflict-ico"><AppIcon Name="alert" Class="ic-sm" /></span>
                         <div class="files-conflict-text">
-                            <text class="files-conflict-title">保存冲突：文件已在磁盘上发生变化</text>
+                            <text class="files-conflict-title">@Store.T("files.conflict.title")</text>
                             <text class="files-conflict-sub">@ConflictDetail(conflict)</text>
                         </div>
                     </div>
                     <div class="files-conflict-actions">
-                        <div class="files-confirm-btn files-conflict-reload" role="button" tabindex="0" title="丢弃本地草稿并重新加载磁盘版本" aria-label="重新加载磁盘版本" @onclick="ReloadConflict">重新加载磁盘版本</div>
-                        <div class="files-confirm-btn files-conflict-overwrite" role="button" tabindex="0" title="用当前草稿覆盖磁盘文件" aria-label="覆盖保存" @onclick="OverwriteConflict">覆盖保存</div>
-                        <div class="files-confirm-btn files-conflict-cancel" role="button" tabindex="0" title="关闭冲突提示并继续编辑" aria-label="继续编辑" @onclick="KeepEditingOnConflict">继续编辑</div>
+                        <div class="files-confirm-btn files-conflict-reload" role="button" tabindex="0" title="@Store.T("files.conflict.reload.title")" aria-label="@Store.T("files.conflict.reload.aria")" @onclick="ReloadConflict">@Store.T("files.conflict.reload")</div>
+                        <div class="files-confirm-btn files-conflict-overwrite" role="button" tabindex="0" title="@Store.T("files.conflict.overwrite.title")" aria-label="@Store.T("files.conflict.overwrite.aria")" @onclick="OverwriteConflict">@Store.T("files.conflict.overwrite")</div>
+                        <div class="files-confirm-btn files-conflict-cancel" role="button" tabindex="0" title="@Store.T("files.conflict.keep.title")" aria-label="@Store.T("files.keep.aria")" @onclick="KeepEditingOnConflict">@Store.T("files.keep")</div>
                     </div>
                 </div>
             }
@@ -225,14 +225,14 @@
                 <div class="files-editor">
                     <div class="files-editor-bar">
                         <span class="@DraftBadgeClass()"><span class="files-editor-dot"></span><text>@DraftStatusText()</text></span>
-                        <text class="files-editor-hint">Ctrl+S 保存</text>
+                        <text class="files-editor-hint">@Store.T("files.editor.hint")</text>
                         <span class="panel-grow"></span>
-                        <div class="@CancelButtonClass()" role="button" tabindex="0" title="放弃修改并退出编辑" aria-label="取消编辑" @onclick="CancelEdit">
-                            <text>取消</text>
+                        <div class="@CancelButtonClass()" role="button" tabindex="0" title="@Store.T("files.cancel.title")" aria-label="@Store.T("files.cancel.aria")" @onclick="CancelEdit">
+                            <text>@Store.T("common.cancel")</text>
                         </div>
-                        <div class="@SaveButtonClass()" role="button" tabindex="0" title="保存文件（Ctrl+S）" aria-label="保存文件" @onclick="SaveEdit">
+                        <div class="@SaveButtonClass()" role="button" tabindex="0" title="@Store.T("files.save.title")" aria-label="@Store.T("files.save.aria")" @onclick="SaveEdit">
                             <AppIcon Name="check" Class="ic-xs" />
-                            <text>@(Store.IsSaving.Value ? "保存中…" : "保存")</text>
+                            <text>@(Store.IsSaving.Value ? Store.T("files.saving") : Store.T("files.save"))</text>
                         </div>
                     </div>
                     @if (Store.SaveError.Value.Length > 0)
@@ -242,7 +242,7 @@
                             <text class="files-banner-text">@Store.SaveError.Value</text>
                         </div>
                     }
-                    <textarea class="files-editor-input" value="@Store.EditDraft.Value" @oninput="OnDraftInput" @onkeydown="OnEditorKey" placeholder="输入文件内容…"></textarea>
+                    <textarea class="files-editor-input" value="@Store.EditDraft.Value" @oninput="OnDraftInput" @onkeydown="OnEditorKey" placeholder="@Store.T("files.editor.placeholder")"></textarea>
                 </div>
             }
             else if (WorkspaceFiles.IsRasterImagePath(content.RelativePath))
@@ -252,14 +252,14 @@
                     {
                         <div class="files-image-state">
                             <AppIcon Name="loader" Class="ic-sm files-spin-ico" />
-                            <text class="files-state-text">正在读取图片…</text>
+                            <text class="files-state-text">@Store.T("files.image.loading")</text>
                         </div>
                     }
                     else if (Store.ImagePreviewError.Value.Length > 0)
                     {
                         <div class="files-binary">
                             <span class="files-binary-ico"><AppIcon Name="files" Class="ic-lg" /></span>
-                            <text class="files-binary-title">图片预览不可用</text>
+                            <text class="files-binary-title">@Store.T("files.image.unavailable")</text>
                             <text class="files-binary-sub">@Store.ImagePreviewError.Value</text>
                         </div>
                     }
@@ -273,7 +273,7 @@
                     else
                     {
                         <div class="files-image-state">
-                            <text class="files-state-text">暂无可显示的图片内容</text>
+                            <text class="files-state-text">@Store.T("files.image.empty")</text>
                         </div>
                     }
                 </div>
@@ -282,7 +282,7 @@
             {
                 <div class="files-binary">
                     <span class="files-binary-ico"><AppIcon Name="files" Class="ic-lg" /></span>
-                    <text class="files-binary-title">二进制文件</text>
+                    <text class="files-binary-title">@Store.T("files.binary.title")</text>
                     <text class="files-binary-sub">@BinaryNote(content)</text>
                 </div>
             }
@@ -297,7 +297,7 @@
                 }
                 @if (IsMarkdown(content))
                 {
-                    <div class="files-md" title="Markdown 预览">
+                    <div class="files-md" title="@Store.T("files.markdown.title")">
                         <MarkdownView Text="@content.Text" />
                     </div>
                 }
@@ -314,8 +314,8 @@
     {
         <div class="files-preview files-preview-state">
             <span class="files-state-ico"><AppIcon Name="file-text" Class="ic-lg" /></span>
-            <text class="files-state-title">选择一个文件预览</text>
-            <text class="files-state-sub">支持文本、代码与 Markdown 渲染；二进制与大文件会给出明确提示。</text>
+            <text class="files-state-title">@Store.T("files.empty.title")</text>
+            <text class="files-state-sub">@Store.T("files.empty.sub")</text>
         </div>
     }
 
@@ -373,32 +373,32 @@
 
     string FileCountText()
     {
-        if (Store.FilesLoading.Value && Store.WorkspaceFiles.Value.Count == 0) return "正在加载…";
+        if (Store.FilesLoading.Value && Store.WorkspaceFiles.Value.Count == 0) return Store.T("files.count.loading");
         int total = TotalFiles();
         string q = _filter.Value.Trim();
-        if (q.Length > 0) return VisibleFiles().Count + " / " + total + " 个文件";
-        return total + " 个文件";
+        if (q.Length > 0) return Store.FormatT("files.count.filtered", VisibleFiles().Count, total);
+        return Store.FormatT("files.count.total", total);
     }
 
     string EmptyListText()
     {
-        if (_filter.Value.Trim().Length > 0) return "没有匹配的文件，试试更短的关键词";
-        if (Store.FilesError.Value.Length > 0) return "工作区文件读取失败";
-        return "工作区里还没有可预览的文件";
+        if (_filter.Value.Trim().Length > 0) return Store.T("files.empty.filtered");
+        if (Store.FilesError.Value.Length > 0) return Store.T("files.empty.error");
+        return Store.T("files.empty.none");
     }
 
     string HeaderHint()
     {
-        if (Store.FilesLoading.Value) return "刷新中…";
-        if (Store.FileContentLoading.Value) return "读取中…";
-        if (Store.FileConflict.Value is not null) return "保存冲突";
-        if (Store.FileOpBusy.Value) return "处理中…";
+        if (Store.FilesLoading.Value) return Store.T("files.hint.refreshing");
+        if (Store.FileContentLoading.Value) return Store.T("files.hint.reading");
+        if (Store.FileConflict.Value is not null) return Store.T("files.hint.conflict");
+        if (Store.FileOpBusy.Value) return Store.T("files.hint.busy");
         if (Store.IsEditing.Value)
         {
-            if (Store.IsSaving.Value) return "保存中…";
-            return Store.IsDirty.Value ? "未保存修改" : "编辑中";
+            if (Store.IsSaving.Value) return Store.T("files.hint.saving");
+            return Store.IsDirty.Value ? Store.T("files.hint.unsaved") : Store.T("files.hint.editing");
         }
-        if (Store.SelectedFilePath.Value.Length > 0) return "只读预览";
+        if (Store.SelectedFilePath.Value.Length > 0) return Store.T("files.hint.readonly");
         return string.Empty;
     }
 
@@ -409,16 +409,16 @@
 
     string DraftStatusText()
     {
-        if (Store.IsSaving.Value) return "保存中…";
-        return Store.IsDirty.Value ? "未保存修改" : "已保存";
+        if (Store.IsSaving.Value) return Store.T("files.saving");
+        return Store.IsDirty.Value ? Store.T("files.hint.unsaved") : Store.T("files.draft.saved");
     }
 
     string SaveButtonClass() => "files-edit-action files-save-btn" + (Store.IsSaving.Value ? " is-disabled" : "");
 
     string CancelButtonClass() => "files-edit-action files-cancel-btn" + (Store.IsSaving.Value ? " is-disabled" : "");
 
-    static string ImageCaption(WorkspaceFileContent c) =>
-        "图片 · " + WorkspaceFiles.ImageContentTypeFor(c.RelativePath) + " · " + WorkspaceFiles.FormatSize(c.SizeBytes);
+    string ImageCaption(WorkspaceFileContent c) =>
+        Store.FormatT("files.image.caption", WorkspaceFiles.ImageContentTypeFor(c.RelativePath), WorkspaceFiles.FormatSize(c.SizeBytes));
 
     string FileRowClass(WorkspaceFileEntry f)
     {
@@ -435,10 +435,10 @@
         return "file-text";
     }
 
-    static string DirOf(WorkspaceFileEntry f)
+    string DirOf(WorkspaceFileEntry f)
     {
         int i = f.RelativePath.LastIndexOf('/');
-        return i > 0 ? f.RelativePath[..i] : "工作区根目录";
+        return i > 0 ? f.RelativePath[..i] : Store.T("files.dir.root");
     }
 
     static bool IsMarkdown(WorkspaceFileContent c)
@@ -451,27 +451,27 @@
             || c.Language == "Markdown";
     }
 
-    static string MetaLine(WorkspaceFileContent c)
+    string MetaLine(WorkspaceFileContent c)
     {
-        if (c.Error.Length > 0) return "读取失败";
-        if (WorkspaceFiles.IsRasterImagePath(c.RelativePath)) return "图片文件 · 支持预览";
-        if (c.IsBinary) return "二进制内容，不支持预览";
+        if (c.Error.Length > 0) return Store.T("files.meta.error");
+        if (WorkspaceFiles.IsRasterImagePath(c.RelativePath)) return Store.T("files.meta.image");
+        if (c.IsBinary) return Store.T("files.meta.binary");
         int lines = 1;
         string text = c.Text ?? string.Empty;
         for (int i = 0; i < text.Length; i++)
             if (text[i] == '\n') lines++;
-        return lines + " 行" + (c.IsTruncated ? " · 已截断" : string.Empty);
+        return c.IsTruncated ? Store.FormatT("files.meta.lines.truncated", lines) : Store.FormatT("files.meta.lines", lines);
     }
 
-    static string BinaryNote(WorkspaceFileContent c) =>
-        "该文件大小为 " + WorkspaceFiles.FormatSize(c.SizeBytes) + "，内容不是纯文本（" + c.Language + "），暂不支持在面板内预览。";
+    string BinaryNote(WorkspaceFileContent c) =>
+        Store.FormatT("files.binary.note", WorkspaceFiles.FormatSize(c.SizeBytes), c.Language);
 
-    static string TruncatedNote(WorkspaceFileContent c) =>
-        "文件较大，仅显示前 " + WorkspaceFiles.FormatSize(WorkspaceFiles.MaxPreviewBytes) + "，完整大小为 " + WorkspaceFiles.FormatSize(c.SizeBytes) + "。";
+    string TruncatedNote(WorkspaceFileContent c) =>
+        Store.FormatT("files.truncated.note", WorkspaceFiles.FormatSize(WorkspaceFiles.MaxPreviewBytes), WorkspaceFiles.FormatSize(c.SizeBytes));
 
     string FootNote() => Store.CanRunProcesses
-        ? "支持多标签文本编辑保存与保存冲突保护：仅操作当前工作区内的文件，自动忽略 bin / obj / node_modules 等目录；单文件预览上限 512 KB，编辑保存上限 1 MB。"
-        : "演示工作区：浏览器端展示内置文件树与示例内容，新建 / 重命名 / 删除 / 修改保存在当前会话内存中；桌面端读写真实工作区文件。";
+        ? Store.T("files.foot.local")
+        : Store.T("files.foot.demo");
 
     // ---------------------------------------------------------------- 工具栏动作与内联表单
 
@@ -486,18 +486,18 @@
 
     string OpIcon() => _op.Value switch { "create" => "file-plus", "rename" => "pencil", _ => "trash" };
 
-    string OpTitle() => _op.Value switch { "create" => "新建文件", "rename" => "重命名文件", _ => "删除文件" };
+    string OpTitle() => _op.Value switch { "create" => Store.T("files.op.create"), "rename" => Store.T("files.op.rename"), _ => Store.T("files.op.delete") };
 
     string OpDesc() => _op.Value switch
     {
-        "create" => "输入工作区内的相对路径，例如 docs/notes.md；新文件以空内容创建并直接进入编辑。",
-        "rename" => "当前文件：" + _opTarget.Value + "。输入新的相对路径；若目标已存在会被拒绝，不会覆盖。",
-        _ => "确认删除 " + _opTarget.Value + "？删除后无法恢复，该文件的标签页与未保存草稿也会一并关闭。",
+        "create" => Store.T("files.op.create.desc"),
+        "rename" => Store.FormatT("files.op.rename.desc", _opTarget.Value),
+        _ => Store.FormatT("files.op.delete.desc", _opTarget.Value),
     };
 
-    string OpPlaceholder() => _op.Value == "create" ? "例如 docs/notes.md" : "新的文件路径";
+    string OpPlaceholder() => _op.Value == "create" ? Store.T("files.op.create.placeholder") : Store.T("files.op.rename.placeholder");
 
-    string ConfirmLabel() => _op.Value switch { "create" => "创建", "rename" => "重命名", _ => "删除" };
+    string ConfirmLabel() => _op.Value switch { "create" => Store.T("files.op.confirm.create"), "rename" => Store.T("files.op.confirm.rename"), _ => Store.T("files.op.confirm.delete") };
 
     string OpFormClass() => _op.Value switch
     {
@@ -628,7 +628,7 @@
         {
             if (string.Equals(tab.Id, id, StringComparison.Ordinal)) { path = tab.RelativePath; break; }
         }
-        return "标签 " + (path.Length > 0 ? path : "当前文件") + " 有未保存修改，关闭后会丢失草稿。";
+        return Store.FormatT("files.pendingClose.text", path.Length > 0 ? path : Store.T("files.pendingClose.current"));
     }
 
     void CancelCloseTab() => Store.CancelClosePendingTab();
@@ -638,8 +638,8 @@
     // ---------------------------------------------------------------- 冲突提示
 
     string ConflictDetail(FileConflictState c) => c.DiskExists
-        ? "保存前检测到磁盘上的 " + c.RelativePath + " 已被外部修改。可重新加载磁盘版本（丢弃本地草稿）、覆盖保存（用当前草稿覆盖磁盘）或继续编辑。"
-        : "保存前检测到磁盘上的 " + c.RelativePath + " 已被移除。可重新加载（显示文件缺失）、覆盖保存（重新创建文件）或继续编辑。";
+        ? Store.FormatT("files.conflict.detail.exists", c.RelativePath)
+        : Store.FormatT("files.conflict.detail.removed", c.RelativePath);
 
     void ReloadConflict()
     {

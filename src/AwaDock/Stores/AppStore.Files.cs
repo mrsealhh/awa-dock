@@ -194,9 +194,9 @@ public sealed partial class AppStore
         try
         {
             if (host is null)
-                return new WorkspaceFileContent(path, string.Empty, CoreWorkspace.LanguageFor(path), 0, false, false, "宿主尚未初始化");
+                return new WorkspaceFileContent(path, string.Empty, CoreWorkspace.LanguageFor(path), 0, false, false, T("files.err.hostNotInit"));
             return await host.ReadWorkspaceFileAsync(ws, path, CancellationToken.None).ConfigureAwait(false)
-                   ?? new WorkspaceFileContent(path, string.Empty, CoreWorkspace.LanguageFor(path), 0, false, false, "无法读取文件内容");
+                   ?? new WorkspaceFileContent(path, string.Empty, CoreWorkspace.LanguageFor(path), 0, false, false, T("files.err.readContent"));
         }
         catch (Exception ex)
         {
@@ -207,7 +207,7 @@ public sealed partial class AppStore
                 0,
                 false,
                 false,
-                string.IsNullOrWhiteSpace(ex.Message) ? "无法读取文件内容" : ex.Message);
+                string.IsNullOrWhiteSpace(ex.Message) ? T("files.err.readContent") : ex.Message);
         }
     }
 
@@ -343,7 +343,7 @@ public sealed partial class AppStore
         {
             if (_disposed || seq != _filesSeq) return;
             _filesLoaded = false;
-            FilesError.Value = string.IsNullOrWhiteSpace(ex.Message) ? "读取工作区文件列表失败" : ex.Message;
+            FilesError.Value = string.IsNullOrWhiteSpace(ex.Message) ? T("files.err.readList") : ex.Message;
             WorkspaceFiles.Value = Array.Empty<WorkspaceFileEntry>();
         }
         finally
@@ -428,7 +428,7 @@ public sealed partial class AppStore
         if (tab is null) return;
         if (tab.IsSaving)
         {
-            FailFileOp("文件正在保存，暂时无法关闭");
+            FailFileOp(T("files.err.savingClose"));
             return;
         }
         if (tab.IsDirty && !force)
@@ -452,7 +452,7 @@ public sealed partial class AppStore
         if (tab is null) return;
         if (tab.IsSaving)
         {
-            FailFileOp("文件正在保存，暂时无法关闭");
+            FailFileOp(T("files.err.savingClose"));
             return;
         }
         CloseTabCore(id);
@@ -563,7 +563,7 @@ public sealed partial class AppStore
         if (tab is null || tab.Conflict is null || tab.IsSaving) return false;
         await ReloadTabAsync(tab.Id, exitEditing: true).ConfigureAwait(false);
         if (_disposed) return false;
-        ShowToast("已重新加载磁盘版本", "ok");
+        ShowToast(T("files.toast.reloaded"), "ok");
         return true;
     }
 
@@ -587,7 +587,7 @@ public sealed partial class AppStore
         string path = tab.RelativePath;
         if (!CoreWorkspace.IsEditableContent(content))
         {
-            var failed = tab with { SaveError = "当前文件不支持编辑保存" };
+            var failed = tab with { SaveError = T("files.err.saveUnsupported") };
             ReplaceTab(failed);
             HydrateActive();
             return false;
@@ -604,7 +604,7 @@ public sealed partial class AppStore
         IWorkspaceWriteHost? writer = host as IWorkspaceWriteHost;
         if (ops is null && writer is null)
         {
-            FailTabSave(tab, "当前宿主不支持保存文件", path);
+            FailTabSave(tab, T("files.err.saveHostUnsupported"), path);
             return false;
         }
 
@@ -623,7 +623,7 @@ public sealed partial class AppStore
                 var current = TabById(tab.Id);
                 if (result is null)
                 {
-                    string nullMessage = "保存失败";
+                    string nullMessage = T("files.err.saveFailed");
                     if (current is not null) ApplyTabFailure(current, nullMessage);
                     ShowToast(nullMessage, "warn");
                     RecordFileSaveDiagnostic(false, current?.RelativePath ?? path, nullMessage);
@@ -631,7 +631,7 @@ public sealed partial class AppStore
                 }
                 if (result.Conflict)
                 {
-                    string conflictMessage = string.IsNullOrWhiteSpace(result.Error) ? "文件已在磁盘上被修改" : result.Error;
+                    string conflictMessage = string.IsNullOrWhiteSpace(result.Error) ? T("files.err.conflict") : result.Error;
                     if (current is not null)
                     {
                         var conflicted = current with
@@ -656,7 +656,7 @@ public sealed partial class AppStore
                 }
                 if (!result.Ok)
                 {
-                    string message = string.IsNullOrWhiteSpace(result.Error) ? "保存失败" : result.Error;
+                    string message = string.IsNullOrWhiteSpace(result.Error) ? T("files.err.saveFailed") : result.Error;
                     if (current is not null) ApplyTabFailure(current, message);
                     ShowToast(message, "warn");
                     RecordFileSaveDiagnostic(false, current?.RelativePath ?? path, message);
@@ -671,7 +671,7 @@ public sealed partial class AppStore
                 var current = TabById(tab.Id);
                 if (result is null || !result.Ok)
                 {
-                    string message = result is null || string.IsNullOrWhiteSpace(result.Error) ? "保存失败" : result.Error;
+                    string message = result is null || string.IsNullOrWhiteSpace(result.Error) ? T("files.err.saveFailed") : result.Error;
                     if (current is not null) ApplyTabFailure(current, message);
                     ShowToast(message, "warn");
                     RecordFileSaveDiagnostic(false, current?.RelativePath ?? path, message);
@@ -683,7 +683,7 @@ public sealed partial class AppStore
         catch (Exception ex)
         {
             if (_disposed) return false;
-            string message = "保存失败：" + (string.IsNullOrWhiteSpace(ex.Message) ? "未知错误" : ex.Message);
+            string message = FormatT("files.err.saveFailedDetail", string.IsNullOrWhiteSpace(ex.Message) ? T("files.err.unknown") : ex.Message);
             var current = TabById(tab.Id);
             if (current is not null) ApplyTabFailure(current, message);
             ShowToast(message, "warn");
@@ -744,7 +744,7 @@ public sealed partial class AppStore
         UpdateFileSizeInList(savedPath, size);
         if (string.Equals(ActiveTabId.Value, tabId, StringComparison.Ordinal))
             HydrateActive();
-        ShowToast("已保存 " + savedPath, "ok");
+        ShowToast(FormatT("files.toast.saved", savedPath), "ok");
         RecordFileSaveDiagnostic(true, savedPath, null);
         return true;
     }
@@ -785,7 +785,7 @@ public sealed partial class AppStore
     public void ReportWorkspaceOpsUnsupported()
     {
         if (_disposed) return;
-        const string message = "当前宿主不支持新建、重命名或删除文件";
+        string message = T("files.err.hostUnsupported");
         FileOpError.Value = message;
         ShowToast(message, "warn");
     }
@@ -817,7 +817,7 @@ public sealed partial class AppStore
         }
         if (WorkspaceFiles.Value.Any(f => !f.IsDirectory && PathEquals(f.RelativePath, display)))
         {
-            FailFileOp("文件已存在：" + display);
+            FailFileOp(FormatT("files.err.exists", display));
             return false;
         }
         string text = content ?? string.Empty;
@@ -834,7 +834,7 @@ public sealed partial class AppStore
             if (_disposed) return false;
             if (result is null || !result.Ok)
             {
-                FailFileOp(result is null || string.IsNullOrWhiteSpace(result.Error) ? "新建文件失败" : result.Error);
+                FailFileOp(result is null || string.IsNullOrWhiteSpace(result.Error) ? T("files.err.createFailed") : result.Error);
                 return false;
             }
             string created = CoreWorkspace.ToDisplayPath(result.RelativePath.Length > 0 ? result.RelativePath : display);
@@ -842,14 +842,14 @@ public sealed partial class AppStore
             long size = result.SizeBytes > 0 ? result.SizeBytes : Encoding.UTF8.GetByteCount(text);
             InsertFileEntry(created, size);
             FileOpError.Value = string.Empty;
-            ShowToast("已新建 " + created, "ok");
+            ShowToast(FormatT("files.toast.created", created), "ok");
             await OpenNewTabAsync(created, startEditing: true).ConfigureAwait(false);
             return true;
         }
         catch (Exception ex)
         {
             if (_disposed) return false;
-            FailFileOp("新建文件失败：" + (string.IsNullOrWhiteSpace(ex.Message) ? "未知错误" : ex.Message));
+            FailFileOp(FormatT("files.err.createFailedDetail", string.IsNullOrWhiteSpace(ex.Message) ? T("files.err.unknown") : ex.Message));
             return false;
         }
         finally
@@ -878,13 +878,13 @@ public sealed partial class AppStore
         }
         if (OpenFileTabs.Value.Any(t => t.IsSaving && PathEquals(t.RelativePath, oldDisplay)))
         {
-            FailFileOp("文件正在保存，请稍后再试");
+            FailFileOp(T("files.err.saving"));
             return false;
         }
         if (WorkspaceFiles.Value.Any(f => !f.IsDirectory && PathEquals(f.RelativePath, newDisplay))
             || OpenFileTabs.Value.Any(t => PathEquals(t.RelativePath, newDisplay)))
         {
-            FailFileOp("目标文件已存在：" + newDisplay);
+            FailFileOp(FormatT("files.err.targetExists", newDisplay));
             return false;
         }
         FileOpBusy.Value = true;
@@ -894,7 +894,7 @@ public sealed partial class AppStore
             if (_disposed) return false;
             if (result is null || !result.Ok)
             {
-                FailFileOp(result is null || string.IsNullOrWhiteSpace(result.Error) ? "重命名失败" : result.Error);
+                FailFileOp(result is null || string.IsNullOrWhiteSpace(result.Error) ? T("files.err.renameFailed") : result.Error);
                 return false;
             }
             string renamed = CoreWorkspace.ToDisplayPath(!string.IsNullOrEmpty(result.RelativePath) ? result.RelativePath : newDisplay);
@@ -905,13 +905,13 @@ public sealed partial class AppStore
             RenameTabsForPath(previous, renamed);
             PendingFilePath.Value = string.Empty;
             FileOpError.Value = string.Empty;
-            ShowToast("已重命名为 " + renamed, "ok");
+            ShowToast(FormatT("files.toast.renamed", renamed), "ok");
             return true;
         }
         catch (Exception ex)
         {
             if (_disposed) return false;
-            FailFileOp("重命名失败：" + (string.IsNullOrWhiteSpace(ex.Message) ? "未知错误" : ex.Message));
+            FailFileOp(FormatT("files.err.renameFailedDetail", string.IsNullOrWhiteSpace(ex.Message) ? T("files.err.unknown") : ex.Message));
             return false;
         }
         finally
@@ -940,7 +940,7 @@ public sealed partial class AppStore
         }
         if (OpenFileTabs.Value.Any(t => t.IsSaving && PathEquals(t.RelativePath, display)))
         {
-            FailFileOp("文件正在保存，请稍后再试");
+            FailFileOp(T("files.err.saving"));
             return false;
         }
         FileOpBusy.Value = true;
@@ -950,7 +950,7 @@ public sealed partial class AppStore
             if (_disposed) return false;
             if (result is null || !result.Ok)
             {
-                FailFileOp(result is null || string.IsNullOrWhiteSpace(result.Error) ? "删除失败" : result.Error);
+                FailFileOp(result is null || string.IsNullOrWhiteSpace(result.Error) ? T("files.err.deleteFailed") : result.Error);
                 return false;
             }
             string deleted = CoreWorkspace.ToDisplayPath(!string.IsNullOrEmpty(result.RelativePath) ? result.RelativePath : display);
@@ -959,13 +959,13 @@ public sealed partial class AppStore
             CloseTabsForPath(deleted);
             PendingFilePath.Value = string.Empty;
             FileOpError.Value = string.Empty;
-            ShowToast("已删除 " + deleted, "ok");
+            ShowToast(FormatT("files.toast.deleted", deleted), "ok");
             return true;
         }
         catch (Exception ex)
         {
             if (_disposed) return false;
-            FailFileOp("删除失败：" + (string.IsNullOrWhiteSpace(ex.Message) ? "未知错误" : ex.Message));
+            FailFileOp(FormatT("files.err.deleteFailedDetail", string.IsNullOrWhiteSpace(ex.Message) ? T("files.err.unknown") : ex.Message));
             return false;
         }
         finally
@@ -1161,7 +1161,7 @@ public sealed partial class AppStore
         if (_host is not IWorkspaceMediaHost media)
         {
             ImagePreviewLoading.Value = false;
-            ImagePreviewError.Value = "当前宿主不支持图片预览";
+            ImagePreviewError.Value = T("files.err.imageUnsupported");
             return;
         }
         ImagePreviewLoading.Value = true;
@@ -1174,20 +1174,20 @@ public sealed partial class AppStore
             if (_disposed || seq != _imagePreviewSeq) return;
             if (result is null || !result.Ok || result.Bytes is null || result.Bytes.Length == 0)
             {
-                ImagePreviewError.Value = result is null || string.IsNullOrWhiteSpace(result.Error) ? "无法读取图片内容" : result.Error;
+                ImagePreviewError.Value = result is null || string.IsNullOrWhiteSpace(result.Error) ? T("files.err.imageRead") : result.Error;
                 PreviewImageDataUrl.Value = string.Empty;
                 return;
             }
             if (result.Bytes.Length > CoreWorkspace.MaxImageBytes)
             {
-                ImagePreviewError.Value = "图片超过 " + CoreWorkspace.FormatSize(CoreWorkspace.MaxImageBytes) + " 预览上限";
+                ImagePreviewError.Value = FormatT("files.err.imageTooLarge", CoreWorkspace.FormatSize(CoreWorkspace.MaxImageBytes));
                 PreviewImageDataUrl.Value = string.Empty;
                 return;
             }
             string dataUrl = CoreWorkspace.BuildImageDataUrl(relativePath, result.Bytes);
             if (dataUrl.Length == 0)
             {
-                ImagePreviewError.Value = "无法生成图片预览";
+                ImagePreviewError.Value = T("files.err.imagePreview");
                 PreviewImageDataUrl.Value = string.Empty;
                 return;
             }
@@ -1197,7 +1197,7 @@ public sealed partial class AppStore
         catch (Exception ex)
         {
             if (_disposed || seq != _imagePreviewSeq) return;
-            ImagePreviewError.Value = string.IsNullOrWhiteSpace(ex.Message) ? "无法读取图片内容" : ex.Message;
+            ImagePreviewError.Value = string.IsNullOrWhiteSpace(ex.Message) ? T("files.err.imageRead") : ex.Message;
             PreviewImageDataUrl.Value = string.Empty;
         }
         finally

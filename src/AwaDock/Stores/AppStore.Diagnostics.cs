@@ -84,42 +84,42 @@ public sealed partial class AppStore
     {
         string p = (path ?? string.Empty).Trim();
         string d = (detail ?? string.Empty).Trim();
-        string message = d.Length > 0 ? d : (ok ? "已保存" : "保存失败");
+        string message = d.Length > 0 ? d : (ok ? T("files.diag.saved") : T("files.diag.failed"));
         if (p.Length > 0 && !message.Contains(p, StringComparison.Ordinal)) message = message + " · " + p;
-        LogDiagnostic(ok ? LogLevel.Success : LogLevel.Warn, "files", ok ? "文件已保存" : "文件保存失败", message);
+        LogDiagnostic(ok ? LogLevel.Success : LogLevel.Warn, "files", ok ? T("files.diag.savedTitle") : T("files.diag.failedTitle"), message);
     }
 
     void RecordPermissionRequest(ChatSession s, AgentPermissionRequest req)
     {
-        string title = string.IsNullOrWhiteSpace(req.Title) ? "工具调用" : req.Title.Trim();
+        string title = string.IsNullOrWhiteSpace(req.Title) ? T("diag.record.toolCall") : req.Title.Trim();
         string kind = (req.Kind ?? string.Empty).Trim();
         string detail = (req.Detail ?? string.Empty).Trim();
         if (kind.Length > 0 && detail.Length > 0) detail = kind + " · " + detail;
         else if (detail.Length == 0) detail = kind;
-        LogDiagnostic(LogLevel.Info, "agent", "等待授权：" + title, detail, s.Id);
+        LogDiagnostic(LogLevel.Info, "agent", FormatT("diag.record.waitAuth", title), detail, s.Id);
     }
 
     void RecordTurnOutcome(ChatSession s, bool sawError, bool cancelled, string errorText, double elapsedMs, string prompt)
     {
-        string title = string.IsNullOrWhiteSpace(s.Title.Value) ? "新会话" : s.Title.Value.Trim();
+        string title = string.IsNullOrWhiteSpace(s.Title.Value) ? T("diag.record.newSession") : s.Title.Value.Trim();
         if (cancelled)
         {
-            LogDiagnostic(LogLevel.Info, "agent", "已停止：" + title, "本轮生成已手动停止", s.Id);
+            LogDiagnostic(LogLevel.Info, "agent", FormatT("diag.record.stopped", title), T("diag.record.stoppedDetail"), s.Id);
             return;
         }
         if (sawError || s.Status.Value == SessionStatus.Error || !string.IsNullOrWhiteSpace(errorText))
         {
-            string error = !string.IsNullOrWhiteSpace(errorText) ? errorText : "后端返回错误";
+            string error = !string.IsNullOrWhiteSpace(errorText) ? errorText : T("diag.record.backendError");
             string clipped = DiagnosticLog.Clip(error, 280);
-            LogDiagnostic(LogLevel.Error, "agent", "回合失败：" + title,
-                clipped + " · 耗时 " + AppStore.FmtDuration(elapsedMs), s.Id);
-            _ = NotifyAsync("AwaDock · 回合失败", title + "：" + DiagnosticLog.Clip(clipped, 90), s.Id);
+            LogDiagnostic(LogLevel.Error, "agent", FormatT("diag.record.turnFailed", title),
+                clipped + " · " + FormatT("diag.record.elapsed", AppStore.FmtDuration(elapsedMs)), s.Id);
+            _ = NotifyAsync(T("diag.notify.turnFail.title"), title + "：" + DiagnosticLog.Clip(clipped, 90), s.Id);
             return;
         }
         string preview = LastAssistantPreview(s);
-        string detail = (preview.Length > 0 ? preview + " · " : string.Empty) + "耗时 " + AppStore.FmtDuration(elapsedMs);
-        LogDiagnostic(LogLevel.Success, "agent", "回合完成：" + title, detail, s.Id);
-        _ = NotifyAsync("AwaDock · 回合完成",
+        string detail = (preview.Length > 0 ? preview + " · " : string.Empty) + FormatT("diag.record.elapsed", AppStore.FmtDuration(elapsedMs));
+        LogDiagnostic(LogLevel.Success, "agent", FormatT("diag.record.turnDone", title), detail, s.Id);
+        _ = NotifyAsync(T("diag.notify.turnDone.title"),
             title + (preview.Length > 0 ? "：" + DiagnosticLog.Clip(preview, 90) : string.Empty), s.Id);
     }
 
@@ -198,8 +198,8 @@ public sealed partial class AppStore
     public void MarkDiagnosticsCopied(bool ok)
     {
         DiagnosticsCopied.Value = ok;
-        if (ok) ShowToast("已复制导出内容到剪贴板", "ok");
-        else ShowToast("无法访问剪贴板，请手动选择文本复制", "warn");
+        if (ok) ShowToast(T("diag.copy.ok"), "ok");
+        else ShowToast(T("diag.copy.fail"), "warn");
     }
 
     // ---------------------------------------------------------------- terminal / diagnostics tab
@@ -228,7 +228,7 @@ public sealed partial class AppStore
     public bool SupportsNotifications => _host is INotificationHost h && h.SupportsNotifications;
 
     public string NotificationHostNote =>
-        SupportsNotifications ? "当前宿主支持系统通知" : "当前宿主不支持系统通知（仅记录日志）";
+        SupportsNotifications ? T("diag.host.supports") : T("diag.host.unsupported");
 
     public void ToggleNotifications() => SetNotificationsEnabled(!NotificationsEnabled.Value);
 
@@ -246,8 +246,8 @@ public sealed partial class AppStore
         if (changed)
         {
             LogDiagnostic(LogLevel.Info, "notify",
-                enabled ? "系统通知已开启" : "系统通知已关闭",
-                enabled ? "后续回合完成或失败时将尝试发送系统通知" : "后续不再发送系统通知");
+                enabled ? T("diag.notify.on.title") : T("diag.notify.off.title"),
+                enabled ? T("diag.notify.on.detail") : T("diag.notify.off.detail"));
         }
     }
 
@@ -258,44 +258,44 @@ public sealed partial class AppStore
     public async Task<NotificationResult> NotifyAsync(string title, string body, string? sessionId = null)
     {
         string t = (title ?? string.Empty).Trim();
-        if (t.Length == 0) t = "AwaDock 通知";
+        if (t.Length == 0) t = T("diag.notify.defaultTitle");
         string b = (body ?? string.Empty).Trim();
         string sid = sessionId ?? string.Empty;
         string summary = b.Length > 0 ? t + "：" + DiagnosticLog.Clip(b, 160) : t;
 
         if (!NotificationsEnabled.Value)
         {
-            LogDiagnostic(LogLevel.Info, "notify", "通知已跳过", "系统通知已关闭 · " + summary, sid);
-            return new NotificationResult(false, "系统通知已关闭");
+            LogDiagnostic(LogLevel.Info, "notify", T("diag.notify.skipped"), T("diag.notify.offReason") + " · " + summary, sid);
+            return new NotificationResult(false, T("diag.notify.offReason"));
         }
         if (_host is not INotificationHost nh || !nh.SupportsNotifications)
         {
-            LogDiagnostic(LogLevel.Info, "notify", "通知已跳过", "当前宿主不支持系统通知 · " + summary, sid);
-            return new NotificationResult(false, "当前宿主不支持系统通知");
+            LogDiagnostic(LogLevel.Info, "notify", T("diag.notify.skipped"), T("diag.notify.unsupportedReason") + " · " + summary, sid);
+            return new NotificationResult(false, T("diag.notify.unsupportedReason"));
         }
         try
         {
             var result = await nh.NotifyAsync(t, b, CancellationToken.None).ConfigureAwait(false);
             if (result is null)
             {
-                LogDiagnostic(LogLevel.Warn, "notify", "通知发送失败", "宿主未返回结果 · " + summary, sid);
-                return new NotificationResult(false, "宿主未返回通知结果");
+                LogDiagnostic(LogLevel.Warn, "notify", T("diag.notify.failed"), T("diag.notify.noResultDetail") + " · " + summary, sid);
+                return new NotificationResult(false, T("diag.notify.noResult"));
             }
             if (result.Ok)
             {
-                LogDiagnostic(LogLevel.Success, "notify", "通知已发送", summary, sid);
+                LogDiagnostic(LogLevel.Success, "notify", T("diag.notify.sent"), summary, sid);
             }
             else
             {
-                string reason = string.IsNullOrWhiteSpace(result.Message) ? "宿主返回失败" : result.Message.Trim();
-                LogDiagnostic(LogLevel.Warn, "notify", "通知发送失败", reason + " · " + summary, sid);
+                string reason = string.IsNullOrWhiteSpace(result.Message) ? T("diag.notify.hostFail") : result.Message.Trim();
+                LogDiagnostic(LogLevel.Warn, "notify", T("diag.notify.failed"), reason + " · " + summary, sid);
             }
             return result;
         }
         catch (Exception ex)
         {
-            string message = string.IsNullOrWhiteSpace(ex.Message) ? "未知错误" : DiagnosticLog.Clip(ex.Message, 200);
-            LogDiagnostic(LogLevel.Warn, "notify", "通知发送失败", message + " · " + summary, sid);
+            string message = string.IsNullOrWhiteSpace(ex.Message) ? T("files.err.unknown") : DiagnosticLog.Clip(ex.Message, 200);
+            LogDiagnostic(LogLevel.Warn, "notify", T("diag.notify.failed"), message + " · " + summary, sid);
             return new NotificationResult(false, message);
         }
     }

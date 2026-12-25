@@ -9,7 +9,7 @@
                 <text class="panel-hero-title">@Git().ProjectName</text>
                 <text class="panel-hero-sub">@SubTitle()</text>
             </div>
-            <div class="@("icon-btn" + (Store.GitLoading.Value ? " icon-btn-spin" : "") + (Store.GitBusy.Value ? " is-disabled" : ""))" role="button" tabindex="0" title="刷新 git 状态" aria-label="刷新 Git" @onclick="Refresh">
+            <div class="@("icon-btn" + (Store.GitLoading.Value ? " icon-btn-spin" : "") + (Store.GitBusy.Value ? " is-disabled" : ""))" role="button" tabindex="0" title="@Store.T("git.refresh.title")" aria-label="@Store.T("git.refresh.aria")" @onclick="Refresh">
                 <AppIcon Name="refresh" Class="ic-sm" />
             </div>
         </div>
@@ -19,15 +19,15 @@
                 <span class="git-chip"><span class="git-dot git-dot-green"></span><text>@Git().Branch</text></span>
                 @if (Git().Ahead > 0)
                 {
-                    <span class="git-chip git-chip-ahead"><AppIcon Name="arrow-up-right" Class="ic-xs" /><text>领先 @Git().Ahead</text></span>
+                    <span class="git-chip git-chip-ahead"><AppIcon Name="arrow-up-right" Class="ic-xs" /><text>@Store.FormatT("git.ahead", Git().Ahead)</text></span>
                 }
                 @if (Git().Behind > 0)
                 {
-                    <span class="git-chip git-chip-behind"><text>落后 @Git().Behind</text></span>
+                    <span class="git-chip git-chip-behind"><text>@Store.FormatT("git.behind", Git().Behind)</text></span>
                 }
                 @if (Git().IsDemo)
                 {
-                    <span class="git-chip git-chip-demo"><text>演示快照</text></span>
+                    <span class="git-chip git-chip-demo"><text>@Store.T("git.demo")</text></span>
                 }
             </div>
         }
@@ -37,29 +37,29 @@
     {
         <div class="panel-empty">
             <div class="panel-empty-ico"><AppIcon Name="folder-open" Class="ic-lg" /></div>
-            <text class="panel-empty-title">这里还不是 Git 仓库</text>
+            <text class="panel-empty-title">@Store.T("git.notRepo")</text>
             <text class="panel-empty-sub">@Git().Error</text>
             <div class="panel-empty-path"><text>@Git().Root</text></div>
         </div>
     }
     else
     {
-        <div class="git-actions" role="toolbar" aria-label="Git 远程操作">
-            <div class="@("git-action git-action-pull" + WriteClass())" role="button" tabindex="0" title="git pull --ff-only（仅快进）" aria-label="拉取" @onclick="Pull">
+        <div class="git-actions" role="toolbar" aria-label="@Store.T("git.actions.aria")">
+            <div class="@("git-action git-action-pull" + WriteClass())" role="button" tabindex="0" title="@Store.T("git.pull.title")" aria-label="@Store.T("git.pull")" @onclick="Pull">
                 <AppIcon Name="corner-down-left" Class="ic-xs" />
-                <text>拉取</text>
+                <text>@Store.T("git.pull")</text>
             </div>
-            <div class="@("git-action git-action-push" + WriteClass())" role="button" tabindex="0" title="git push" aria-label="推送" @onclick="Push">
+            <div class="@("git-action git-action-push" + WriteClass())" role="button" tabindex="0" title="@Store.T("git.push.title")" aria-label="@Store.T("git.push")" @onclick="Push">
                 <AppIcon Name="arrow-up-right" Class="ic-xs" />
-                <text>推送</text>
+                <text>@Store.T("git.push")</text>
             </div>
-            <div class="@("git-action git-action-fetch" + WriteClass())" role="button" tabindex="0" title="git fetch --prune" aria-label="抓取" @onclick="Fetch">
+            <div class="@("git-action git-action-fetch" + WriteClass())" role="button" tabindex="0" title="@Store.T("git.fetch.title")" aria-label="@Store.T("git.fetch")" @onclick="Fetch">
                 <AppIcon Name="globe" Class="ic-xs" />
-                <text>抓取</text>
+                <text>@Store.T("git.fetch")</text>
             </div>
-            <div class="@("git-action git-action-refresh" + (Store.GitBusy.Value ? " is-disabled" : ""))" role="button" tabindex="0" title="刷新 git 状态" aria-label="刷新" @onclick="Refresh">
+            <div class="@("git-action git-action-refresh" + (Store.GitBusy.Value ? " is-disabled" : ""))" role="button" tabindex="0" title="@Store.T("git.refresh.title")" aria-label="@Store.T("git.refresh")" @onclick="Refresh">
                 <AppIcon Name="refresh" Class="ic-xs" />
-                <text>刷新</text>
+                <text>@Store.T("git.refresh")</text>
             </div>
         </div>
 
@@ -67,7 +67,7 @@
         {
             <div class="git-readonly-note">
                 <AppIcon Name="info" Class="ic-xs" />
-                <text>浏览器演示只读</text>
+                <text>@Store.T("git.readonly")</text>
             </div>
         }
 
@@ -81,23 +81,23 @@
 
         <div class="git-section git-branches">
             <div class="panel-section-head">
-                <text class="panel-section-title">分支</text>
+                <text class="panel-section-title">@Store.T("git.section.branches")</text>
                 <span class="panel-count">@Git().Branches.Count</span>
                 <span class="panel-grow"></span>
-                <span class="git-current-chip" title="当前分支"><span class="git-dot git-dot-green"></span><text>@Git().Branch</text></span>
+                <span class="git-current-chip" title="@Store.T("git.branch.current")"><span class="git-dot git-dot-green"></span><text>@Git().Branch</text></span>
             </div>
             <div class="git-form-card git-branch-form">
                 <div class="git-form-row">
-                    <input class="git-input git-branch-input" value="@Store.GitBranchDraft.Value" @oninput="OnBranchInput" @onkeydown="OnBranchKey" placeholder="新分支名称，如 feat/xxx" />
-                    <div class="@("git-mini-btn git-btn-primary git-branch-create" + BranchCreateClass())" role="button" tabindex="0" title="创建分支" aria-label="创建分支" @onclick="CreateBranch">
+                    <input class="git-input git-branch-input" value="@Store.GitBranchDraft.Value" @oninput="OnBranchInput" @onkeydown="OnBranchKey" placeholder="@Store.T("git.branch.placeholder")" />
+                    <div class="@("git-mini-btn git-btn-primary git-branch-create" + BranchCreateClass())" role="button" tabindex="0" title="@Store.T("git.branch.create.title")" aria-label="@Store.T("git.branch.create.aria")" @onclick="CreateBranch">
                         <AppIcon Name="plus" Class="ic-xs" />
-                        <text>创建</text>
+                        <text>@Store.T("git.branch.create")</text>
                     </div>
                 </div>
                 <div class="git-form-row git-form-row-aux">
-                    <div class="@("git-toggle git-branch-checkout" + (Store.GitBranchCheckout.Value ? " is-on" : "") + WriteClass())" role="button" tabindex="0" title="创建后立即切换分支" aria-label="创建后切换" @onclick="ToggleBranchCheckout">
+                    <div class="@("git-toggle git-branch-checkout" + (Store.GitBranchCheckout.Value ? " is-on" : "") + WriteClass())" role="button" tabindex="0" title="@Store.T("git.branch.checkout.title")" aria-label="@Store.T("git.branch.checkout.aria")" @onclick="ToggleBranchCheckout">
                         <AppIcon Name="@(Store.GitBranchCheckout.Value ? "check" : "minus")" Class="ic-xs" />
-                        <text>创建后切换</text>
+                        <text>@Store.T("git.branch.checkout")</text>
                     </div>
                     <span class="panel-grow"></span>
                     @if (BranchErrorText().Length > 0)
@@ -110,19 +110,19 @@
             {
                 <div class="git-filter-row">
                     <AppIcon Name="search" Class="ic-xs" />
-                    <input class="git-input git-branch-filter" value="@_branchFilter.Value" @oninput="OnBranchFilterInput" placeholder="筛选分支…" />
+                    <input class="git-input git-branch-filter" value="@_branchFilter.Value" @oninput="OnBranchFilterInput" placeholder="@Store.T("git.branch.filter.placeholder")" />
                 </div>
             }
             @if (FilteredBranches().Count == 0 && Git().Branches.Count > 0)
             {
-                <div class="git-empty-line"><text>没有匹配的分支</text></div>
+                <div class="git-empty-line"><text>@Store.T("git.branch.none")</text></div>
             }
             else if (FilteredBranches().Count > 0)
             {
                 <div class="git-branch-list" role="list">
                     @foreach (var b in FilteredBranches())
                     {
-                        <div @key="b.Name" class="@BranchRowClass(b)" role="button" tabindex="0" title="@BranchTitle(b)" aria-label="@("切换分支 " + b.Name)" @onclick="() => SwitchBranch(b.Name)">
+                        <div @key="b.Name" class="@BranchRowClass(b)" role="button" tabindex="0" title="@BranchTitle(b)" aria-label="@Store.FormatT("git.branch.switch.aria", b.Name)" @onclick="() => SwitchBranch(b.Name)">
                             <span class="git-branch-ico"><AppIcon Name="git-branch" Class="ic-xs" /></span>
                             <div class="git-branch-copy">
                                 <text class="git-branch-name">@b.Name</text>
@@ -141,7 +141,7 @@
                             }
                             @if (b.IsCurrent)
                             {
-                                <span class="git-current-tag"><text>当前</text></span>
+                                <span class="git-current-tag"><text>@Store.T("git.branch.currentTag")</text></span>
                             }
                         </div>
                     }
@@ -151,7 +151,7 @@
 
         <div class="git-section git-worktrees">
             <div class="panel-section-head">
-                <text class="panel-section-title">工作树</text>
+                <text class="panel-section-title">@Store.T("git.section.worktrees")</text>
                 <span class="panel-count">@Git().Worktrees.Count</span>
                 <span class="panel-grow"></span>
                 <span class="panel-subtle">git worktree</span>
@@ -168,23 +168,23 @@
                                     <text class="git-worktree-name" title="@w.Path">@WorktreeName(w)</text>
                                     @if (w.IsMain)
                                     {
-                                        <span class="git-wt-tag git-wt-main"><text>主工作树</text></span>
+                                        <span class="git-wt-tag git-wt-main"><text>@Store.T("git.wt.main")</text></span>
                                     }
                                     @if (w.IsBare)
                                     {
-                                        <span class="git-wt-tag"><text>bare</text></span>
+                                        <span class="git-wt-tag"><text>@Store.T("git.wt.bare")</text></span>
                                     }
                                     @if (w.IsDetached)
                                     {
-                                        <span class="git-wt-tag"><text>分离 HEAD</text></span>
+                                        <span class="git-wt-tag"><text>@Store.T("git.wt.detached")</text></span>
                                     }
                                     @if (w.IsPrunable)
                                     {
-                                        <span class="git-wt-tag git-wt-warn"><text>可清理</text></span>
+                                        <span class="git-wt-tag git-wt-warn"><text>@Store.T("git.wt.prunable")</text></span>
                                     }
                                     @if (IsCurrentWorktree(w))
                                     {
-                                        <span class="git-wt-tag git-wt-current"><text>当前</text></span>
+                                        <span class="git-wt-tag git-wt-current"><text>@Store.T("git.branch.currentTag")</text></span>
                                     }
                                 </div>
                                 <text class="git-worktree-path" title="@w.Path">@w.Path</text>
@@ -193,14 +193,14 @@
                             <div class="git-worktree-actions">
                                 @if (!IsCurrentWorktree(w))
                                 {
-                                    <div class="@("git-mini-btn git-worktree-open" + WriteClass())" role="button" tabindex="0" title="切换工作区到此工作树" aria-label="打开工作树" @onclick="() => OpenWorktree(w.Path)">
-                                        <text>切换</text>
+                                    <div class="@("git-mini-btn git-worktree-open" + WriteClass())" role="button" tabindex="0" title="@Store.T("git.wt.open.title")" aria-label="@Store.T("git.wt.open.aria")" @onclick="() => OpenWorktree(w.Path)">
+                                        <text>@Store.T("git.wt.open")</text>
                                     </div>
                                 }
                                 @if (!w.IsMain)
                                 {
-                                    <div class="@("git-mini-btn git-mini-btn-danger git-worktree-remove" + WriteClass())" role="button" tabindex="0" title="git worktree remove（不强制）" aria-label="移除工作树" @onclick="() => RemoveWorktree(w.Path)">
-                                        <text>移除</text>
+                                    <div class="@("git-mini-btn git-mini-btn-danger git-worktree-remove" + WriteClass())" role="button" tabindex="0" title="@Store.T("git.wt.remove.title")" aria-label="@Store.T("git.wt.remove.aria")" @onclick="() => RemoveWorktree(w.Path)">
+                                        <text>@Store.T("git.wt.remove")</text>
                                     </div>
                                 }
                             </div>
@@ -210,24 +210,24 @@
             }
             else
             {
-                <div class="git-empty-line"><text>暂无工作树信息</text></div>
+                <div class="git-empty-line"><text>@Store.T("git.wt.empty")</text></div>
             }
             <div class="git-form-card git-worktree-form">
                 <div class="git-form-row">
-                    <input class="git-input git-worktree-branch-input" value="@Store.GitWorktreeBranchDraft.Value" @oninput="OnWorktreeBranchInput" @onkeydown="OnWorktreeKey" placeholder="分支名（新建或已有）" />
+                    <input class="git-input git-worktree-branch-input" value="@Store.GitWorktreeBranchDraft.Value" @oninput="OnWorktreeBranchInput" @onkeydown="OnWorktreeKey" placeholder="@Store.T("git.wt.branch.placeholder")" />
                 </div>
                 <div class="git-form-row">
-                    <input class="git-input git-worktree-path-input" value="@Store.GitWorktreePathDraft.Value" @oninput="OnWorktreePathInput" @onkeydown="OnWorktreeKey" placeholder="目标路径（留空自动生成）" />
+                    <input class="git-input git-worktree-path-input" value="@Store.GitWorktreePathDraft.Value" @oninput="OnWorktreePathInput" @onkeydown="OnWorktreeKey" placeholder="@Store.T("git.wt.path.placeholder")" />
                 </div>
                 <div class="git-form-row git-form-row-aux">
-                    <div class="@("git-toggle git-worktree-mode" + (Store.GitWorktreeCreateBranch.Value ? " is-on" : "") + WriteClass())" role="button" tabindex="0" title="新建分支或在已有分支检出" aria-label="新建分支" @onclick="ToggleWorktreeCreate">
+                    <div class="@("git-toggle git-worktree-mode" + (Store.GitWorktreeCreateBranch.Value ? " is-on" : "") + WriteClass())" role="button" tabindex="0" title="@Store.T("git.wt.createBranch.title")" aria-label="@Store.T("git.wt.createBranch.title")" @onclick="ToggleWorktreeCreate">
                         <AppIcon Name="@(Store.GitWorktreeCreateBranch.Value ? "check" : "minus")" Class="ic-xs" />
-                        <text>@(Store.GitWorktreeCreateBranch.Value ? "新建分支" : "检出已有分支")</text>
+                        <text>@(Store.GitWorktreeCreateBranch.Value ? Store.T("git.wt.createBranch") : Store.T("git.wt.existingBranch"))</text>
                     </div>
                     <span class="panel-grow"></span>
-                    <div class="@("git-mini-btn git-btn-primary git-worktree-create" + WorktreeCreateClass())" role="button" tabindex="0" title="git worktree add" aria-label="创建工作树" @onclick="CreateWorktree">
+                    <div class="@("git-mini-btn git-btn-primary git-worktree-create" + WorktreeCreateClass())" role="button" tabindex="0" title="@Store.T("git.wt.create.title")" aria-label="@Store.T("git.wt.create.aria")" @onclick="CreateWorktree">
                         <AppIcon Name="plus" Class="ic-xs" />
-                        <text>添加工作树</text>
+                        <text>@Store.T("git.wt.create")</text>
                     </div>
                 </div>
                 @if (WorktreeHint().Length > 0)
@@ -242,7 +242,7 @@
         </div>
 
         <div class="panel-section-head">
-            <text class="panel-section-title">工作区改动</text>
+            <text class="panel-section-title">@Store.T("git.section.changes")</text>
             <span class="panel-count">@Git().Files.Count</span>
             <span class="panel-grow"></span>
             <span class="stat-add">+@Git().Added</span>
@@ -252,7 +252,7 @@
         {
             <div class="panel-clean">
                 <AppIcon Name="check-circle" Class="ic-sm" />
-                <text>工作区干净，没有未提交的改动</text>
+                <text>@Store.T("git.clean")</text>
             </div>
         }
         else
@@ -275,30 +275,30 @@
                             <div class="git-file-actions">
                                 @if (HasUnstagedDiff(f))
                                 {
-                                    <div class="@DiffBtnClass(f.Path, false)" role="button" tabindex="0" title="查看未暂存差异（git diff）" aria-label="查看差异" @onclick="() => ToggleFileDiff(f.Path, false)">
+                                    <div class="@DiffBtnClass(f.Path, false)" role="button" tabindex="0" title="@Store.T("git.diff.title")" aria-label="@Store.T("git.diff.aria")" @onclick="() => ToggleFileDiff(f.Path, false)">
                                         <AppIcon Name="file-diff" Class="ic-xs" />
-                                        <text>差异</text>
+                                        <text>@Store.T("git.diff")</text>
                                     </div>
                                 }
                                 @if (HasStagedDiff(f))
                                 {
-                                    <div class="@DiffBtnClass(f.Path, true)" role="button" tabindex="0" title="查看已暂存差异（git diff --cached）" aria-label="查看已暂存差异" @onclick="() => ToggleFileDiff(f.Path, true)">
+                                    <div class="@DiffBtnClass(f.Path, true)" role="button" tabindex="0" title="@Store.T("git.stagedDiff.title")" aria-label="@Store.T("git.stagedDiff.aria")" @onclick="() => ToggleFileDiff(f.Path, true)">
                                         <AppIcon Name="file-diff" Class="ic-xs" />
-                                        <text>已暂存差异</text>
+                                        <text>@Store.T("git.stagedDiff")</text>
                                     </div>
                                 }
                                 @if (Store.CanRunProcesses)
                                 {
                                     @if (IsUnstaged(f))
                                     {
-                                        <div class="@("git-file-btn git-file-stage" + WriteClass())" role="button" tabindex="0" title="git add -- 暂存此文件" aria-label="暂存" @onclick="() => StageFile(f.Path)">
-                                            <text>暂存</text>
+                                        <div class="@("git-file-btn git-file-stage" + WriteClass())" role="button" tabindex="0" title="@Store.T("git.stage.title")" aria-label="@Store.T("git.stage.aria")" @onclick="() => StageFile(f.Path)">
+                                            <text>@Store.T("git.stage")</text>
                                         </div>
                                     }
                                     @if (IsStaged(f))
                                     {
-                                        <div class="@("git-file-btn git-file-unstage" + WriteClass())" role="button" tabindex="0" title="git restore --staged -- 取消暂存此文件" aria-label="取消暂存" @onclick="() => UnstageFile(f.Path)">
-                                            <text>取消暂存</text>
+                                        <div class="@("git-file-btn git-file-unstage" + WriteClass())" role="button" tabindex="0" title="@Store.T("git.unstage.title")" aria-label="@Store.T("git.unstage.aria")" @onclick="() => UnstageFile(f.Path)">
+                                            <text>@Store.T("git.unstage")</text>
                                         </div>
                                     }
                                 }
@@ -311,25 +311,25 @@
 
         @if (Store.GitDiffPath.Value.Length > 0)
         {
-            <div class="git-patch git-diff-drawer" role="region" aria-label="文件差异">
+            <div class="git-patch git-diff-drawer" role="region" aria-label="@Store.T("git.diffDrawer.aria")">
                 <div class="git-patch-head">
                     <span class="git-patch-ico"><AppIcon Name="file-diff" Class="ic-sm" /></span>
                     <div class="git-patch-title-wrap">
                         <text class="git-patch-path" title="@Store.GitDiffPath.Value">@ShortPath(Store.GitDiffPath.Value)</text>
-                        <text class="git-patch-side">@(Store.GitDiffStaged.Value ? "已暂存差异（git diff --cached）" : "未暂存差异（git diff）")</text>
+                        <text class="git-patch-side">@(Store.GitDiffStaged.Value ? Store.T("git.diffDrawer.staged") : Store.T("git.diffDrawer.unstaged"))</text>
                     </div>
                     <span class="panel-grow"></span>
-                    <div class="git-mini-btn git-diff-reload" role="button" tabindex="0" title="重新读取差异" aria-label="刷新差异" @onclick="ReloadFileDiff">
+                    <div class="git-mini-btn git-diff-reload" role="button" tabindex="0" title="@Store.T("git.diffReload.title")" aria-label="@Store.T("git.diffReload.aria")" @onclick="ReloadFileDiff">
                         <AppIcon Name="refresh" Class="ic-xs" />
-                        <text>刷新</text>
+                        <text>@Store.T("git.refresh")</text>
                     </div>
-                    <div class="git-mini-btn git-diff-close" role="button" tabindex="0" title="关闭差异" aria-label="关闭差异" @onclick="CloseFileDiff">
-                        <text>关闭</text>
+                    <div class="git-mini-btn git-diff-close" role="button" tabindex="0" title="@Store.T("git.diffClose.title")" aria-label="@Store.T("git.diffClose.aria")" @onclick="CloseFileDiff">
+                        <text>@Store.T("common.close")</text>
                     </div>
                 </div>
                 @if (Store.GitDiffLoading.Value)
                 {
-                    <div class="git-patch-state" role="status"><text>正在加载差异…</text></div>
+                    <div class="git-patch-state" role="status"><text>@Store.T("git.diff.loading")</text></div>
                 }
                 else if (Store.GitDiffError.Value.Length > 0)
                 {
@@ -339,7 +339,7 @@
                 {
                     @if (diff.Patch.Files.Count == 0)
                     {
-                        <div class="git-patch-state"><text>没有可显示的文本差异（二进制文件、未跟踪文件或内容已一致）。</text></div>
+                        <div class="git-patch-state"><text>@Store.T("git.diff.empty")</text></div>
                     }
                     @foreach (var pf in diff.Patch.Files)
                     {
@@ -348,15 +348,15 @@
                                 <text class="git-patch-file-path" title="@pf.Path">@ShortPath(pf.Path)</text>
                                 @if (pf.IsNew)
                                 {
-                                    <span class="git-patch-tag git-patch-tag-new"><text>新增</text></span>
+                                    <span class="git-patch-tag git-patch-tag-new"><text>@Store.T("git.patch.new")</text></span>
                                 }
                                 else if (pf.IsDeleted)
                                 {
-                                    <span class="git-patch-tag git-patch-tag-del"><text>删除</text></span>
+                                    <span class="git-patch-tag git-patch-tag-del"><text>@Store.T("git.patch.deleted")</text></span>
                                 }
                                 else if (pf.IsRename)
                                 {
-                                    <span class="git-patch-tag"><text>重命名</text></span>
+                                    <span class="git-patch-tag"><text>@Store.T("git.patch.rename")</text></span>
                                 }
                                 <span class="panel-grow"></span>
                                 <span class="stat-add"><text>+@pf.Added</text></span>
@@ -364,7 +364,7 @@
                             </div>
                             @if (pf.Hunks.Count == 0)
                             {
-                                <div class="git-patch-state"><text>该文件仅元数据变更，没有可暂存的文本 Hunk。</text></div>
+                                <div class="git-patch-state"><text>@Store.T("git.patch.metaOnly")</text></div>
                             }
                             else
                             {
@@ -376,14 +376,14 @@
                                             <span class="panel-grow"></span>
                                             @if (Store.GitDiffStaged.Value)
                                             {
-                                                <div class="@("git-mini-btn git-hunk-unstage" + PartialBtnClass())" role="button" tabindex="0" title="git apply --cached --reverse 取消暂存此块" aria-label="取消暂存此块" @onclick="() => UnstageHunk(Store.GitDiffPath.Value, hi.Index)">
-                                                    <text>取消暂存此块</text>
+                                                <div class="@("git-mini-btn git-hunk-unstage" + PartialBtnClass())" role="button" tabindex="0" title="@Store.T("git.hunk.unstage.title")" aria-label="@Store.T("git.hunk.unstage.aria")" @onclick="() => UnstageHunk(Store.GitDiffPath.Value, hi.Index)">
+                                                    <text>@Store.T("git.hunk.unstage")</text>
                                                 </div>
                                             }
                                             else
                                             {
-                                                <div class="@("git-mini-btn git-hunk-stage" + PartialBtnClass())" role="button" tabindex="0" title="git apply --cached 仅暂存此块" aria-label="暂存此块" @onclick="() => StageHunk(Store.GitDiffPath.Value, hi.Index)">
-                                                    <text>暂存此块</text>
+                                                <div class="@("git-mini-btn git-hunk-stage" + PartialBtnClass())" role="button" tabindex="0" title="@Store.T("git.hunk.stage.title")" aria-label="@Store.T("git.hunk.stage.aria")" @onclick="() => StageHunk(Store.GitDiffPath.Value, hi.Index)">
+                                                    <text>@Store.T("git.hunk.stage")</text>
                                                 </div>
                                             }
                                         </div>
@@ -409,31 +409,31 @@
 
         <div class="git-commit">
             <div class="git-commit-head">
-                <text class="panel-section-title">提交</text>
+                <text class="panel-section-title">@Store.T("git.section.commit")</text>
                 <span class="panel-grow"></span>
                 @if (StagedCount() > 0)
                 {
-                    <span class="git-commit-hint git-commit-staged"><text>已暂存 @StagedCount() 项</text></span>
+                    <span class="git-commit-hint git-commit-staged"><text>@Store.FormatT("git.commit.staged", StagedCount())</text></span>
                 }
                 else
                 {
-                    <span class="git-commit-hint"><text>尚未暂存任何改动</text></span>
+                    <span class="git-commit-hint"><text>@Store.T("git.commit.none")</text></span>
                 }
             </div>
-            <textarea class="git-commit-input" value="@Store.GitCommitDraft.Value" @oninput="OnCommitInput" @onkeydown="OnCommitKey" placeholder="提交说明（Enter 提交，Shift+Enter 换行）"></textarea>
+            <textarea class="git-commit-input" value="@Store.GitCommitDraft.Value" @oninput="OnCommitInput" @onkeydown="OnCommitKey" placeholder="@Store.T("git.commit.placeholder")"></textarea>
             <div class="git-commit-actions">
-                <div class="@("git-action git-commit-bulk git-stage-all" + WriteClass())" role="button" tabindex="0" title="git add -A" aria-label="全部暂存" @onclick="StageAll">
+                <div class="@("git-action git-commit-bulk git-stage-all" + WriteClass())" role="button" tabindex="0" title="@Store.T("git.commit.stageAll.title")" aria-label="@Store.T("git.commit.stageAll.aria")" @onclick="StageAll">
                     <AppIcon Name="plus" Class="ic-xs" />
-                    <text>全部暂存</text>
+                    <text>@Store.T("git.commit.stageAll")</text>
                 </div>
-                <div class="@("git-action git-commit-bulk git-unstage-all" + WriteClass())" role="button" tabindex="0" title="git restore --staged ." aria-label="全部取消暂存" @onclick="UnstageAll">
+                <div class="@("git-action git-commit-bulk git-unstage-all" + WriteClass())" role="button" tabindex="0" title="@Store.T("git.commit.unstageAll.title")" aria-label="@Store.T("git.commit.unstageAll.aria")" @onclick="UnstageAll">
                     <AppIcon Name="minus" Class="ic-xs" />
-                    <text>全部取消暂存</text>
+                    <text>@Store.T("git.commit.unstageAll")</text>
                 </div>
                 <span class="panel-grow"></span>
-                <div class="@("git-action git-btn-primary git-commit-send" + WriteClass())" role="button" tabindex="0" title="git commit -m 提交暂存改动" aria-label="提交" @onclick="Commit">
+                <div class="@("git-action git-btn-primary git-commit-send" + WriteClass())" role="button" tabindex="0" title="@Store.T("git.commit.send.title")" aria-label="@Store.T("git.commit.send.aria")" @onclick="Commit">
                     <AppIcon Name="check" Class="ic-xs" />
-                    <text>提交</text>
+                    <text>@Store.T("git.commit.send")</text>
                 </div>
             </div>
         </div>
@@ -448,9 +448,9 @@
         @if (Git().Diff.Length > 0)
         {
             <div class="panel-section-head">
-                <text class="panel-section-title">工作区 Diff</text>
+                <text class="panel-section-title">@Store.T("git.section.workspaceDiff")</text>
                 <span class="panel-grow"></span>
-                <span class="panel-subtle">未暂存，只读预览</span>
+                <span class="panel-subtle">@Store.T("git.workspaceDiff.note")</span>
             </div>
             <div class="panel-diff-card">
                 <DiffView Diff="@Git().Diff" />
@@ -460,14 +460,14 @@
         @if (Git().Commits.Count > 0)
         {
             <div class="panel-section-head">
-                <text class="panel-section-title">提交图</text>
+                <text class="panel-section-title">@Store.T("git.section.graph")</text>
                 <span class="panel-grow"></span>
                 <span class="panel-count">@Git().Commits.Count</span>
             </div>
             <div class="git-commits git-graph" role="list">
                 @foreach (var c in Git().Commits)
                 {
-                    <div @key="c.Sha" class="@CommitRowClass(c)" role="button" tabindex="0" title="查看提交详情" aria-label="@("查看提交 " + c.Sha + " 详情")" @onclick="() => OpenCommit(c.Sha)">
+                    <div @key="c.Sha" class="@CommitRowClass(c)" role="button" tabindex="0" title="@Store.T("git.commit.open.title")" aria-label="@Store.FormatT("git.commit.open.aria", c.Sha)" @onclick="() => OpenCommit(c.Sha)">
                         <span class="git-graph-glyph">@GraphGlyph(c)</span>
                         <div class="git-graph-copy">
                             <div class="git-graph-main">
@@ -486,24 +486,24 @@
                                 <text class="git-when">@WhenText(c)</text>
                             </div>
                         </div>
-                        <span class="git-commit-open"><text>详情</text></span>
+                        <span class="git-commit-open"><text>@Store.T("git.commit.details")</text></span>
                     </div>
                 }
             </div>
             @if (Store.GitCommitDetailSha.Value.Length > 0)
             {
-                <div class="git-commit-detail" role="region" aria-label="提交详情">
+                <div class="git-commit-detail" role="region" aria-label="@Store.T("git.commit.detail.aria")">
                     <div class="git-commit-detail-head">
                         <span class="git-commit-detail-ico"><AppIcon Name="git-branch" Class="ic-xs" /></span>
-                        <text class="git-commit-detail-title">提交详情</text>
+                        <text class="git-commit-detail-title">@Store.T("git.commit.detail.title")</text>
                         <span class="panel-grow"></span>
-                        <div class="git-mini-btn git-commit-close" role="button" tabindex="0" title="关闭提交详情" aria-label="关闭提交详情" @onclick="CloseCommitDetail">
-                            <text>关闭</text>
+                        <div class="git-mini-btn git-commit-close" role="button" tabindex="0" title="@Store.T("git.commit.detail.close.title")" aria-label="@Store.T("git.commit.detail.close.aria")" @onclick="CloseCommitDetail">
+                            <text>@Store.T("common.close")</text>
                         </div>
                     </div>
                     @if (Store.GitCommitDetailLoading.Value)
                     {
-                        <div class="git-patch-state" role="status"><text>正在读取提交详情…</text></div>
+                        <div class="git-patch-state" role="status"><text>@Store.T("git.commit.detail.loading")</text></div>
                     }
                     else if (Store.GitCommitDetailError.Value.Length > 0)
                     {
@@ -524,7 +524,7 @@
                             <span class="panel-grow"></span>
                             @if (detail.Files.Count > 0)
                             {
-                                <span class="panel-count"><text>@detail.Files.Count 个文件</text></span>
+                                <span class="panel-count"><text>@Store.FormatT("git.commit.detail.files", detail.Files.Count)</text></span>
                             }
                         </div>
                         <text class="git-commit-detail-subject">@detail.Subject</text>
@@ -554,11 +554,11 @@
                         }
                         else if (detail.Files.Count > 0)
                         {
-                            <div class="git-patch-state"><text>没有可显示的文本 Diff（二进制文件或仅元数据变更）。</text></div>
+                            <div class="git-patch-state"><text>@Store.T("git.commit.detail.noDiff")</text></div>
                         }
                         @if (detail.PatchTruncated)
                         {
-                            <text class="git-commit-truncated">Diff 过长，仅显示前 @GitCommands.MaxCommitPatchChars 字符。</text>
+                            <text class="git-commit-truncated">@Store.FormatT("git.commit.detail.truncated", GitCommands.MaxCommitPatchChars)</text>
                         }
                     }
                 </div>
@@ -718,7 +718,7 @@
         if (Store.GitBranchError.Value.Length > 0) return Store.GitBranchError.Value;
         string draft = Store.GitBranchDraft.Value;
         if (draft.Length == 0 || GitCommands.IsValidBranchName(draft)) return string.Empty;
-        return "分支名不合法：勿含空格或 ~^:?*[\\，且不以 - 开头或包含 .. / @{";
+        return Store.T("git.branch.invalid");
     }
 
     string BranchRowClass(GitBranch b) =>
@@ -728,7 +728,7 @@
     {
         var parts = new List<string>(2);
         if (b.Upstream.Length > 0)
-            parts.Add(b.Track == "[gone]" ? b.Upstream + "（已删除）" : b.Upstream);
+            parts.Add(b.Track == "[gone]" ? Store.FormatT("git.branch.gone", b.Upstream) : b.Upstream);
         if (b.Subject.Length > 0) parts.Add(b.Subject);
         return string.Join(" · ", parts);
     }
@@ -801,13 +801,13 @@
         return name.Length > 0 ? name : w.Path;
     }
 
-    static string WorktreeBranchText(GitWorktree w)
+    string WorktreeBranchText(GitWorktree w)
     {
-        if (w.IsBare) return "bare 仓库";
-        if (w.Branch.Length > 0) return "分支 " + w.Branch;
-        if (w.IsDetached) return "分离 HEAD";
+        if (w.IsBare) return Store.T("git.wt.branch.bare");
+        if (w.Branch.Length > 0) return Store.FormatT("git.wt.branch.text", w.Branch);
+        if (w.IsDetached) return Store.T("git.wt.branch.detached");
         if (w.Head.Length > 0) return "HEAD " + (w.Head.Length > 7 ? w.Head[..7] : w.Head);
-        return "未知分支";
+        return Store.T("git.wt.branch.unknown");
     }
 
     bool WorktreeDraftValid()
@@ -826,7 +826,7 @@
         if (Store.GitWorktreeError.Value.Length > 0) return Store.GitWorktreeError.Value;
         string branch = Store.GitWorktreeBranchDraft.Value;
         if (branch.Length > 0 && !GitCommands.IsValidBranchName(branch))
-            return "分支名不合法：勿含空格或 ~^:?*[\\，且不以 - 开头或包含 .. / @{";
+            return Store.T("git.branch.invalid");
         string path = Store.GitWorktreePathDraft.Value;
         if (!string.IsNullOrWhiteSpace(path) && !GitCommands.IsSafePath(path))
             return GitCommands.InvalidWorktreePathError;
@@ -842,7 +842,7 @@
         if (string.IsNullOrWhiteSpace(path))
         {
             string? suggested = GitCommands.SuggestWorktreePath(Store.Workspace.Value, branch);
-            return suggested is null ? string.Empty : "将创建到 " + suggested;
+            return suggested is null ? string.Empty : Store.FormatT("git.wt.hint.createAt", suggested);
         }
         return string.Empty;
     }
@@ -940,7 +940,7 @@
     string BusyText()
     {
         string label = Store.GitActionLabel.Value;
-        return label.Length > 0 ? label : "正在执行…";
+        return label.Length > 0 ? label : Store.T("git.busy");
     }
 
     string SubTitle() => Git().Root;
@@ -1053,9 +1053,9 @@
     string FootNote()
     {
         if (!Store.CanRunProcesses)
-            return "浏览器演示只读：暂存、提交、拉取与推送仅在桌面端可用。";
+            return Store.T("git.foot.browser");
         if (Git().IsDemo)
-            return "演示快照：桌面端会读取真实工作区的 git 状态、Diff 与提交记录。";
-        return "写入仅作用于当前工作区；拉取使用 --ff-only 快进，不会自动合并或丢弃改动。";
+            return Store.T("git.foot.demo");
+        return Store.T("git.foot.local");
     }
 }

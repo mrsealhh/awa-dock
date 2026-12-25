@@ -145,7 +145,7 @@ public sealed partial class AppStore
         {
             var doc = Profiles.Value;
             if (doc.Accounts.Count >= ModelProfiles.MaxAccounts)
-                return FailProfile("账户数量已达上限（" + ModelProfiles.MaxAccounts + "）");
+                return FailProfile(FormatT("profiles.err.maxAccounts", ModelProfiles.MaxAccounts));
             var errors = ModelProfiles.ValidateAccountInput(label, providerId, authType, envVar);
             if (errors.Count > 0) return FailProfile(errors[0]);
             string id = GenerateId("acc", label, doc.Accounts.Select(a => a.Id));
@@ -160,7 +160,7 @@ public sealed partial class AppStore
                 env,
                 (note ?? string.Empty).Trim(),
                 "ready"));
-            return SaveProfilesLocked(next, "已保存账户：" + label.Trim(), id);
+            return SaveProfilesLocked(next, FormatT("profiles.toast.accountSaved", label.Trim()), id);
         }
     }
 
@@ -175,7 +175,7 @@ public sealed partial class AppStore
             {
                 if (string.Equals(doc.Accounts[i].Id, id, StringComparison.OrdinalIgnoreCase)) { idx = i; break; }
             }
-            if (idx < 0) return FailProfile("账户不存在");
+            if (idx < 0) return FailProfile(T("profiles.err.accountMissing"));
             var errors = ModelProfiles.ValidateAccountInput(label, providerId, authType, envVar);
             if (errors.Count > 0) return FailProfile(errors[0]);
             string newProvider = providerId.Trim().ToLowerInvariant();
@@ -184,7 +184,7 @@ public sealed partial class AppStore
             {
                 int refs = doc.Profiles.Count(p => string.Equals(p.AccountId, old.Id, StringComparison.OrdinalIgnoreCase));
                 if (refs > 0)
-                    return FailProfile("该账户正被 " + refs + " 个模型配置引用，不能修改提供方");
+                    return FailProfile(FormatT("profiles.err.accountReferencedProvider", refs));
             }
             var next = doc.Clone();
             next.Accounts[idx] = new AccountEntry(
@@ -195,7 +195,7 @@ public sealed partial class AppStore
                 ModelProfiles.NormalizeEnvVar(envVar),
                 (note ?? string.Empty).Trim(),
                 old.Status.Length > 0 ? old.Status : "ready");
-            return SaveProfilesLocked(next, "已保存账户：" + label.Trim(), old.Id);
+            return SaveProfilesLocked(next, FormatT("profiles.toast.accountSaved", label.Trim()), old.Id);
         }
     }
 
@@ -210,13 +210,13 @@ public sealed partial class AppStore
             {
                 if (string.Equals(doc.Accounts[i].Id, id, StringComparison.OrdinalIgnoreCase)) { idx = i; break; }
             }
-            if (idx < 0) return FailProfile("账户不存在");
+            if (idx < 0) return FailProfile(T("profiles.err.accountMissing"));
             int refs = doc.Profiles.Count(p => string.Equals(p.AccountId, id, StringComparison.OrdinalIgnoreCase));
             if (refs > 0)
-                return FailProfile("该账户正被 " + refs + " 个模型配置引用，请先修改或删除相关配置");
+                return FailProfile(FormatT("profiles.err.accountReferencedDelete", refs));
             var next = doc.Clone();
             next.Accounts.RemoveAt(idx);
-            return SaveProfilesLocked(next, "已删除账户");
+            return SaveProfilesLocked(next, T("profiles.toast.accountDeleted"));
         }
     }
 
@@ -229,7 +229,7 @@ public sealed partial class AppStore
         {
             var doc = Profiles.Value;
             if (doc.Profiles.Count >= ModelProfiles.MaxProfiles)
-                return FailProfile("模型配置数量已达上限（" + ModelProfiles.MaxProfiles + "）");
+                return FailProfile(FormatT("profiles.err.maxProfiles", ModelProfiles.MaxProfiles));
             var errors = ModelProfiles.ValidateProfileInput(name, role, providerId, accountId, model, effort, mode, doc.Accounts);
             if (errors.Count > 0) return FailProfile(errors[0]);
             string id = GenerateId("prof", name, doc.Profiles.Select(p => p.Id));
@@ -252,7 +252,7 @@ public sealed partial class AppStore
                 ModelProfiles.NormalizeMode(mode)));
             string key = ModelProfiles.RoleKey(role);
             if (!next.DefaultProfiles.ContainsKey(key)) next.DefaultProfiles[key] = id;
-            return SaveProfilesLocked(next, "已保存模型配置：" + name.Trim(), id);
+            return SaveProfilesLocked(next, FormatT("profiles.toast.profileSaved", name.Trim()), id);
         }
     }
 
@@ -267,7 +267,7 @@ public sealed partial class AppStore
             {
                 if (string.Equals(doc.Profiles[i].Id, id, StringComparison.OrdinalIgnoreCase)) { idx = i; break; }
             }
-            if (idx < 0) return FailProfile("模型配置不存在");
+            if (idx < 0) return FailProfile(T("profiles.err.profileMissing"));
             var errors = ModelProfiles.ValidateProfileInput(name, role, providerId, accountId, model, effort, mode, doc.Accounts);
             if (errors.Count > 0) return FailProfile(errors[0]);
             var next = doc.Clone();
@@ -287,7 +287,7 @@ public sealed partial class AppStore
                 model.Trim(),
                 ModelProfiles.NormalizeEffort(effort),
                 ModelProfiles.NormalizeMode(mode));
-            return SaveProfilesLocked(next, "已保存模型配置：" + name.Trim(), id);
+            return SaveProfilesLocked(next, FormatT("profiles.toast.profileSaved", name.Trim()), id);
         }
     }
 
@@ -302,7 +302,7 @@ public sealed partial class AppStore
             {
                 if (string.Equals(doc.Profiles[i].Id, id, StringComparison.OrdinalIgnoreCase)) { idx = i; break; }
             }
-            if (idx < 0) return FailProfile("模型配置不存在");
+            if (idx < 0) return FailProfile(T("profiles.err.profileMissing"));
             var next = doc.Clone();
             next.Profiles.RemoveAt(idx);
             foreach (var key in next.DefaultProfiles.Keys.ToList())
@@ -310,7 +310,7 @@ public sealed partial class AppStore
                 if (string.Equals(next.DefaultProfiles[key], id, StringComparison.OrdinalIgnoreCase))
                     next.DefaultProfiles.Remove(key);
             }
-            return SaveProfilesLocked(next, "已删除模型配置");
+            return SaveProfilesLocked(next, T("profiles.toast.profileDeleted"));
         }
     }
 
@@ -329,11 +329,11 @@ public sealed partial class AppStore
                     break;
                 }
             }
-            if (found is null) return FailProfile("模型配置不存在");
-            if (found.Role != role) return FailProfile("该配置不适用于「" + ModelProfiles.RoleLabel(role) + "」角色");
+            if (found is null) return FailProfile(T("profiles.err.profileMissing"));
+            if (found.Role != role) return FailProfile(FormatT("profiles.err.profileRoleMismatch", LocalizeRole(role)));
             var next = doc.Clone();
             next.DefaultProfiles[ModelProfiles.RoleKey(role)] = found.Id;
-            return SaveProfilesLocked(next, "已设置「" + ModelProfiles.RoleLabel(role) + "」默认配置：" + found.Name);
+            return SaveProfilesLocked(next, FormatT("profiles.toast.defaultSet", LocalizeRole(role), found.Name));
         }
     }
 
@@ -353,8 +353,8 @@ public sealed partial class AppStore
             var defaults = ModelProfilesDocument.CreateDefaults();
             Profiles.Value = defaults;
             SaveProfilesLocked(defaults);
-            ShowToast("已恢复默认模型与账户配置", "ok");
-            return new ProfileOpResult(true, "已恢复默认模型与账户配置");
+            ShowToast(T("profiles.toast.reset"), "ok");
+            return new ProfileOpResult(true, T("profiles.toast.reset"));
         }
     }
 
@@ -395,7 +395,7 @@ public sealed partial class AppStore
     public async Task<ProfileApplyResult> ApplyProfileToSessionAsync(ChatSession? s, string? profileId = null, ModelRole? role = null)
     {
         EnsureProfilesLoaded();
-        if (s is null) return FailApply("请先选择一个会话");
+        if (s is null) return FailApply(T("profiles.err.selectSession"));
         ModelProfile? profile = null;
         if (!string.IsNullOrWhiteSpace(profileId))
         {
@@ -414,10 +414,10 @@ public sealed partial class AppStore
                 }
             }
         }
-        if (profile is null) return FailApply("未找到可应用的模型配置");
+        if (profile is null) return FailApply(T("profiles.err.noProfile"));
         if (s.Status.Value == SessionStatus.Running)
-            return FailApply("会话正在运行，请等待本轮完成后应用模型配置");
-        if (ApplyBusy.Value) return FailApply("正在应用模型配置，请稍候");
+            return FailApply(T("profiles.err.sessionRunning"));
+        if (ApplyBusy.Value) return FailApply(T("profiles.err.busy"));
         ApplyBusy.Value = true;
         try
         {
@@ -436,16 +436,16 @@ public sealed partial class AppStore
                         var outcome = await SetAcpConfigOptionCoreAsync(s, change.ConfigId, change.Value).ConfigureAwait(true);
                         if (!outcome.Ok)
                         {
-                            string failure = outcome.Message.Length > 0 ? outcome.Message : "应用模型配置失败";
+                            string failure = outcome.Message.Length > 0 ? outcome.Message : T("profiles.err.applyFailed");
                             if (applied > 0)
-                                failure = "已应用 " + applied + "/" + changes.Count + " 项 ACP 配置后失败（" + change.ConfigId + "）：" + failure;
+                                failure = FormatT("profiles.err.applyPartial", applied, changes.Count, change.ConfigId, failure);
                             return FailApply(failure);
                         }
                         applied++;
                     }
-                    string note = "已应用「" + profile.Name + "」到当前会话（" + applied + " 项 ACP 配置）";
+                    string note = FormatT("profiles.note.applied", profile.Name, applied);
                     LastApplyNote.Value = note;
-                    ShowToast("已应用模型配置：" + profile.Name, "ok");
+                    ShowToast(FormatT("profiles.toast.applied", profile.Name), "ok");
                     return new ProfileApplyResult(true, true, applied, note);
                 }
             }
@@ -453,15 +453,15 @@ public sealed partial class AppStore
             s.Model.Value = profile.Model;
             ScheduleSaveSessions();
             string fallbackNote = canAcp
-                ? "当前会话的配置项与「" + profile.Name + "」不匹配，已更新会话显示"
-                : "已应用模型配置（仅更新会话显示）：" + profile.Name;
+                ? FormatT("profiles.note.fallbackMismatch", profile.Name)
+                : FormatT("profiles.note.fallbackOnly", profile.Name);
             LastApplyNote.Value = fallbackNote;
-            ShowToast("已应用模型配置：" + profile.Name, "ok");
+            ShowToast(FormatT("profiles.toast.applied", profile.Name), "ok");
             return new ProfileApplyResult(true, false, 0, fallbackNote);
         }
         catch (Exception ex)
         {
-            return FailApply("应用模型配置失败：" + ex.Message);
+            return FailApply(FormatT("profiles.err.applyFailedDetail", ex.Message));
         }
         finally
         {

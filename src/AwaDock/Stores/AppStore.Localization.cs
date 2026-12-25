@@ -147,4 +147,71 @@ public sealed partial class AppStore
             ? Localization.T(key, Language.Value)
             : title;
     }
+
+    // ---------------------------------------------------------------- panel label helpers
+
+    public string LocalizeRole(ModelRole role) => role switch
+    {
+        ModelRole.Plan => T("profiles.role.plan"),
+        ModelRole.Subagent => T("profiles.role.subagent"),
+        ModelRole.Commit => T("profiles.role.commit"),
+        _ => T("profiles.role.main"),
+    };
+
+    public string LocalizeAuth(AccountAuthType auth) => auth switch
+    {
+        AccountAuthType.CliLogin => T("profiles.auth.cli"),
+        AccountAuthType.OAuth => T("profiles.auth.oauth"),
+        AccountAuthType.EnvKey => T("profiles.auth.env"),
+        _ => T("profiles.auth.none"),
+    };
+
+    public string LocalizeEffort(string? effort) => ModelProfiles.NormalizeEffort(effort) switch
+    {
+        "minimal" => "Minimal",
+        "low" => "Low",
+        "medium" => "Medium",
+        "high" => "High",
+        "max" => "Max",
+        _ => T("profiles.effort.default"),
+    };
+
+    public string LocalizeMode(string? mode) => ModelProfiles.NormalizeMode(mode) switch
+    {
+        "build" => "Build",
+        "plan" => "Plan",
+        _ => T("profiles.mode.default"),
+    };
+
+    public string LocalizeProviderName(string id) =>
+        ModelProfiles.Provider(id)?.Name is { Length: > 0 } name && name != "自定义端点"
+            ? name
+            : T("profiles.provider.custom");
+
+    public string LocalizeProviderHint(string id)
+    {
+        var preset = ModelProfiles.Provider(id);
+        if (preset is null) return string.Empty;
+        return preset.Id switch
+        {
+            "opencode" => T("profiles.provider.opencode.hint"),
+            "claude" => T("profiles.provider.claude.hint"),
+            "codex" => T("profiles.provider.codex.hint"),
+            "anthropic" or "openai" or "deepseek" => T("profiles.provider.api.hint"),
+            "ollama" => T("profiles.provider.ollama.hint"),
+            _ => T("profiles.provider.custom.hint"),
+        };
+    }
+
+    public string LocalizeLogLevel(LogLevel level)
+    {
+        string key = level switch
+        {
+            LogLevel.Success => "diag.filter.success",
+            LogLevel.Warn => "diag.filter.warn",
+            LogLevel.Error => "diag.filter.error",
+            _ => "diag.filter.info",
+        };
+        return T(key);
+    }
 }

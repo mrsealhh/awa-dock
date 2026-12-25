@@ -4,7 +4,7 @@
 <div class="panel-body">
     <div class="panel-head-inline">
         <div class="panel-head-copy">
-            <text class="panel-section-title">代理协作</text>
+            <text class="panel-section-title">@Store.T("agents.title")</text>
             <text class="panel-subtle">@SummaryText()</text>
         </div>
     </div>
@@ -25,19 +25,19 @@
                 <text class="agent-detail">@c.Detail</text>
                 <div class="agent-metrics">
                     <div class="agent-metric">
-                        <text class="agent-metric-label">输入</text>
+                        <text class="agent-metric-label">@Store.T("agents.metric.input")</text>
                         <text class="agent-metric-value">@Fmt(c.TokensIn)</text>
                     </div>
                     <div class="agent-metric">
-                        <text class="agent-metric-label">输出</text>
+                        <text class="agent-metric-label">@Store.T("agents.metric.output")</text>
                         <text class="agent-metric-value">@Fmt(c.TokensOut)</text>
                     </div>
                     <div class="agent-metric">
-                        <text class="agent-metric-label">请求</text>
+                        <text class="agent-metric-label">@Store.T("agents.metric.requests")</text>
                         <text class="agent-metric-value">@c.Requests</text>
                     </div>
                     <div class="agent-metric">
-                        <text class="agent-metric-label">耗时</text>
+                        <text class="agent-metric-label">@Store.T("agents.metric.duration")</text>
                         <text class="agent-metric-value">@c.Duration</text>
                     </div>
                 </div>
@@ -46,7 +46,7 @@
     </div>
 
     <div class="panel-section-head">
-        <text class="panel-section-title">本机可用后端</text>
+        <text class="panel-section-title">@Store.T("agents.backends.title")</text>
         <span class="panel-grow"></span>
         <span class="panel-count">@InstalledCount() / @Store.Backends.Value.Count</span>
     </div>
@@ -60,26 +60,26 @@
                         <text class="backend-name">@b.Name</text>
                         @if (b.IsDemo)
                         {
-                            <span class="backend-tag demo">内置</span>
+                            <span class="backend-tag demo">@Store.T("agents.tag.builtin")</span>
                         }
                         @if (b.Installed)
                         {
-                            <span class="backend-tag ok">可用</span>
+                            <span class="backend-tag ok">@Store.T("agents.tag.available")</span>
                         }
                         else
                         {
-                            <span class="backend-tag off">@(Store.CanRunProcesses ? "未检测到" : "需桌面端")</span>
+                            <span class="backend-tag off">@(Store.CanRunProcesses ? Store.T("agents.tag.missing") : Store.T("agents.tag.desktopOnly"))</span>
                         }
                     </div>
                     <text class="backend-tagline">@b.Tagline</text>
                 </div>
                 @if (b.Installed && Store.ActiveBackendId.Value != b.Id)
                 {
-                    <div class="mini-btn" role="button" tabindex="0" title="设为新会话的默认后端" @onclick="() => Store.SetBackend(b.Id)">默认</div>
+                    <div class="mini-btn" role="button" tabindex="0" title="@Store.T("agents.default.title")" @onclick="() => Store.SetBackend(b.Id)">@Store.T("agents.default")</div>
                 }
                 else if (Store.ActiveBackendId.Value == b.Id)
                 {
-                    <span class="mini-btn mini-btn-on">默认</span>
+                    <span class="mini-btn mini-btn-on">@Store.T("agents.default")</span>
                 }
             </div>
         }
@@ -97,7 +97,7 @@
     {
         var cards = Store.CurrentAgents();
         int sub = cards.Count(c => !c.IsMain);
-        return sub > 0 ? $"主 Agent 与 {sub} 个子 Agent，聚焦当前会话" : "仅主 Agent，尚未委派子任务";
+        return sub > 0 ? Store.FormatT("agents.summary.sub", sub) : Store.T("agents.summary.main");
     }
 
     int InstalledCount() => Store.Backends.Value.Count(b => b.Installed);
@@ -119,6 +119,6 @@
     };
 
     string BackendFoot() => Store.CanRunProcesses
-        ? "桌面端优先通过 ACP 协议直连 OpenCode（opencode acp），实时回流子 Agent 会话；Claude Code / Codex 检测到 ACP 适配器时自动切换。凭据沿用各 CLI 自身登录态，AwaDock 不保存任何密钥。"
-        : "浏览器端仅内置 Demo 后端；NativeAOT 桌面版通过 ACP 协议直连本机 OpenCode，并跟踪子 Agent 会话。";
+        ? Store.T("agents.foot.local")
+        : Store.T("agents.foot.demo");
 }

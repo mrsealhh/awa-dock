@@ -1,50 +1,50 @@
 @namespace AwaDock.Components
 @using AwaDock.Core
 
-<div class="diag-panel" role="region" aria-label="诊断日志中心">
+<div class="diag-panel" role="region" aria-label="@Store.T("diag.center")">
     <div class="diag-summary">
         <span class="diag-summary-ico"><AppIcon Name="activity" Class="ic-sm" /></span>
         <div class="diag-summary-copy">
-            <text class="diag-summary-title">诊断日志中心</text>
+            <text class="diag-summary-title">@Store.T("diag.center")</text>
             <text class="diag-summary-sub">@SummaryText()</text>
         </div>
         <div class="diag-counts">
-            <span class="diag-count diag-count-all"><text>全部 @Counts().Total</text></span>
-            <span class="diag-count diag-count-info"><text>信息 @Counts().Info</text></span>
-            <span class="diag-count diag-count-success"><text>成功 @Counts().Success</text></span>
-            <span class="diag-count diag-count-warn"><text>警告 @Counts().Warn</text></span>
-            <span class="diag-count diag-count-error"><text>错误 @Counts().Error</text></span>
+            <span class="diag-count diag-count-all"><text>@Store.FormatT("diag.count.all", Counts().Total)</text></span>
+            <span class="diag-count diag-count-info"><text>@Store.FormatT("diag.count.info", Counts().Info)</text></span>
+            <span class="diag-count diag-count-success"><text>@Store.FormatT("diag.count.success", Counts().Success)</text></span>
+            <span class="diag-count diag-count-warn"><text>@Store.FormatT("diag.count.warn", Counts().Warn)</text></span>
+            <span class="diag-count diag-count-error"><text>@Store.FormatT("diag.count.error", Counts().Error)</text></span>
         </div>
-        <div class="@NotifyToggleClass()" role="switch" tabindex="0" aria-checked="@(Store.NotificationsEnabled.Value ? "true" : "false")" aria-label="系统通知开关" title="切换系统通知" @onclick="ToggleNotifications">
+        <div class="@NotifyToggleClass()" role="switch" tabindex="0" aria-checked="@(Store.NotificationsEnabled.Value ? "true" : "false")" aria-label="@Store.T("diag.notify.aria")" title="@Store.T("diag.notify.title")" @onclick="ToggleNotifications">
             <span class="diag-toggle-track"><span class="diag-toggle-dot"></span></span>
-            <text>系统通知</text>
+            <text>@Store.T("diag.notify")</text>
         </div>
         <text class="diag-notify-status">@NotifyStatus()</text>
         <div class="diag-actions">
-            <div class="diag-btn diag-refresh" role="button" tabindex="0" title="刷新诊断日志" aria-label="刷新诊断日志" @onclick="Refresh">
+            <div class="diag-btn diag-refresh" role="button" tabindex="0" title="@Store.T("diag.refresh.title")" aria-label="@Store.T("diag.refresh.aria")" @onclick="Refresh">
                 <AppIcon Name="refresh" Class="ic-xs" />
-                <text>刷新</text>
+                <text>@Store.T("diag.refresh")</text>
             </div>
-            <div class="diag-btn diag-clear" role="button" tabindex="0" title="清空全部诊断日志" aria-label="清空诊断日志" @onclick="Clear">
+            <div class="diag-btn diag-clear" role="button" tabindex="0" title="@Store.T("diag.clear.title")" aria-label="@Store.T("diag.clear.aria")" @onclick="Clear">
                 <AppIcon Name="trash" Class="ic-xs" />
-                <text>清空</text>
+                <text>@Store.T("diag.clear")</text>
             </div>
-            <div class="diag-btn diag-export-md" role="button" tabindex="0" title="导出 Markdown 诊断报告" aria-label="导出 Markdown" @onclick="ExportMarkdown">
+            <div class="diag-btn diag-export-md" role="button" tabindex="0" title="@Store.T("diag.exportMd.title")" aria-label="@Store.T("diag.exportMd.aria")" @onclick="ExportMarkdown">
                 <AppIcon Name="file-text" Class="ic-xs" />
-                <text>导出 Markdown</text>
+                <text>@Store.T("diag.exportMd")</text>
             </div>
-            <div class="diag-btn diag-export-json" role="button" tabindex="0" title="导出 JSON 诊断报告" aria-label="导出 JSON" @onclick="ExportJson">
+            <div class="diag-btn diag-export-json" role="button" tabindex="0" title="@Store.T("diag.exportJson.title")" aria-label="@Store.T("diag.exportJson.aria")" @onclick="ExportJson">
                 <AppIcon Name="code" Class="ic-xs" />
-                <text>导出 JSON</text>
+                <text>@Store.T("diag.exportJson")</text>
             </div>
         </div>
     </div>
 
     <div class="diag-toolbar">
-        <div class="diag-filters" role="group" aria-label="按级别筛选">
+        <div class="diag-filters" role="group" aria-label="@Store.T("diag.filters.aria")">
             @foreach (var f in Filters())
             {
-                <div @key="f.Key" class="@("diag-filter " + f.Cls + (IsFilterActive(f.Level) ? " is-active" : ""))" role="button" tabindex="0" title="@("筛选：" + f.Label)" aria-label="@("筛选 " + f.Label)" @onclick="() => SetFilter(f.Level)">
+                <div @key="f.Key" class="@("diag-filter " + f.Cls + (IsFilterActive(f.Level) ? " is-active" : ""))" role="button" tabindex="0" title="@Store.FormatT("diag.filter.title", f.Label)" aria-label="@Store.FormatT("diag.filter.aria", f.Label)" @onclick="() => SetFilter(f.Level)">
                     <span class="@("diag-filter-dot " + f.DotCls)"></span>
                     <text>@f.Label</text>
                     <text class="diag-filter-count">@f.Count</text>
@@ -53,10 +53,10 @@
         </div>
         <div class="diag-search">
             <AppIcon Name="search" Class="ic-xs" />
-            <input class="diag-search-input" value="@Store.DiagnosticsSearch.Value" @oninput="OnSearch" placeholder="搜索日志标题、详情、来源或会话…" />
+            <input class="diag-search-input" value="@Store.DiagnosticsSearch.Value" @oninput="OnSearch" placeholder="@Store.T("diag.search.placeholder")" />
             @if (Store.DiagnosticsSearch.Value.Length > 0)
             {
-                <div class="diag-search-clear" role="button" tabindex="0" title="清空搜索" aria-label="清空搜索" @onclick="ClearSearch">
+                <div class="diag-search-clear" role="button" tabindex="0" title="@Store.T("diag.search.clear.title")" aria-label="@Store.T("diag.search.clear.aria")" @onclick="ClearSearch">
                     <AppIcon Name="x" Class="ic-xs" />
                 </div>
             }
@@ -69,17 +69,17 @@
             <div class="diag-preview-head">
                 <span class="diag-preview-title">
                     <AppIcon Name="file-text" Class="ic-xs" />
-                    <text>导出预览 · @PreviewLabel()</text>
+                    <text>@Store.FormatT("diag.preview.title", PreviewLabel())</text>
                 </span>
                 <span class="diag-grow"></span>
                 <text class="diag-preview-meta">@PreviewMeta()</text>
-                <div class="@("diag-btn diag-copy" + (Store.DiagnosticsCopied.Value ? " is-copied" : ""))" role="button" tabindex="0" title="复制导出内容到剪贴板" aria-label="复制导出内容" @onclick="CopyPreview">
+                <div class="@("diag-btn diag-copy" + (Store.DiagnosticsCopied.Value ? " is-copied" : ""))" role="button" tabindex="0" title="@Store.T("diag.preview.copy.title")" aria-label="@Store.T("diag.preview.copy.aria")" @onclick="CopyPreview">
                     <AppIcon Name="@(Store.DiagnosticsCopied.Value ? "check" : "restore")" Class="ic-xs" />
-                    <text>@(Store.DiagnosticsCopied.Value ? "已复制" : "复制")</text>
+                    <text>@(Store.DiagnosticsCopied.Value ? Store.T("diag.copied") : Store.T("common.copy"))</text>
                 </div>
-                <div class="diag-btn diag-preview-close" role="button" tabindex="0" title="关闭导出预览" aria-label="关闭导出预览" @onclick="Store.CloseDiagnosticsPreview">
+                <div class="diag-btn diag-preview-close" role="button" tabindex="0" title="@Store.T("diag.preview.close.title")" aria-label="@Store.T("diag.preview.close.aria")" @onclick="Store.CloseDiagnosticsPreview">
                     <AppIcon Name="x" Class="ic-xs" />
-                    <text>关闭</text>
+                    <text>@Store.T("common.close")</text>
                 </div>
             </div>
             <div class="diag-preview-code">
@@ -91,7 +91,7 @@
     {
         <div class="diag-empty">
             <span class="diag-empty-ico"><AppIcon Name="@(Store.DiagnosticEntries.Value.Count == 0 ? "list-checks" : "folder-search")" Class="ic-sm" /></span>
-            <text class="diag-empty-title">@(Store.DiagnosticEntries.Value.Count == 0 ? "暂无诊断日志" : "没有匹配的日志")</text>
+            <text class="diag-empty-title">@(Store.DiagnosticEntries.Value.Count == 0 ? Store.T("diag.empty.noLogs") : Store.T("diag.empty.noMatch"))</text>
             <text class="diag-empty-text">@EmptyHint()</text>
         </div>
     }
@@ -103,7 +103,7 @@
                 <div @key="e.Id" class="@RowClass(e)" role="listitem" title="@RowTitle(e)">
                     <text class="diag-row-time">@DiagnosticLog.FormatTime(e.Timestamp)</text>
                     <span class="@("diag-row-dot diag-dot-" + DiagnosticLog.LevelKey(e.Level))"></span>
-                    <span class="@("diag-row-level diag-level-" + DiagnosticLog.LevelKey(e.Level))"><text>@DiagnosticLog.FormatLevel(e.Level)</text></span>
+                    <span class="@("diag-row-level diag-level-" + DiagnosticLog.LevelKey(e.Level))"><text>@Store.LocalizeLogLevel(e.Level)</text></span>
                     <span class="diag-row-source"><text>@e.Source</text></span>
                     <div class="diag-row-copy">
                         <text class="diag-row-title">@e.Title</text>
@@ -137,11 +137,11 @@
         var c = Counts();
         return
         [
-            new("all", "全部", "diag-filter-all", "diag-dot-all", null, c.Total),
-            new("info", "信息", "diag-filter-info", "diag-dot-info", LogLevel.Info, c.Info),
-            new("success", "成功", "diag-filter-success", "diag-dot-success", LogLevel.Success, c.Success),
-            new("warn", "警告", "diag-filter-warn", "diag-dot-warn", LogLevel.Warn, c.Warn),
-            new("error", "错误", "diag-filter-error", "diag-dot-error", LogLevel.Error, c.Error),
+            new("all", Store.T("diag.filter.all"), "diag-filter-all", "diag-dot-all", null, c.Total),
+            new("info", Store.T("diag.filter.info"), "diag-filter-info", "diag-dot-info", LogLevel.Info, c.Info),
+            new("success", Store.T("diag.filter.success"), "diag-filter-success", "diag-dot-success", LogLevel.Success, c.Success),
+            new("warn", Store.T("diag.filter.warn"), "diag-filter-warn", "diag-dot-warn", LogLevel.Warn, c.Warn),
+            new("error", Store.T("diag.filter.error"), "diag-filter-error", "diag-dot-error", LogLevel.Error, c.Error),
         ];
     }
 
@@ -150,16 +150,16 @@
     string SummaryText()
     {
         var c = Counts();
-        return "共 " + c.Total + " 条 · 错误 " + c.Error + " · 警告 " + c.Warn + " · 保留最近 500 条";
+        return Store.FormatT("diag.summary", c.Total, c.Error, c.Warn);
     }
 
     string NotifyToggleClass() => "diag-notify-toggle" + (Store.NotificationsEnabled.Value ? " is-on" : "");
 
     string NotifyStatus()
     {
-        if (!Store.NotificationsEnabled.Value) return "已关闭 · 不发送系统通知";
-        if (Store.SupportsNotifications) return "已开启 · 当前宿主支持系统通知";
-        return "已开启 · 当前宿主不支持系统通知（仅记录日志）";
+        if (!Store.NotificationsEnabled.Value) return Store.T("diag.notify.off");
+        if (Store.SupportsNotifications) return Store.T("diag.notify.on");
+        return Store.T("diag.notify.on.unsupported");
     }
 
     bool HasPreview() => Store.DiagnosticsPreviewText.Value.Length > 0;
@@ -175,8 +175,8 @@
     string EmptyHint()
     {
         if (Store.DiagnosticEntries.Value.Count == 0)
-            return "应用的提示、Agent 回合、文件保存与系统通知记录会显示在这里。";
-        return "当前筛选条件下没有日志，试试切换级别或清空搜索关键词。";
+            return Store.T("diag.empty.hint.noLogs");
+        return Store.T("diag.empty.hint.noMatch");
     }
 
     static string RowClass(DiagnosticEntry e)
@@ -185,18 +185,18 @@
         return "diag-row diag-row-" + key + " diag-level-" + key;
     }
 
-    static string RowTitle(DiagnosticEntry e)
+    string RowTitle(DiagnosticEntry e)
     {
         string meta = MetaText(e);
         string body = string.IsNullOrWhiteSpace(e.Detail) ? e.Title : e.Title + "\n" + e.Detail;
         return meta.Length > 0 ? body + "\n" + meta : body;
     }
 
-    static string MetaText(DiagnosticEntry e)
+    string MetaText(DiagnosticEntry e)
     {
         var parts = new List<string>(2);
-        if (!string.IsNullOrWhiteSpace(e.SessionId)) parts.Add("会话 " + e.SessionId);
-        if (!string.IsNullOrWhiteSpace(e.Workspace)) parts.Add("工作区 " + e.Workspace);
+        if (!string.IsNullOrWhiteSpace(e.SessionId)) parts.Add(Store.FormatT("diag.meta.session", e.SessionId));
+        if (!string.IsNullOrWhiteSpace(e.Workspace)) parts.Add(Store.FormatT("diag.meta.workspace", e.Workspace));
         return string.Join(" · ", parts);
     }
 

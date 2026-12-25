@@ -4,7 +4,7 @@
 <div class="panel-body">
     <div class="panel-head-inline">
         <div class="panel-head-copy">
-            <text class="panel-section-title">会话文件改动</text>
+            <text class="panel-section-title">@Store.T("changes.title")</text>
             <text class="panel-subtle">@DetailLine()</text>
         </div>
         <span class="panel-grow"></span>
@@ -16,8 +16,8 @@
     {
         <div class="panel-empty">
             <div class="panel-empty-ico"><AppIcon Name="file-diff" Class="ic-lg" /></div>
-            <text class="panel-empty-title">还没有文件改动</text>
-            <text class="panel-empty-sub">当前会话的工具调用产生编辑 / 写入后，这里会按文件聚合 Diff 与增删行数；点文件卡片展开或收起。</text>
+            <text class="panel-empty-title">@Store.T("changes.empty.title")</text>
+            <text class="panel-empty-sub">@Store.T("changes.empty.sub")</text>
         </div>
     }
     else
@@ -30,7 +30,7 @@
                         <span class="@ChangeIcoClass(ch)"><AppIcon Name="@(ch.Tool == "write" ? "file-plus" : "pencil")" Class="ic-sm" /></span>
                         <div class="change-copy">
                             <text class="change-path">@ShortPath(ch.Path)</text>
-                            <text class="change-meta">@(ch.Tool == "write" ? "新建文件" : "编辑文件")，@ch.Edits 次改动</text>
+                            <text class="change-meta">@Store.FormatT("changes.meta", ch.Tool == "write" ? Store.T("changes.meta.write") : Store.T("changes.meta.edit"), ch.Edits)</text>
                         </div>
                         <span class="stat-add">+@ch.Added</span>
                         <span class="stat-del">−@ch.Removed</span>
@@ -47,7 +47,7 @@
         </div>
         <div class="panel-foot-note">
             <AppIcon Name="info" Class="ic-xs" />
-            <text>聚合自当前焦点会话的工具调用（edit / write）；仅展示会话内记录，不读取磁盘上后来的修改。</text>
+            <text>@Store.T("changes.foot")</text>
         </div>
     }
 </div>
@@ -85,7 +85,7 @@
     string DetailLine()
     {
         var s = Store.ActiveChat;
-        return s is null ? "未选择会话" : "来自「" + s.Title.Value + "」，" + Changes().Count + " 个文件";
+        return s is null ? Store.T("changes.detail.none") : Store.FormatT("changes.detail", s.Title.Value, Changes().Count);
     }
 
     string ShortPath(string path) => ToolPresenter.ShortPath(path) is { Length: > 0 } p ? p : path;

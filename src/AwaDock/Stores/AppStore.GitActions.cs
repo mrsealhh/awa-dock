@@ -69,16 +69,16 @@ public sealed partial class AppStore
     public void SetGitWorktreeCreateBranch(bool createBranch) => GitWorktreeCreateBranch.Value = createBranch;
 
     public Task StageGitFileAsync(string path) =>
-        RunGitActionAsync("暂存", GitCommands.StageFile(path));
+        RunGitActionAsync(T("git.action.stage"), GitCommands.StageFile(path));
 
     public Task UnstageGitFileAsync(string path) =>
-        RunGitActionAsync("取消暂存", GitCommands.UnstageFile(path));
+        RunGitActionAsync(T("git.action.unstage"), GitCommands.UnstageFile(path));
 
     public Task StageAllGitAsync() =>
-        RunGitActionAsync("全部暂存", GitCommands.StageAll());
+        RunGitActionAsync(T("git.action.stageAll"), GitCommands.StageAll());
 
     public Task UnstageAllGitAsync() =>
-        RunGitActionAsync("全部取消暂存", GitCommands.UnstageAll());
+        RunGitActionAsync(T("git.action.unstageAll"), GitCommands.UnstageAll());
 
     public Task CommitGitAsync(string? message)
     {
@@ -86,17 +86,17 @@ public sealed partial class AppStore
         if (command is null)
         {
             if (GitBusy.Value) return Task.CompletedTask;
-            ShowToast(GitCommands.EmptyCommitMessageError, "warn");
+            ShowToast(T("git.err.commitEmpty"), "warn");
             return Task.CompletedTask;
         }
-        return RunGitActionAsync("提交", command, clearDraftOnSuccess: true);
+        return RunGitActionAsync(T("git.action.commit"), command, clearDraftOnSuccess: true);
     }
 
-    public Task FetchGitAsync() => RunGitActionAsync("抓取", GitCommands.Fetch());
+    public Task FetchGitAsync() => RunGitActionAsync(T("git.action.fetch"), GitCommands.Fetch());
 
-    public Task PullGitAsync() => RunGitActionAsync("拉取", GitCommands.Pull());
+    public Task PullGitAsync() => RunGitActionAsync(T("git.action.pull"), GitCommands.Pull());
 
-    public Task PushGitAsync() => RunGitActionAsync("推送", GitCommands.Push());
+    public Task PushGitAsync() => RunGitActionAsync(T("git.action.push"), GitCommands.Push());
 
     // ---------------------------------------------------------------- partial staging / diff / commit detail
 
@@ -107,17 +107,17 @@ public sealed partial class AppStore
         string? command = GitCommands.GetFileDiffCommand(path, staged);
         if (command is null)
         {
-            ShowToast("无效的文件路径", "warn");
+            ShowToast(T("git.err.invalidPath"), "warn");
             return;
         }
         if (_host is null)
         {
-            ShowToast("当前宿主未初始化，无法查看文件差异", "warn");
+            ShowToast(T("git.err.hostNotInitDiff"), "warn");
             return;
         }
         if (!_host.CanRunProcesses)
         {
-            ShowToast("浏览器演示环境不支持查看文件差异", "info");
+            ShowToast(T("git.err.browserDiff"), "info");
             return;
         }
         string p = path!;
@@ -156,9 +156,9 @@ public sealed partial class AppStore
             if (LooksLikeGitFailure(raw))
             {
                 string err = ClipGitOutput(raw);
-                GitDiffError.Value = err.Length > 0 ? err : "读取差异失败";
+                GitDiffError.Value = err.Length > 0 ? err : T("git.err.diffFailed");
                 GitFileDiff.Value = new GitFileDiffView(path, staged, raw, GitPatch.Empty);
-                if (toastOnFailure) ShowToast("查看差异失败：" + FirstLine(err), "warn");
+                if (toastOnFailure) ShowToast(FormatT("git.err.diffFailedToast", FirstLine(err)), "warn");
                 return;
             }
             GitFileDiff.Value = new GitFileDiffView(path, staged, raw, GitPatch.Parse(raw));
@@ -166,10 +166,10 @@ public sealed partial class AppStore
         catch (Exception ex)
         {
             if (seq != _gitDiffSeq) return;
-            string message = string.IsNullOrWhiteSpace(ex.Message) ? "未知错误" : ex.Message.Trim();
+            string message = string.IsNullOrWhiteSpace(ex.Message) ? T("files.err.unknown") : ex.Message.Trim();
             GitDiffError.Value = message;
             GitFileDiff.Value = new GitFileDiffView(path, staged, string.Empty, GitPatch.Empty);
-            if (toastOnFailure) ShowToast("查看差异失败：" + message, "warn");
+            if (toastOnFailure) ShowToast(FormatT("git.err.diffFailedToast", message), "warn");
         }
         finally
         {
@@ -188,28 +188,28 @@ public sealed partial class AppStore
     async Task ApplyGitHunkAsync(string? path, int hunkIndex, bool unstage)
     {
         if (_disposed) return;
-        string label = unstage ? "取消暂存此块" : "暂存此块";
+        string label = unstage ? T("git.action.unstageHunk") : T("git.action.stageHunk");
         if (GitBusy.Value || GitPartialBusy.Value) return;
         if (_host is null)
         {
-            ShowToast("当前宿主未初始化，无法执行 Git 操作", "warn");
+            ShowToast(T("git.err.hostNotInit"), "warn");
             return;
         }
         if (!_host.CanRunProcesses)
         {
-            ShowToast("浏览器演示环境不支持 Git 写入操作", "info");
+            ShowToast(T("git.err.browserReadonly"), "info");
             return;
         }
         if (!GitCommands.IsSafePath(path))
         {
-            ShowToast("无效的 Git 操作", "warn");
+            ShowToast(T("git.err.invalidOp"), "warn");
             return;
         }
         string p = path!;
         var view = GitFileDiff.Value;
         if (view is null || !string.Equals(view.Path, p, StringComparison.OrdinalIgnoreCase) || view.Staged != unstage)
         {
-            string msg = unstage ? "请先打开已暂存差异" : "请先打开文件差异";
+            string msg = unstage ? T("git.err.needStagedDiff") : T("git.err.needDiff");
             GitDiffError.Value = msg;
             ShowToast(msg, "warn");
             return;
@@ -228,7 +228,7 @@ public sealed partial class AppStore
         if (file is null && view.Patch.Files.Count == 1) file = view.Patch.Files[0];
         if (file is null)
         {
-            string msg = "未找到对应的文件差异，请刷新后重试";
+            string msg = T("git.err.fileDiffMissing");
             GitDiffError.Value = msg;
             ShowToast(msg, "warn");
             return;
@@ -236,7 +236,7 @@ public sealed partial class AppStore
         string? patch = GitPatch.BuildHunkPatch(file, hunkIndex);
         if (patch is null)
         {
-            string msg = "无法生成补丁：Hunk 无效或超过 1 MB 限制";
+            string msg = T("git.err.patchInvalid");
             GitDiffError.Value = msg;
             ShowToast(msg, "warn");
             return;
@@ -244,13 +244,13 @@ public sealed partial class AppStore
         string? command = unstage ? GitCommands.UnstageHunkPatch(patch) : GitCommands.StageHunkPatch(patch);
         if (command is null)
         {
-            GitDiffError.Value = GitCommands.EmptyPatchError;
-            ShowToast(GitCommands.EmptyPatchError, "warn");
+            GitDiffError.Value = T("git.err.emptyPatch");
+            ShowToast(T("git.err.emptyPatch"), "warn");
             return;
         }
 
         GitPartialBusy.Value = true;
-        GitActionLabel.Value = "正在" + label + "…";
+        GitActionLabel.Value = FormatT("git.action.running", label);
         GitDiffError.Value = string.Empty;
         try
         {
@@ -274,10 +274,10 @@ public sealed partial class AppStore
         }
         catch (Exception ex)
         {
-            string message = string.IsNullOrWhiteSpace(ex.Message) ? "未知错误" : ex.Message.Trim();
+            string message = string.IsNullOrWhiteSpace(ex.Message) ? T("files.err.unknown") : ex.Message.Trim();
             GitActionOutput.Value = ClipGitOutput(message);
-            GitDiffError.Value = label + "失败：" + message;
-            ShowToast(label + "失败：" + message, "warn");
+            GitDiffError.Value = FormatT("git.action.failed", label, message);
+            ShowToast(FormatT("git.action.failed", label, message), "warn");
         }
         finally
         {
@@ -293,17 +293,17 @@ public sealed partial class AppStore
         string? command = GitCommands.GetCommitDetailCommand(sha);
         if (command is null)
         {
-            ShowToast(GitCommands.InvalidCommitRevError, "warn");
+            ShowToast(T("git.err.invalidCommitRev"), "warn");
             return;
         }
         if (_host is null)
         {
-            ShowToast("当前宿主未初始化，无法查看提交详情", "warn");
+            ShowToast(T("git.err.hostNotInitCommit"), "warn");
             return;
         }
         if (!_host.CanRunProcesses)
         {
-            ShowToast("浏览器演示环境不支持查看提交详情", "info");
+            ShowToast(T("git.err.browserCommit"), "info");
             return;
         }
         string rev = sha!;
@@ -320,10 +320,10 @@ public sealed partial class AppStore
             var detail = GitCommands.ParseCommitDetail(raw);
             if (detail.Sha.Length == 0)
             {
-                string err = raw.Trim().Length > 0 ? ClipGitOutput(raw) : "未获取到提交内容";
+                string err = raw.Trim().Length > 0 ? ClipGitOutput(raw) : T("git.err.commitEmptyDetail");
                 GitCommitDetailError.Value = err;
                 GitCommitDetail.Value = null;
-                ShowToast("查看提交详情失败", "warn");
+                ShowToast(T("git.err.commitDetailFailed"), "warn");
                 return;
             }
             GitCommitDetail.Value = detail;
@@ -331,10 +331,10 @@ public sealed partial class AppStore
         catch (Exception ex)
         {
             if (seq != _gitCommitSeq) return;
-            string message = string.IsNullOrWhiteSpace(ex.Message) ? "未知错误" : ex.Message.Trim();
+            string message = string.IsNullOrWhiteSpace(ex.Message) ? T("files.err.unknown") : ex.Message.Trim();
             GitCommitDetailError.Value = message;
             GitCommitDetail.Value = null;
-            ShowToast("查看提交详情失败：" + message, "warn");
+            ShowToast(FormatT("git.err.commitDetailFailedDetail", message), "warn");
         }
         finally
         {
@@ -377,12 +377,12 @@ public sealed partial class AppStore
         if (command is null)
         {
             if (GitBusy.Value) return Task.CompletedTask;
-            GitBranchError.Value = GitCommands.InvalidBranchNameError;
-            ShowToast(GitCommands.InvalidBranchNameError, "warn");
+            GitBranchError.Value = T("git.err.invalidBranchName");
+            ShowToast(T("git.err.invalidBranchName"), "warn");
             return Task.CompletedTask;
         }
         GitBranchError.Value = string.Empty;
-        return RunGitActionAsync("切换分支", command);
+        return RunGitActionAsync(T("git.action.switchBranch"), command);
     }
 
     public Task CreateGitBranchAsync(string? name, bool checkout = true)
@@ -391,12 +391,12 @@ public sealed partial class AppStore
         if (command is null)
         {
             if (GitBusy.Value) return Task.CompletedTask;
-            GitBranchError.Value = GitCommands.InvalidBranchNameError;
-            ShowToast(GitCommands.InvalidBranchNameError, "warn");
+            GitBranchError.Value = T("git.err.invalidBranchName");
+            ShowToast(T("git.err.invalidBranchName"), "warn");
             return Task.CompletedTask;
         }
         GitBranchError.Value = string.Empty;
-        return RunGitActionAsync(checkout ? "创建并切换分支" : "创建分支", command, clearBranchDraftOnSuccess: true);
+        return RunGitActionAsync(checkout ? T("git.action.createAndCheckout") : T("git.action.createBranch"), command, clearBranchDraftOnSuccess: true);
     }
 
     // ---------------------------------------------------------------- worktrees
@@ -406,8 +406,8 @@ public sealed partial class AppStore
         if (GitBusy.Value) return Task.CompletedTask;
         if (!GitCommands.IsValidBranchName(branch))
         {
-            GitWorktreeError.Value = GitCommands.InvalidBranchNameError;
-            ShowToast(GitCommands.InvalidBranchNameError, "warn");
+            GitWorktreeError.Value = T("git.err.invalidBranchName");
+            ShowToast(T("git.err.invalidBranchName"), "warn");
             return Task.CompletedTask;
         }
         string? effectivePath = string.IsNullOrWhiteSpace(path)
@@ -416,12 +416,12 @@ public sealed partial class AppStore
         string? command = GitCommands.CreateWorktree(effectivePath, branch, createBranch);
         if (command is null)
         {
-            GitWorktreeError.Value = GitCommands.InvalidWorktreePathError;
-            ShowToast(GitCommands.InvalidWorktreePathError, "warn");
+            GitWorktreeError.Value = T("git.err.invalidWorktreePath");
+            ShowToast(T("git.err.invalidWorktreePath"), "warn");
             return Task.CompletedTask;
         }
         GitWorktreeError.Value = string.Empty;
-        return RunGitActionAsync("创建工作树", command, clearWorktreeDraftsOnSuccess: true);
+        return RunGitActionAsync(T("git.action.createWorktree"), command, clearWorktreeDraftsOnSuccess: true);
     }
 
     public Task RemoveGitWorktreeAsync(string? path)
@@ -430,12 +430,12 @@ public sealed partial class AppStore
         if (command is null)
         {
             if (GitBusy.Value) return Task.CompletedTask;
-            GitWorktreeError.Value = GitCommands.InvalidWorktreePathError;
-            ShowToast(GitCommands.InvalidWorktreePathError, "warn");
+            GitWorktreeError.Value = T("git.err.invalidWorktreePath");
+            ShowToast(T("git.err.invalidWorktreePath"), "warn");
             return Task.CompletedTask;
         }
         GitWorktreeError.Value = string.Empty;
-        return RunGitActionAsync("移除工作树", command);
+        return RunGitActionAsync(T("git.action.removeWorktree"), command);
     }
 
     /// <summary>把工作区切换到指定工作树路径，并刷新 Git / 文件面板。</summary>
@@ -444,24 +444,24 @@ public sealed partial class AppStore
         if (_disposed || GitBusy.Value) return;
         if (!GitCommands.IsSafePath(path))
         {
-            ShowToast(GitCommands.InvalidWorktreePathError, "warn");
+            ShowToast(T("git.err.invalidWorktreePath"), "warn");
             return;
         }
         if (_host is null)
         {
-            ShowToast("当前宿主未初始化，无法切换工作树", "warn");
+            ShowToast(T("git.err.hostNotInitWorktree"), "warn");
             return;
         }
         if (!_host.CanRunProcesses)
         {
-            ShowToast("浏览器演示环境不支持切换工作树", "info");
+            ShowToast(T("git.err.browserWorktree"), "info");
             return;
         }
         string target = path!.Trim();
         Workspace.Value = target;
         SavePrefs();
         ResetWorkspaceFiles();
-        ShowToast("已切换到工作树：" + target, "ok");
+        ShowToast(FormatT("git.toast.switchedWorktree", target), "ok");
         await RefreshGitAfterActionAsync();
     }
 
@@ -477,22 +477,22 @@ public sealed partial class AppStore
         if (GitBusy.Value) return;
         if (_host is null)
         {
-            ShowToast("当前宿主未初始化，无法执行 Git 操作", "warn");
+            ShowToast(T("git.err.hostNotInit"), "warn");
             return;
         }
         if (string.IsNullOrEmpty(command))
         {
-            ShowToast("无效的 Git 操作", "warn");
+            ShowToast(T("git.err.invalidOp"), "warn");
             return;
         }
         if (!_host.CanRunProcesses)
         {
-            ShowToast("浏览器演示环境不支持 Git 写入操作", "info");
+            ShowToast(T("git.err.browserReadonly"), "info");
             return;
         }
 
         GitBusy.Value = true;
-        GitActionLabel.Value = "正在" + label + "…";
+        GitActionLabel.Value = FormatT("git.action.running", label);
         GitActionOutput.Value = string.Empty;
         bool executed = false;
         try
@@ -533,9 +533,9 @@ public sealed partial class AppStore
         catch (Exception ex)
         {
             executed = true;
-            string message = string.IsNullOrWhiteSpace(ex.Message) ? "未知错误" : ex.Message.Trim();
+            string message = string.IsNullOrWhiteSpace(ex.Message) ? T("files.err.unknown") : ex.Message.Trim();
             GitActionOutput.Value = ClipGitOutput(message);
-            ShowToast(label + "失败：" + message, "warn");
+            ShowToast(FormatT("git.action.failed", label, message), "warn");
         }
         finally
         {
