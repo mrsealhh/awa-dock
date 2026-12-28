@@ -56,7 +56,57 @@ public sealed record McpPromptInfo(
     string Name,
     string Title = "",
     string Description = "",
-    int ArgumentsCount = 0);
+    int ArgumentsCount = 0,
+    IReadOnlyList<McpPromptArgument>? Arguments = null)
+{
+    public IReadOnlyList<McpPromptArgument> ArgumentItems => Arguments ?? Array.Empty<McpPromptArgument>();
+}
+
+/// <summary>MCP 提示声明的单个参数（名称、说明、是否必填）。</summary>
+public sealed record McpPromptArgument(string Name, string Description = "", bool Required = false);
+
+/// <summary>resources/read 返回的单个资源内容预览（文本或二进制标记，已裁剪）。</summary>
+public sealed record McpResourceContent(
+    string Uri,
+    string MimeType,
+    string Text,
+    bool IsBinary,
+    bool IsTruncated,
+    int Size,
+    string Error = "")
+{
+    public bool IsOk => Error.Length == 0;
+}
+
+/// <summary>resources/read 调用结果。</summary>
+public sealed record McpResourceReadResult(
+    IReadOnlyList<McpResourceContent> Contents,
+    string Error = "")
+{
+    public bool IsOk => Error.Length == 0;
+    public IReadOnlyList<McpResourceContent> Items => Contents ?? Array.Empty<McpResourceContent>();
+    public McpResourceContent? Primary => Items.Count > 0 ? Items[0] : null;
+
+    public static McpResourceReadResult Failure(string error) =>
+        new(Array.Empty<McpResourceContent>(), McpProtocol.SanitizeText(error, McpProtocol.MaxErrorChars));
+}
+
+/// <summary>prompts/get 返回的单条消息。</summary>
+public sealed record McpPromptMessage(string Role, string Text, string Kind = "text");
+
+/// <summary>prompts/get 调用结果。</summary>
+public sealed record McpPromptResult(
+    string Description,
+    IReadOnlyList<McpPromptMessage> Messages,
+    bool IsTruncated = false,
+    string Error = "")
+{
+    public bool IsOk => Error.Length == 0;
+    public IReadOnlyList<McpPromptMessage> MessageItems => Messages ?? Array.Empty<McpPromptMessage>();
+
+    public static McpPromptResult Failure(string error) =>
+        new(string.Empty, Array.Empty<McpPromptMessage>(), false, McpProtocol.SanitizeText(error, McpProtocol.MaxErrorChars));
+}
 
 /// <summary>一个 MCP 服务器的一次探测结果（纯数据，可缓存展示）。</summary>
 public sealed record McpProbeResult(
@@ -426,6 +476,14 @@ public static class McpProtocol
     public const int MaxHttpHeaders = 32;
     public const int MaxHttpHeaderKeyChars = 80;
     public const int MaxHttpHeaderValueChars = 2048;
+    public const int MaxResourceContentBytes = 128 * 1024;
+    public const int MaxResourceContentChars = 128 * 1024;
+    public const int MaxResourceContents = 8;
+    public const int MaxPromptGetArguments = 32;
+    public const int MaxPromptArgumentValueChars = 4096;
+    public const int MaxPromptMessages = 64;
+    public const int MaxPromptMessageChars = 16 * 1024;
+    public const int MaxPromptContentChars = 64 * 1024;
 
     // ---------------------------------------------------------------- builders
 
@@ -445,6 +503,54 @@ public static class McpProtocol
     public static string ResourcesListRequest(int id, string? cursor = null) => ListRequest(id, "resources/list", cursor);
 
     public static string PromptsListRequest(int id, string? cursor = null) => ListRequest(id, "prompts/list", cursor);
+
+    public static string ResourcesReadRequest(int id, string? uri) =>
+        "{\"jsonrpc\":\"2.0\",\"id\":" + Num(id) + ",\"method\":\"resources/read\",\"params\":{\"uri\":" + J.Quote(CleanResourceUri(uri)) + "}}";
+
+    public static string PromptsGetRequest(int id, string? name, IReadOnlyDictionary<string, string>? arguments = null)
+    {
+        string safeName = SanitizeText(name, MaxCapNameChars);
+        var sb = new StringBuilder();
+        sb.Append("{\"jsonrpc\":\"2.0\",\"id\":").Append(Num(id))
+          .Append(",\"method\":\"prompts/get\",\"params\":{\"name\":").Append(J.Quote(safeName));
+        if (arguments is not null && arguments.Count > 0)
+        {
+            var args = new List<KeyValuePair<string, string>>();
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var pair in arguments)
+            {
+                if (args.Count >= MaxPromptGetArguments) break;
+                string key = SanitizeText(pair.Key, MaxCapNameChars);
+                if (key.Length == 0 || !seen.Add(key)) continue;
+                string value = pair.Value ?? string.Empty;
+                if (value.Length > MaxPromptArgumentValueChars) value = value[..MaxPromptArgumentValueChars];
+                args.Add(new KeyValuePair<string, string>(key, value));
+            }
+            if (args.Count > 1) args.Sort((a, b) => string.CompareOrdinal(a.Key, b.Key));
+            if (args.Count > 0)
+            {
+                sb.Append(",\"arguments\":{");
+                for (int i = 0; i < args.Count; i++)
+                {
+                    if (i > 0) sb.Append(',');
+                    sb.Append(J.Quote(args[i].Key)).Append(':').Append(J.Quote(args[i].Value));
+                }
+                sb.Append('}');
+            }
+        }
+        sb.Append("}}");
+        return sb.ToString();
+    }
+
+    static string CleanResourceUri(string? uri)
+    {
+        string s = (uri ?? string.Empty).Trim();
+        if (s.Length > MaxResourceUriChars) s = s[..MaxResourceUriChars];
+        var sb = new StringBuilder(s.Length);
+        for (int i = 0; i < s.Length; i++)
+            if (!IsUnsafeChar(s[i])) sb.Append(s[i]);
+        return sb.ToString();
+    }
 
     static string ListRequest(int id, string method, string? cursor)
     {
@@ -853,16 +959,22 @@ public static class McpProtocol
                 if (name.Length == 0 || !seen.Add(name)) continue;
                 string title = SanitizeText(J.Str(item, "title"), MaxCapTitleChars);
                 string description = SanitizeText(J.Str(item, "description"), MaxCapDescriptionChars);
-                int argsCount = 0;
+                var argItems = new List<McpPromptArgument>();
                 if (item.TryGetProperty("arguments", out var argsEl) && argsEl.ValueKind == JsonValueKind.Array)
                 {
+                    var seenArgs = new HashSet<string>(StringComparer.Ordinal);
                     foreach (var arg in argsEl.EnumerateArray())
                     {
-                        if (argsCount >= MaxPromptArgs) break;
-                        if (arg.ValueKind == JsonValueKind.Object) argsCount++;
+                        if (argItems.Count >= MaxPromptArgs) break;
+                        if (arg.ValueKind != JsonValueKind.Object) continue;
+                        string argName = SanitizeText(J.Str(arg, "name"), MaxCapNameChars);
+                        if (argName.Length == 0 || !seenArgs.Add(argName)) continue;
+                        string argDesc = SanitizeText(J.Str(arg, "description"), MaxCapDescriptionChars);
+                        bool required = arg.TryGetProperty("required", out var reqEl) && reqEl.ValueKind == JsonValueKind.True;
+                        argItems.Add(new McpPromptArgument(argName, argDesc, required));
                     }
                 }
-                list.Add(new McpPromptInfo(name, title, description, argsCount));
+                list.Add(new McpPromptInfo(name, title, description, argItems.Count, argItems.Count > 0 ? argItems : null));
             }
             string nextCursor = string.Empty;
             if (root.TryGetProperty("nextCursor", out var cursorEl) && cursorEl.ValueKind == JsonValueKind.String)
@@ -878,6 +990,361 @@ public static class McpProtocol
         {
             return false;
         }
+    }
+
+    // ---------------------------------------------------------------- resources/read & prompts/get parsing
+
+    static readonly UTF8Encoding StrictUtf8 = new(false, true);
+
+    static string ClipPreviewText(string? text, int maxChars, out bool truncated)
+    {
+        truncated = false;
+        if (string.IsNullOrEmpty(text) || maxChars <= 0) return string.Empty;
+        if (text!.Length <= maxChars) return text;
+        truncated = true;
+        int len = Math.Max(1, maxChars);
+        if (len > 0 && len < text.Length && char.IsHighSurrogate(text[len - 1])) len--;
+        return text[..len];
+    }
+
+    static bool LooksBinaryMime(string mimeType)
+    {
+        if (string.IsNullOrEmpty(mimeType)) return false;
+        if (mimeType.StartsWith("image/", StringComparison.OrdinalIgnoreCase) ||
+            mimeType.StartsWith("audio/", StringComparison.OrdinalIgnoreCase) ||
+            mimeType.StartsWith("video/", StringComparison.OrdinalIgnoreCase) ||
+            mimeType.StartsWith("font/", StringComparison.OrdinalIgnoreCase))
+            return true;
+        return string.Equals(mimeType, "application/pdf", StringComparison.OrdinalIgnoreCase) ||
+               string.Equals(mimeType, "application/zip", StringComparison.OrdinalIgnoreCase) ||
+               string.Equals(mimeType, "application/octet-stream", StringComparison.OrdinalIgnoreCase) ||
+               string.Equals(mimeType, "application/x-gzip", StringComparison.OrdinalIgnoreCase) ||
+               string.Equals(mimeType, "application/wasm", StringComparison.OrdinalIgnoreCase);
+    }
+
+    static bool LooksBinaryBytes(byte[] bytes, string mimeType)
+    {
+        if (LooksBinaryMime(mimeType)) return true;
+        if (bytes.Length == 0) return false;
+        int sample = Math.Min(bytes.Length, 4096);
+        int controls = 0;
+        for (int i = 0; i < sample; i++)
+        {
+            byte b = bytes[i];
+            if (b == 0) return true;
+            if (b < 0x09 || (b > 0x0D && b < 0x20) || b == 0x7F) controls++;
+        }
+        if (controls * 100 > sample * 10) return true;
+        try
+        {
+            _ = StrictUtf8.GetString(bytes);
+            return false;
+        }
+        catch (Exception)
+        {
+            return true;
+        }
+    }
+
+    static bool TryDecodeBase64Preview(
+        string? blob,
+        int maxBytes,
+        out byte[] bytes,
+        out int totalBytes,
+        out bool truncated,
+        out string error)
+    {
+        bytes = Array.Empty<byte>();
+        totalBytes = 0;
+        truncated = false;
+        error = string.Empty;
+        if (string.IsNullOrWhiteSpace(blob))
+        {
+            error = "资源 blob 为空";
+            return false;
+        }
+        var clean = new StringBuilder(blob!.Length);
+        for (int i = 0; i < blob.Length; i++)
+        {
+            char c = blob[i];
+            if (char.IsWhiteSpace(c)) continue;
+            clean.Append(c);
+        }
+        string s = clean.ToString();
+        if (s.Length == 0)
+        {
+            error = "资源 blob 为空";
+            return false;
+        }
+        int padding = 0;
+        if (s.Length >= 2 && s[^1] == '=' && s[^2] == '=') padding = 2;
+        else if (s[^1] == '=') padding = 1;
+        long est = (long)(s.Length / 4) * 3 - padding;
+        if (est < 0) est = 0;
+        totalBytes = est > int.MaxValue ? int.MaxValue : (int)est;
+
+        int maxInputChars = ((Math.Max(1, maxBytes) + 2) / 3) * 4;
+        string slice = s;
+        if (s.Length > maxInputChars)
+        {
+            truncated = true;
+            int len = maxInputChars - maxInputChars % 4;
+            if (len <= 0) len = maxInputChars;
+            if (len <= 0 || len > s.Length) len = s.Length;
+            slice = s[..len];
+        }
+        try
+        {
+            byte[] decoded = Convert.FromBase64String(slice);
+            if (decoded.Length > maxBytes)
+            {
+                truncated = true;
+                byte[] clipped = new byte[Math.Max(0, maxBytes)];
+                Array.Copy(decoded, clipped, clipped.Length);
+                decoded = clipped;
+            }
+            if (!truncated) totalBytes = decoded.Length;
+            bytes = decoded;
+            return true;
+        }
+        catch (FormatException)
+        {
+            error = "资源 blob 不是有效的 base64 数据";
+            return false;
+        }
+        catch (Exception)
+        {
+            error = "无法解码资源 blob";
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// 解析 resources/read 的 result：支持 text 与 base64 blob；文本 / 二进制预览均按上限裁剪，
+    /// 二进制内容不保留文本（IsBinary = true），单条内容异常记录在 item.Error。
+    /// </summary>
+    public static bool TryParseResourcesReadResult(string? resultJson, out McpResourceReadResult result)
+    {
+        result = McpResourceReadResult.Failure("resources/read 响应格式无效");
+        if (string.IsNullOrWhiteSpace(resultJson) || resultJson!.Length > MaxResponseBytes) return false;
+        try
+        {
+            using var doc = JsonDocument.Parse(resultJson);
+            var root = doc.RootElement;
+            if (root.ValueKind != JsonValueKind.Object) return false;
+            if (!root.TryGetProperty("contents", out var contentsEl) || contentsEl.ValueKind != JsonValueKind.Array) return false;
+            var list = new List<McpResourceContent>();
+            foreach (var item in contentsEl.EnumerateArray())
+            {
+                if (list.Count >= MaxResourceContents) break;
+                if (item.ValueKind != JsonValueKind.Object) continue;
+                string uri = SanitizeText(J.Str(item, "uri"), MaxResourceUriChars);
+                string mime = SanitizeText(J.Str(item, "mimeType"), MaxMimeTypeChars);
+                if (item.TryGetProperty("text", out var textEl) && textEl.ValueKind == JsonValueKind.String)
+                {
+                    string raw = textEl.GetString() ?? string.Empty;
+                    int size = Encoding.UTF8.GetByteCount(raw);
+                    string text = ClipPreviewText(raw, MaxResourceContentChars, out bool truncated);
+                    list.Add(new McpResourceContent(uri, mime, text, false, truncated, size));
+                    continue;
+                }
+                if (item.TryGetProperty("blob", out var blobEl) && blobEl.ValueKind == JsonValueKind.String)
+                {
+                    if (!TryDecodeBase64Preview(blobEl.GetString(), MaxResourceContentBytes, out byte[] bytes, out int totalBytes, out bool truncated, out string error))
+                    {
+                        list.Add(new McpResourceContent(uri, mime, string.Empty, true, false, totalBytes, error));
+                        continue;
+                    }
+                    if (LooksBinaryBytes(bytes, mime))
+                    {
+                        list.Add(new McpResourceContent(uri, mime, string.Empty, true, truncated, totalBytes));
+                        continue;
+                    }
+                    string decoded;
+                    try { decoded = StrictUtf8.GetString(bytes); }
+                    catch (Exception) { decoded = string.Empty; }
+                    string text = ClipPreviewText(decoded, MaxResourceContentChars, out bool textTruncated);
+                    list.Add(new McpResourceContent(uri, mime, text, false, truncated || textTruncated, totalBytes));
+                    continue;
+                }
+                list.Add(new McpResourceContent(uri, mime, string.Empty, true, false, 0, "资源内容缺少 text 或 blob 字段"));
+            }
+            result = new McpResourceReadResult(list, string.Empty);
+            return true;
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+        catch (Exception)
+        {
+            return false;
+        }
+    }
+
+    static string ParsePromptContentJson(JsonElement content, out string kind, out bool truncated)
+    {
+        truncated = false;
+        kind = "text";
+        if (content.ValueKind == JsonValueKind.String)
+            return ClipPreviewText(content.GetString(), MaxPromptMessageChars, out truncated);
+        if (content.ValueKind == JsonValueKind.Array)
+        {
+            var sb = new StringBuilder();
+            string firstKind = string.Empty;
+            bool mixed = false;
+            foreach (var part in content.EnumerateArray())
+            {
+                if (part.ValueKind != JsonValueKind.Object) continue;
+                string partText = ParsePromptContentJson(part, out string partKind, out bool partTruncated);
+                if (partTruncated) truncated = true;
+                if (firstKind.Length == 0) firstKind = partKind;
+                else if (!string.Equals(firstKind, partKind, StringComparison.Ordinal)) mixed = true;
+                if (sb.Length > 0) sb.Append('\n');
+                if (sb.Length + partText.Length > MaxPromptMessageChars)
+                {
+                    int remain = Math.Max(0, MaxPromptMessageChars - sb.Length);
+                    string clipped = ClipPreviewText(partText, remain, out _);
+                    sb.Append(clipped);
+                    truncated = true;
+                    break;
+                }
+                sb.Append(partText);
+            }
+            kind = mixed ? "mixed" : (firstKind.Length > 0 ? firstKind : "text");
+            return sb.ToString();
+        }
+        if (content.ValueKind != JsonValueKind.Object)
+        {
+            kind = "text";
+            return "（空内容）";
+        }
+        string type = SanitizeText(J.Str(content, "type"), 32).ToLowerInvariant();
+        if (type.Length == 0) type = "text";
+        kind = type;
+        switch (type)
+        {
+            case "text":
+            {
+                string raw = J.Str(content, "text");
+                return ClipPreviewText(raw, MaxPromptMessageChars, out truncated);
+            }
+            case "image":
+            case "audio":
+            {
+                string mime = SanitizeText(J.Str(content, "mimeType"), MaxMimeTypeChars);
+                string label = type == "image" ? "图片" : "音频";
+                return mime.Length > 0
+                    ? "[" + label + "内容：" + mime + "，无法以文本预览]"
+                    : "[" + label + "内容，无法以文本预览]";
+            }
+            case "resource":
+            {
+                if (content.TryGetProperty("resource", out var resEl) && resEl.ValueKind == JsonValueKind.Object)
+                {
+                    if (resEl.TryGetProperty("text", out var resText) && resText.ValueKind == JsonValueKind.String)
+                    {
+                        kind = "resource";
+                        return ClipPreviewText(resText.GetString(), MaxPromptMessageChars, out truncated);
+                    }
+                    string uri = SanitizeText(J.Str(resEl, "uri"), MaxResourceUriChars);
+                    string mime = SanitizeText(J.Str(resEl, "mimeType"), MaxMimeTypeChars);
+                    string label = uri.Length > 0 ? uri : "未命名资源";
+                    return mime.Length > 0
+                        ? "[资源：" + label + "（" + mime + "），无文本预览]"
+                        : "[资源：" + label + "，无文本预览]";
+                }
+                return "[资源内容无法预览]";
+            }
+            case "resource_link":
+            {
+                string uri = SanitizeText(J.Str(content, "uri"), MaxResourceUriChars);
+                string name = SanitizeText(J.StrAny(content, "name", "title"), MaxCapNameChars);
+                if (name.Length > 0 && uri.Length > 0) return "[资源链接：" + name + " (" + uri + ")]";
+                if (name.Length > 0) return "[资源链接：" + name + "]";
+                return uri.Length > 0 ? "[资源链接：" + uri + "]" : "[资源链接]";
+            }
+            default:
+                return "[" + SanitizeText(type, 32) + " 内容无法预览]";
+        }
+    }
+
+    /// <summary>
+    /// 解析 prompts/get 的 result：description + messages（role / content）。text 内容保留原文并按总长度裁剪，
+    /// image / audio / resource / resource_link 等非文本内容转为可读占位说明。
+    /// </summary>
+    public static bool TryParsePromptResult(string? resultJson, out McpPromptResult result)
+    {
+        result = McpPromptResult.Failure("prompts/get 响应格式无效");
+        if (string.IsNullOrWhiteSpace(resultJson) || resultJson!.Length > MaxResponseBytes) return false;
+        try
+        {
+            using var doc = JsonDocument.Parse(resultJson);
+            var root = doc.RootElement;
+            if (root.ValueKind != JsonValueKind.Object) return false;
+            if (!root.TryGetProperty("messages", out var msgsEl) || msgsEl.ValueKind != JsonValueKind.Array) return false;
+            string description = SanitizeText(J.Str(root, "description"), MaxDescriptionChars);
+            var messages = new List<McpPromptMessage>();
+            bool truncated = false;
+            int totalChars = 0;
+            foreach (var msg in msgsEl.EnumerateArray())
+            {
+                if (messages.Count >= MaxPromptMessages)
+                {
+                    truncated = true;
+                    break;
+                }
+                if (msg.ValueKind != JsonValueKind.Object) continue;
+                string role = SanitizeText(J.Str(msg, "role"), 32);
+                if (role.Length == 0) role = "unknown";
+                string kind = "text";
+                bool msgTruncated = false;
+                string text;
+                if (msg.TryGetProperty("content", out var contentEl))
+                    text = ParsePromptContentJson(contentEl, out kind, out msgTruncated);
+                else
+                    text = "（空内容）";
+                if (text.Length > MaxPromptMessageChars)
+                {
+                    text = ClipPreviewText(text, MaxPromptMessageChars, out bool clipped);
+                    if (clipped) truncated = true;
+                }
+                if (totalChars + text.Length > MaxPromptContentChars)
+                {
+                    int remain = Math.Max(0, MaxPromptContentChars - totalChars);
+                    text = ClipPreviewText(text, remain, out _);
+                    truncated = true;
+                }
+                totalChars += text.Length;
+                if (msgTruncated) truncated = true;
+                messages.Add(new McpPromptMessage(role, text, kind));
+            }
+            result = new McpPromptResult(description, messages, truncated, string.Empty);
+            return true;
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+        catch (Exception)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>把单次调用（resources/read / prompts/get）的 JSON-RPC 失败转换为面向用户的说明。</summary>
+    public static string DescribeCallFailure(string action, string method, McpRpcParseResult reply)
+    {
+        if (reply.Kind == McpRpcKind.ErrorResponse)
+        {
+            if (reply.ErrorCode == -32601)
+                return action + "不受支持：服务器未实现 " + method;
+            string detail = reply.Error.Length > 0 ? reply.Error : "服务端返回错误";
+            return action + "失败：" + detail;
+        }
+        if (reply.Kind == McpRpcKind.Invalid)
+            return action + "未返回有效响应" + (reply.Error.Length > 0 ? "：" + reply.Error : string.Empty);
+        return action + "未返回有效响应";
     }
 
     // ---------------------------------------------------------------- tools aggregation & result models
@@ -996,12 +1463,15 @@ public static class McpProtocol
             added++;
             if (collected.Count < displayLimit)
             {
-                int args = Math.Max(0, Math.Min(prompt.ArgumentsCount, MaxPromptArgs));
+                var argItems = CleanPromptArguments(prompt.ArgumentItems);
+                int args = Math.Max(Math.Max(0, Math.Min(prompt.ArgumentsCount, MaxPromptArgs)), argItems.Count);
+                if (args > MaxPromptArgs) args = MaxPromptArgs;
                 collected.Add(new McpPromptInfo(
                     name,
                     SanitizeText(prompt.Title, MaxCapTitleChars),
                     SanitizeText(prompt.Description, MaxCapDescriptionChars),
-                    args));
+                    args,
+                    argItems.Count > 0 ? argItems : null));
             }
         }
         return added;
@@ -1041,12 +1511,31 @@ public static class McpProtocol
             if (prompt is null) continue;
             string name = SanitizeText(prompt.Name, MaxCapNameChars);
             if (name.Length == 0 || !seen.Add(name)) continue;
-            int args = Math.Max(0, Math.Min(prompt.ArgumentsCount, MaxPromptArgs));
+            var argItems = CleanPromptArguments(prompt.ArgumentItems);
+            int args = Math.Max(Math.Max(0, Math.Min(prompt.ArgumentsCount, MaxPromptArgs)), argItems.Count);
+            if (args > MaxPromptArgs) args = MaxPromptArgs;
             list.Add(new McpPromptInfo(
                 name,
                 SanitizeText(prompt.Title, MaxCapTitleChars),
                 SanitizeText(prompt.Description, MaxCapDescriptionChars),
-                args));
+                args,
+                argItems.Count > 0 ? argItems : null));
+        }
+        return list;
+    }
+
+    static List<McpPromptArgument> CleanPromptArguments(IReadOnlyList<McpPromptArgument>? arguments)
+    {
+        var list = new List<McpPromptArgument>();
+        if (arguments is null) return list;
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var arg in arguments)
+        {
+            if (list.Count >= MaxPromptArgs) break;
+            if (arg is null) continue;
+            string name = SanitizeText(arg.Name, MaxCapNameChars);
+            if (name.Length == 0 || !seen.Add(name)) continue;
+            list.Add(new McpPromptArgument(name, SanitizeText(arg.Description, MaxCapDescriptionChars), arg.Required));
         }
         return list;
     }

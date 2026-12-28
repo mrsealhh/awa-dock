@@ -9409,3 +9409,327 @@ html, body { background: #111112; }
 .dock-root .settings-tab { height: 36px; border-radius: 8px; font-size: 12.5px; }
 .dock-root .settings-tab.is-active { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
 .dock-root .settings-content { padding: 16px 18px; }
+
+.diag-support-saved { display: flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 8px; background: rgba(47, 180, 136, 0.1); border: 1px solid var(--ok); color: var(--ok); font-size: 11px; margin: 6px 0; word-break: break-all; }
+
+/* ============================== incoming-mcp-read.css (v2.1) ============================== */
+/* MCP resources/read & prompts/get inline preview panels. Uses existing app.css tokens; dark inherits. */
+
+.dock-root .mcp-resource-read,
+.dock-root .mcp-prompt-get {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    height: 22px;
+    padding: 0 8px;
+    border-radius: 8px;
+    border: 1px solid var(--line);
+    background: var(--panel);
+    color: var(--ink-2);
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1;
+    cursor: pointer;
+    white-space: nowrap;
+    user-select: none;
+    transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+}
+
+.dock-root .mcp-resource-read:hover,
+.dock-root .mcp-prompt-get:hover {
+    border-color: var(--accent-line);
+    background: var(--accent-soft);
+    color: var(--run);
+}
+
+.dock-root .mcp-resource-read.is-busy,
+.dock-root .mcp-prompt-get.is-busy {
+    color: var(--run);
+    background: var(--run-bg);
+    border-color: transparent;
+}
+
+.dock-root .mcp-resource-read.is-busy .app-ico,
+.dock-root .mcp-prompt-get.is-busy .app-ico {
+    animation: spin 1s linear infinite;
+}
+
+.dock-root .mcp-resource-read.is-disabled,
+.dock-root .mcp-prompt-get.is-disabled {
+    opacity: 0.55;
+    cursor: default;
+}
+
+.dock-root .mcp-prompt-args-form {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin-top: 4px;
+    padding: 7px;
+    border-radius: 8px;
+    border: 1px solid var(--line);
+    background: var(--panel-2);
+}
+
+.dock-root .mcp-prompt-arg-field {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+}
+
+.dock-root .mcp-prompt-arg-label {
+    flex: 0 0 auto;
+    min-width: 72px;
+    max-width: 42%;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--ink-2);
+    line-height: 1.4;
+    word-break: break-word;
+}
+
+.dock-root .mcp-prompt-arg-input {
+    flex: 1 1 auto;
+    min-width: 0;
+    height: 26px;
+    font-size: 11px;
+}
+
+.dock-root .mcp-prompt-arg-desc {
+    font-size: 11px;
+    color: var(--muted);
+    line-height: 1.45;
+    word-break: break-word;
+}
+
+.dock-root .mcp-preview {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-top: 5px;
+    padding: 7px;
+    border-radius: 8px;
+    border: 1px solid var(--line);
+    background: var(--panel-2);
+    min-width: 0;
+}
+
+.dock-root .mcp-preview-head {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    min-width: 0;
+    color: var(--muted);
+}
+
+.dock-root .mcp-preview-title {
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--ink-2);
+    line-height: 1.4;
+    white-space: nowrap;
+}
+
+.dock-root .mcp-preview-close {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 20px;
+    height: 20px;
+    border-radius: 6px;
+    color: var(--muted);
+    cursor: pointer;
+    flex: 0 0 auto;
+}
+
+.dock-root .mcp-preview-close:hover {
+    background: var(--panel-3);
+    color: var(--ink);
+}
+
+.dock-root .mcp-preview-status {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 11px;
+    color: var(--muted);
+    line-height: 1.5;
+}
+
+.dock-root .mcp-preview-status .app-ico {
+    flex: 0 0 auto;
+}
+
+.dock-root .mcp-preview-error {
+    display: flex;
+    align-items: flex-start;
+    gap: 5px;
+    padding: 6px 8px;
+    border-radius: 8px;
+    background: var(--err-bg);
+    color: var(--err);
+    font-size: 11px;
+    line-height: 1.5;
+}
+
+.dock-root .mcp-preview-error .app-ico {
+    flex: 0 0 auto;
+    margin-top: 2px;
+}
+
+.dock-root .mcp-preview-error-text {
+    flex: 1;
+    min-width: 0;
+    word-break: break-word;
+}
+
+.dock-root .mcp-preview-item {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    min-width: 0;
+}
+
+.dock-root .mcp-preview-meta {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 5px;
+    min-width: 0;
+}
+
+.dock-root .mcp-preview-mime,
+.dock-root .mcp-preview-size,
+.dock-root .mcp-preview-badge {
+    display: inline-flex;
+    align-items: center;
+    height: 18px;
+    padding: 0 6px;
+    border-radius: 7px;
+    border: 1px solid var(--line);
+    background: var(--panel);
+    color: var(--muted);
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1;
+    white-space: nowrap;
+}
+
+.dock-root .mcp-preview-badge {
+    background: var(--warn-bg);
+    border-color: transparent;
+    color: var(--warn);
+}
+
+.dock-root .mcp-preview-truncated {
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--warn);
+    line-height: 1.45;
+    word-break: break-word;
+}
+
+.dock-root .mcp-preview-binary {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    padding: 8px;
+    border-radius: 7px;
+    border: 1px dashed var(--line-2);
+    background: var(--panel);
+    color: var(--muted);
+    font-size: 11px;
+    line-height: 1.5;
+    word-break: break-word;
+}
+
+.dock-root .mcp-preview-body {
+    max-height: 220px;
+    overflow: auto;
+    padding: 7px 8px;
+    border-radius: 7px;
+    border: 1px solid var(--line);
+    background: var(--code-bg);
+    min-width: 0;
+}
+
+.dock-root .mcp-preview-text {
+    display: block;
+    font-family: var(--font-code);
+    font-size: 11px;
+    line-height: 1.55;
+    color: var(--ink-2);
+    white-space: pre-wrap;
+    word-break: break-word;
+}
+
+.dock-root .mcp-prompt-result-desc {
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--ink-2);
+    line-height: 1.5;
+    word-break: break-word;
+}
+
+.dock-root .mcp-prompt-message {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+}
+
+.dock-root .mcp-prompt-role-row {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    min-width: 0;
+}
+
+.dock-root .mcp-prompt-role {
+    display: inline-flex;
+    align-items: center;
+    height: 18px;
+    padding: 0 7px;
+    border-radius: 7px;
+    background: var(--accent-soft);
+    color: var(--accent);
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 1;
+    white-space: nowrap;
+}
+
+.dock-root .mcp-prompt-role-assistant {
+    background: var(--violet-bg);
+    color: var(--violet);
+}
+
+.dock-root .mcp-prompt-role-system {
+    background: var(--warn-bg);
+    color: var(--warn);
+}
+
+.dock-root .mcp-prompt-role-tool,
+.dock-root .mcp-prompt-role-other {
+    background: var(--panel-3);
+    color: var(--ink-2);
+}
+
+.dock-root.dark .mcp-preview,
+.dock-root.dark .mcp-prompt-args-form {
+    background: var(--panel-3);
+    border-color: var(--line-2);
+}
+
+.dock-root.dark .mcp-preview-mime,
+.dock-root.dark .mcp-preview-size,
+.dock-root.dark .mcp-preview-badge {
+    background: var(--panel);
+    border-color: var(--line-2);
+}
+
+.dock-root.dark .mcp-preview-body,
+.dock-root.dark .mcp-preview-binary {
+    border-color: var(--line-2);
+}

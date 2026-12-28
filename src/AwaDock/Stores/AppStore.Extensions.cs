@@ -1175,6 +1175,7 @@ public sealed partial class AppStore
     {
         string key = (name ?? string.Empty).Trim();
         if (key.Length == 0) return;
+        ClearMcpDetailForServer(key);
         if (string.Equals(McpProbeExpanded.Value, key, StringComparison.Ordinal))
             McpProbeExpanded.Value = string.Empty;
         var list = McpProbeResults.Value;
@@ -1207,6 +1208,7 @@ public sealed partial class AppStore
         McpProbeBatchTotal.Value = 0;
         McpProbeError.Value = string.Empty;
         McpProbeExpanded.Value = string.Empty;
+        ClearMcpDetailState();
     }
 
     void InvalidateMcpProbeForMutation(ExtensionsConfigMutation? mutation)

@@ -210,6 +210,7 @@ public sealed partial class AppStore : IDisposable
         if (_disposed) return;
         CancelUpdateTasks();
         FlushEditorDrafts();
+        CancelMcpDetailCts();
         FlushPersistenceAndMarkDisposed();
         SavePrefs();
         foreach (var s in Sessions.Value)

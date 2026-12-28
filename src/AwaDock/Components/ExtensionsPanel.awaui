@@ -217,6 +217,11 @@
                                                                     {
                                                                         <span class="mcp-resource-mime">@res.MimeType</span>
                                                                     }
+                                                                    <span class="panel-grow"></span>
+                                                                    <div class="@McpResourceReadButtonClass(s, res)" role="button" tabindex="0" title="读取资源内容（resources/read）" aria-label="@("读取资源 " + res.Name)" @onclick="() => ReadMcpResource(s.Name, res.Uri)">
+                                                                        <AppIcon Name="file-text" Class="ic-xs" />
+                                                                        <text>@McpResourceReadButtonText(s, res)</text>
+                                                                    </div>
                                                                 </div>
                                                                 @if (res.Title.Length > 0 && !string.Equals(res.Title, res.Name, StringComparison.Ordinal))
                                                                 {
@@ -226,6 +231,80 @@
                                                                 @if (res.Description.Length > 0)
                                                                 {
                                                                     <text class="mcp-resource-desc">@res.Description</text>
+                                                                }
+                                                                @if (IsMcpResourceTarget(s.Name, res.Uri))
+                                                                {
+                                                                    <div class="mcp-preview mcp-resource-preview" role="region" aria-label="@("资源内容预览 " + res.Uri)">
+                                                                        <div class="mcp-preview-head">
+                                                                            <AppIcon Name="file-text" Class="ic-xs" />
+                                                                            <text class="mcp-preview-title">资源内容</text>
+                                                                            <span class="panel-grow"></span>
+                                                                            <div class="mcp-preview-close" role="button" tabindex="0" title="关闭资源预览" aria-label="关闭资源预览" @onclick="CloseMcpResourcePreview">
+                                                                                <AppIcon Name="x" Class="ic-xs" />
+                                                                            </div>
+                                                                        </div>
+                                                                        @if (Store.McpResourceLoading.Value)
+                                                                        {
+                                                                            <div class="mcp-preview-status" role="status">
+                                                                                <AppIcon Name="loader" Class="ic-xs extensions-spin" />
+                                                                                <text>正在读取资源内容…</text>
+                                                                            </div>
+                                                                        }
+                                                                        else if (Store.McpResourceError.Value.Length > 0)
+                                                                        {
+                                                                            <div class="mcp-preview-error" role="alert">
+                                                                                <AppIcon Name="alert" Class="ic-xs" />
+                                                                                <text class="mcp-preview-error-text">@Store.McpResourceError.Value</text>
+                                                                            </div>
+                                                                        }
+                                                                        else if (Store.McpResourcePreview.Value is { } resourcePreview)
+                                                                        {
+                                                                            @if (resourcePreview.Items.Count == 0)
+                                                                            {
+                                                                                <text class="mcp-cap-note">服务器未返回资源内容</text>
+                                                                            }
+                                                                            @foreach (var item in resourcePreview.Items)
+                                                                            {
+                                                                                <div @key="item.Uri" class="mcp-preview-item">
+                                                                                    <div class="mcp-preview-meta">
+                                                                                        <span class="mcp-preview-mime">@McpResourceMimeLabel(res, item)</span>
+                                                                                        @if (item.Size > 0)
+                                                                                        {
+                                                                                            <span class="mcp-preview-size">@McpSizeText(item.Size)</span>
+                                                                                        }
+                                                                                        @if (item.IsBinary)
+                                                                                        {
+                                                                                            <span class="mcp-preview-badge">二进制</span>
+                                                                                        }
+                                                                                        @if (item.IsTruncated)
+                                                                                        {
+                                                                                            <span class="mcp-preview-truncated">内容已截断，仅显示预览</span>
+                                                                                        }
+                                                                                    </div>
+                                                                                    @if (item.Error.Length > 0)
+                                                                                    {
+                                                                                        <div class="mcp-preview-error" role="alert">
+                                                                                            <AppIcon Name="alert" Class="ic-xs" />
+                                                                                            <text class="mcp-preview-error-text">@item.Error</text>
+                                                                                        </div>
+                                                                                    }
+                                                                                    else if (item.IsBinary)
+                                                                                    {
+                                                                                        <div class="mcp-preview-binary" role="status">
+                                                                                            <AppIcon Name="file-text" Class="ic-xs" />
+                                                                                            <text>二进制内容，无法以文本预览</text>
+                                                                                        </div>
+                                                                                    }
+                                                                                    else
+                                                                                    {
+                                                                                        <div class="mcp-preview-body">
+                                                                                            <text class="mcp-preview-text">@item.Text</text>
+                                                                                        </div>
+                                                                                    }
+                                                                                </div>
+                                                                            }
+                                                                        }
+                                                                    </div>
                                                                 }
                                                             </div>
                                                         }
@@ -248,12 +327,90 @@
                                                                 <div class="mcp-cap-row-head">
                                                                     <text class="mcp-prompt-name" title="@prompt.Name">@prompt.Name</text>
                                                                     <span class="mcp-prompt-args">@McpPromptArgsLabel(prompt)</span>
+                                                                    <span class="panel-grow"></span>
+                                                                    <div class="@McpPromptButtonClass(s, prompt)" role="button" tabindex="0" title="获取提示内容（prompts/get）" aria-label="@("获取提示 " + prompt.Name)" @onclick="() => FetchMcpPrompt(s.Name, prompt)">
+                                                                        <AppIcon Name="sparkles" Class="ic-xs" />
+                                                                        <text>@McpPromptButtonText(s, prompt)</text>
+                                                                    </div>
                                                                 </div>
                                                                 @if (prompt.Title.Length > 0 && !string.Equals(prompt.Title, prompt.Name, StringComparison.Ordinal))
                                                                 {
                                                                     <text class="mcp-prompt-title">@prompt.Title</text>
                                                                 }
                                                                 <text class="mcp-prompt-desc">@McpPromptDescription(prompt)</text>
+                                                                @if (prompt.ArgumentItems.Count > 0)
+                                                                {
+                                                                    <div class="mcp-prompt-args-form" role="group" aria-label="@("提示参数 " + prompt.Name)">
+                                                                        @foreach (var arg in prompt.ArgumentItems)
+                                                                        {
+                                                                            <div @key="arg.Name" class="mcp-prompt-arg-field">
+                                                                                <text class="mcp-prompt-arg-label">@arg.Name@(arg.Required ? " *" : "")</text>
+                                                                                <input class="extensions-input mcp-prompt-arg-input" value="@Store.McpPromptArgumentValue(s.Name, prompt.Name, arg.Name)" @oninput="e => OnMcpPromptArgInput(s.Name, prompt.Name, arg.Name, e)" placeholder="@McpPromptArgPlaceholder(arg)" />
+                                                                            </div>
+                                                                            @if (arg.Description.Length > 0)
+                                                                            {
+                                                                                <text @key="@(arg.Name + "-desc")" class="mcp-prompt-arg-desc">@arg.Description</text>
+                                                                            }
+                                                                        }
+                                                                    </div>
+                                                                }
+                                                                @if (IsMcpPromptTarget(s.Name, prompt.Name))
+                                                                {
+                                                                    <div class="mcp-preview mcp-prompt-preview" role="region" aria-label="@("提示内容预览 " + prompt.Name)">
+                                                                        <div class="mcp-preview-head">
+                                                                            <AppIcon Name="sparkles" Class="ic-xs" />
+                                                                            <text class="mcp-preview-title">提示内容</text>
+                                                                            <span class="panel-grow"></span>
+                                                                            <div class="mcp-preview-close" role="button" tabindex="0" title="关闭提示预览" aria-label="关闭提示预览" @onclick="CloseMcpPromptPreview">
+                                                                                <AppIcon Name="x" Class="ic-xs" />
+                                                                            </div>
+                                                                        </div>
+                                                                        @if (Store.McpPromptLoading.Value)
+                                                                        {
+                                                                            <div class="mcp-preview-status" role="status">
+                                                                                <AppIcon Name="loader" Class="ic-xs extensions-spin" />
+                                                                                <text>正在获取提示内容…</text>
+                                                                            </div>
+                                                                        }
+                                                                        else if (Store.McpPromptError.Value.Length > 0)
+                                                                        {
+                                                                            <div class="mcp-preview-error" role="alert">
+                                                                                <AppIcon Name="alert" Class="ic-xs" />
+                                                                                <text class="mcp-preview-error-text">@Store.McpPromptError.Value</text>
+                                                                            </div>
+                                                                        }
+                                                                        else if (Store.McpPromptPreview.Value is { } promptPreview)
+                                                                        {
+                                                                            @if (promptPreview.Description.Length > 0)
+                                                                            {
+                                                                                <text class="mcp-prompt-result-desc">@promptPreview.Description</text>
+                                                                            }
+                                                                            @if (promptPreview.MessageItems.Count == 0)
+                                                                            {
+                                                                                <text class="mcp-cap-note">服务器未返回消息</text>
+                                                                            }
+                                                                            @foreach (var message in promptPreview.MessageItems)
+                                                                            {
+                                                                                <div @key="@(message.Role + "-" + message.Text.Length)" class="mcp-prompt-message">
+                                                                                    <div class="mcp-prompt-role-row">
+                                                                                        <span class="@McpPromptRoleClass(message.Role)">@McpPromptRoleLabel(message.Role)</span>
+                                                                                        @if (message.Kind.Length > 0 && !string.Equals(message.Kind, "text", StringComparison.Ordinal))
+                                                                                        {
+                                                                                            <span class="mcp-preview-badge">@message.Kind</span>
+                                                                                        }
+                                                                                    </div>
+                                                                                    <div class="mcp-preview-body">
+                                                                                        <text class="mcp-preview-text">@message.Text</text>
+                                                                                    </div>
+                                                                                </div>
+                                                                            }
+                                                                            @if (promptPreview.IsTruncated)
+                                                                            {
+                                                                                <span class="mcp-preview-truncated">内容已截断，仅显示预览</span>
+                                                                            }
+                                                                        }
+                                                                    </div>
+                                                                }
                                                             </div>
                                                         }
                                                         @if (probeDetail.PromptItems.Count == 0)
@@ -1093,6 +1250,89 @@
         if (probe.NoteItems.Count > 0) return "prompts/list 未返回可用提示（见上方说明）";
         return "服务器已声明 prompts 能力，但未返回提示";
     }
+
+    // ---------------------------------------------------------------- MCP 资源读取 / 提示获取
+
+    bool IsMcpResourceTarget(string serverName, string uri) =>
+        string.Equals(Store.McpResourcePreviewServer.Value, serverName, StringComparison.Ordinal) &&
+        string.Equals(Store.McpResourcePreviewUri.Value, uri, StringComparison.Ordinal);
+
+    string McpResourceReadButtonClass(McpServer server, McpResourceInfo res)
+    {
+        string cls = "mcp-resource-read";
+        if (Store.McpResourceLoading.Value && IsMcpResourceTarget(server.Name, res.Uri)) cls += " is-busy is-disabled";
+        return cls;
+    }
+
+    string McpResourceReadButtonText(McpServer server, McpResourceInfo res)
+    {
+        if (Store.McpResourceLoading.Value && IsMcpResourceTarget(server.Name, res.Uri)) return "读取中…";
+        if (IsMcpResourceTarget(server.Name, res.Uri) && Store.McpResourcePreview.Value is not null) return "重新读取";
+        return "读取内容";
+    }
+
+    static string McpResourceMimeLabel(McpResourceInfo res, McpResourceContent item) =>
+        item.MimeType.Length > 0 ? item.MimeType : (res.MimeType.Length > 0 ? res.MimeType : "未知类型");
+
+    static string McpSizeText(int size)
+    {
+        if (size < 1024) return size + " 字节";
+        if (size < 1024 * 1024) return (size / 1024) + " KB";
+        return (size / (1024 * 1024)) + " MB";
+    }
+
+    void ReadMcpResource(string serverName, string uri)
+    {
+        if (Store.McpResourceLoading.Value) return;
+        _ = Store.ReadMcpResourceAsync(serverName, uri);
+    }
+
+    void CloseMcpResourcePreview() => Store.CloseMcpResourcePreview();
+
+    bool IsMcpPromptTarget(string serverName, string promptName) =>
+        string.Equals(Store.McpPromptPreviewServer.Value, serverName, StringComparison.Ordinal) &&
+        string.Equals(Store.McpPromptPreviewName.Value, promptName, StringComparison.Ordinal);
+
+    string McpPromptButtonClass(McpServer server, McpPromptInfo prompt)
+    {
+        string cls = "mcp-prompt-get";
+        if (Store.McpPromptLoading.Value) cls += " is-busy is-disabled";
+        return cls;
+    }
+
+    string McpPromptButtonText(McpServer server, McpPromptInfo prompt)
+    {
+        if (Store.McpPromptLoading.Value && IsMcpPromptTarget(server.Name, prompt.Name)) return "获取中…";
+        if (IsMcpPromptTarget(server.Name, prompt.Name) && Store.McpPromptPreview.Value is not null) return "重新获取";
+        return "获取提示";
+    }
+
+    void FetchMcpPrompt(string serverName, McpPromptInfo prompt)
+    {
+        if (Store.McpPromptLoading.Value) return;
+        var args = Store.McpPromptArgumentsFor(serverName, prompt);
+        _ = Store.GetMcpPromptAsync(serverName, prompt.Name, args);
+    }
+
+    void OnMcpPromptArgInput(string serverName, string promptName, string argName, InputEvent e) =>
+        Store.SetMcpPromptArgument(serverName, promptName, argName, e.Value);
+
+    void CloseMcpPromptPreview() => Store.CloseMcpPromptPreview();
+
+    static string McpPromptArgPlaceholder(McpPromptArgument arg) =>
+        arg.Description.Length > 0 ? arg.Description : "输入 " + arg.Name;
+
+    static string McpPromptRoleLabel(string role) => role switch
+    {
+        "user" => "用户",
+        "assistant" => "助手",
+        "system" => "系统",
+        "tool" => "工具",
+        _ => role.Length > 0 ? role : "未知",
+    };
+
+    static string McpPromptRoleClass(string role) =>
+        "mcp-prompt-role mcp-prompt-role-" + (role is "user" or "assistant" or "system" or "tool" ? role : "other");
 
     void SelectMcpDetailTab(string key)
     {

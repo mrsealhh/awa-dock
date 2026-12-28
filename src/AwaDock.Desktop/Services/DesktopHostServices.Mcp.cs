@@ -862,4 +862,199 @@ public sealed partial class DesktopHostServices : IMcpProbeHost
         if (collector.Reply is { } reply) return reply;
         return McpRpcParseResult.Invalid(collector.Error.Length > 0 ? collector.Error : "SSE 响应中没有匹配的 JSON-RPC 消息");
     }
+
+    // ---------------------------------------------------------------- resources/read & prompts/get
+
+    sealed record McpCallOutcome(McpRpcParseResult? Reply, string Error = "")
+    {
+        public bool HasReply => Error.Length == 0 && Reply is not null;
+        public static McpCallOutcome Fail(string error) => new(null, error);
+    }
+
+    static string ValidateCallableMcpServer(McpServer? server, out string transport)
+    {
+        transport = NormalizeProbeTransport(server?.Transport);
+        if (server is null) return "MCP 配置为空";
+        if (!server.Enabled) return "MCP 已禁用，无法访问";
+        if (transport == "local")
+            return ExtensionsCatalog.ValidateCommand(server.Command);
+        if (transport == "remote")
+            return ExtensionsCatalog.ValidateUrl(server.Url);
+        return "不支持的 MCP 传输类型：" + (server.Transport ?? string.Empty);
+    }
+
+    public async Task<McpResourceReadResult> ReadMcpResourceAsync(McpServer server, string uri, CancellationToken ct)
+    {
+        string safeUri = (uri ?? string.Empty).Trim();
+        if (safeUri.Length > McpProtocol.MaxResourceUriChars) safeUri = safeUri[..McpProtocol.MaxResourceUriChars];
+        if (safeUri.Length == 0) return McpResourceReadResult.Failure("资源 URI 不能为空");
+        string validation = ValidateCallableMcpServer(server, out string transport);
+        if (validation.Length > 0) return McpResourceReadResult.Failure(validation);
+        try
+        {
+            Func<int, string> build = id => McpProtocol.ResourcesReadRequest(id, safeUri);
+            McpCallOutcome outcome = transport == "local"
+                ? await CallLocalMcpAsync(server, "读取资源", build, ct).ConfigureAwait(false)
+                : await CallRemoteMcpAsync(server, "读取资源", build, ct).ConfigureAwait(false);
+            if (!outcome.HasReply)
+                return McpResourceReadResult.Failure(string.IsNullOrWhiteSpace(outcome.Error) ? "读取资源失败" : outcome.Error);
+            var reply = outcome.Reply!;
+            if (reply.Kind != McpRpcKind.Response)
+                return McpResourceReadResult.Failure(McpProtocol.DescribeCallFailure("读取资源", "resources/read", reply));
+            if (!McpProtocol.TryParseResourcesReadResult(reply.ResultJson, out var parsed))
+                return McpResourceReadResult.Failure("读取资源失败：resources/read 响应格式无效");
+            return parsed;
+        }
+        catch (Exception ex)
+        {
+            return McpResourceReadResult.Failure("读取资源失败：" + ProbeExceptionText(ex));
+        }
+    }
+
+    public async Task<McpPromptResult> GetMcpPromptAsync(McpServer server, string promptName, IReadOnlyDictionary<string, string>? arguments, CancellationToken ct)
+    {
+        string safeName = McpProtocol.SanitizeText(promptName, McpProtocol.MaxCapNameChars);
+        if (safeName.Length == 0) return McpPromptResult.Failure("提示名称不能为空");
+        string validation = ValidateCallableMcpServer(server, out string transport);
+        if (validation.Length > 0) return McpPromptResult.Failure(validation);
+        try
+        {
+            Func<int, string> build = id => McpProtocol.PromptsGetRequest(id, safeName, arguments);
+            McpCallOutcome outcome = transport == "local"
+                ? await CallLocalMcpAsync(server, "获取提示", build, ct).ConfigureAwait(false)
+                : await CallRemoteMcpAsync(server, "获取提示", build, ct).ConfigureAwait(false);
+            if (!outcome.HasReply)
+                return McpPromptResult.Failure(string.IsNullOrWhiteSpace(outcome.Error) ? "获取提示失败" : outcome.Error);
+            var reply = outcome.Reply!;
+            if (reply.Kind != McpRpcKind.Response)
+                return McpPromptResult.Failure(McpProtocol.DescribeCallFailure("获取提示", "prompts/get", reply));
+            if (!McpProtocol.TryParsePromptResult(reply.ResultJson, out var parsed))
+                return McpPromptResult.Failure("获取提示失败：prompts/get 响应格式无效");
+            return parsed;
+        }
+        catch (Exception ex)
+        {
+            return McpPromptResult.Failure("获取提示失败：" + ProbeExceptionText(ex));
+        }
+    }
+
+    async Task<McpCallOutcome> CallLocalMcpAsync(
+        McpServer server,
+        string action,
+        Func<int, string> buildRequest,
+        CancellationToken ct)
+    {
+        using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeoutCts.CancelAfter(McpProtocol.DefaultTimeoutMs);
+        var token = timeoutCts.Token;
+        Process? process = null;
+        StreamWriter? stdin = null;
+        var stderrTail = new ProbeStderrTail(400);
+        try
+        {
+            var psi = BuildLocalMcpStartInfo(server);
+            process = new Process { StartInfo = psi, EnableRaisingEvents = true };
+            if (!process.Start())
+                return McpCallOutcome.Fail(action + "失败：无法启动本地 MCP 进程：" + (server.Command is { Count: > 0 } ? server.Command[0] : server.Name));
+            stdin = new StreamWriter(process.StandardInput.BaseStream, McpUtf8NoBom) { AutoFlush = true, NewLine = "\n" };
+            var reader = new McpLineReader(process.StandardOutput, McpProtocol.MaxLineChars);
+            _ = DrainProbeStderrAsync(process.StandardError, stderrTail, token);
+            await WriteProbeLineAsync(stdin, McpProtocol.InitializeRequest(1), token).ConfigureAwait(false);
+            var initReply = await WaitForLocalRpcAsync(1, stdin, reader, stderrTail, token).ConfigureAwait(false);
+            if (initReply.Kind != McpRpcKind.Response)
+                return McpCallOutcome.Fail(action + "失败：" + LocalRpcFailureMessage("initialize", initReply));
+            if (!McpProtocol.TryParseInitializeResult(initReply.ResultJson, out _))
+                return McpCallOutcome.Fail(action + "失败：initialize 响应格式无效");
+            await WriteProbeLineAsync(stdin, McpProtocol.InitializedNotification(), token).ConfigureAwait(false);
+            const int requestId = 2;
+            await WriteProbeLineAsync(stdin, buildRequest(requestId), token).ConfigureAwait(false);
+            var reply = await WaitForLocalRpcAsync(requestId, stdin, reader, stderrTail, token).ConfigureAwait(false);
+            return new McpCallOutcome(reply);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            return McpCallOutcome.Fail(action + "已取消");
+        }
+        catch (OperationCanceledException)
+        {
+            string detail = action + "超时（" + (McpProtocol.DefaultTimeoutMs / 1000).ToString(CultureInfo.InvariantCulture) + " 秒）";
+            string tail = stderrTail.Snapshot();
+            if (tail.Length > 0) detail += "；stderr：" + tail;
+            return McpCallOutcome.Fail(detail);
+        }
+        catch (Exception ex)
+        {
+            string message = action + "失败：" + ProbeExceptionText(ex);
+            string tail = stderrTail.Snapshot();
+            if (tail.Length > 0) message += "；stderr：" + tail;
+            return McpCallOutcome.Fail(message);
+        }
+        finally
+        {
+            CleanupLocalMcpProcess(process, stdin);
+        }
+    }
+
+    async Task<McpCallOutcome> CallRemoteMcpAsync(
+        McpServer server,
+        string action,
+        Func<int, string> buildRequest,
+        CancellationToken ct)
+    {
+        using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeoutCts.CancelAfter(McpProtocol.DefaultTimeoutMs);
+        var token = timeoutCts.Token;
+        try
+        {
+            McpRpcParseResult initReply;
+            string? sessionId;
+            using (var response = await SendRemoteMcpAsync(server, McpProtocol.InitializeRequest(1), null, token).ConfigureAwait(false))
+            {
+                if (!response.IsSuccessStatusCode)
+                    return McpCallOutcome.Fail(action + "失败：" + McpProtocol.DescribeHttpError((int)response.StatusCode));
+                sessionId = ReadMcpSessionId(response);
+                initReply = await ReadRemoteRpcAsync(response, 1, token).ConfigureAwait(false);
+            }
+            if (initReply.Kind == McpRpcKind.ErrorResponse)
+                return McpCallOutcome.Fail(action + "失败：initialize 失败：" + initReply.Error);
+            if (initReply.Kind != McpRpcKind.Response)
+                return McpCallOutcome.Fail(action + "失败：initialize 未返回有效响应" + (initReply.Error.Length > 0 ? "：" + initReply.Error : string.Empty));
+            if (!McpProtocol.TryParseInitializeResult(initReply.ResultJson, out _))
+                return McpCallOutcome.Fail(action + "失败：initialize 响应格式无效");
+
+            using (var notifResponse = await SendRemoteMcpAsync(server, McpProtocol.InitializedNotification(), sessionId, token).ConfigureAwait(false))
+            {
+                int code = (int)notifResponse.StatusCode;
+                if (code is 401 or 403 or 429 || code >= 500)
+                    return McpCallOutcome.Fail(action + "失败：notifications/initialized 失败：" + McpProtocol.DescribeHttpError(code));
+            }
+
+            const int requestId = 2;
+            using (var response = await SendRemoteMcpAsync(server, buildRequest(requestId), sessionId, token).ConfigureAwait(false))
+            {
+                if (!response.IsSuccessStatusCode)
+                    return McpCallOutcome.Fail(action + "失败：" + McpProtocol.DescribeHttpError((int)response.StatusCode));
+                string? nextSession = ReadMcpSessionId(response);
+                if (nextSession is not null) sessionId = nextSession;
+                var reply = await ReadRemoteRpcAsync(response, requestId, token).ConfigureAwait(false);
+                return new McpCallOutcome(reply);
+            }
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            return McpCallOutcome.Fail(action + "已取消");
+        }
+        catch (OperationCanceledException)
+        {
+            return McpCallOutcome.Fail(action + "超时（" + (McpProtocol.DefaultTimeoutMs / 1000).ToString(CultureInfo.InvariantCulture) + " 秒）");
+        }
+        catch (HttpRequestException ex)
+        {
+            return McpCallOutcome.Fail(action + "失败：网络请求失败：" + ProbeExceptionText(ex));
+        }
+        catch (Exception ex)
+        {
+            return McpCallOutcome.Fail(action + "失败：" + ProbeExceptionText(ex));
+        }
+    }
 }

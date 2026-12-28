@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 using AwaDock.Core;
@@ -15,4 +16,10 @@ public interface IMcpProbeHost
     /// 超时 / 取消后应清理其启动的子进程与网络请求。
     /// </summary>
     Task<McpProbeResult> ProbeMcpAsync(McpServer server, CancellationToken ct);
+
+    /// <summary>读取指定 MCP 资源内容（resources/read）；错误通过返回结果的 Error 表达，不抛出异常。</summary>
+    Task<McpResourceReadResult> ReadMcpResourceAsync(McpServer server, string uri, CancellationToken ct);
+
+    /// <summary>获取指定 MCP 提示（prompts/get，arguments 可为 null）；错误通过返回结果的 Error 表达，不抛出异常。</summary>
+    Task<McpPromptResult> GetMcpPromptAsync(McpServer server, string promptName, IReadOnlyDictionary<string, string>? arguments, CancellationToken ct);
 }

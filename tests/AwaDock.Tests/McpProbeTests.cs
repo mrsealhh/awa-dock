@@ -32,6 +32,13 @@ public sealed class McpProbeTests
         public int MaxConcurrentProbes;
         public List<string> ProbeOrder { get; } = new();
         public Func<McpServer, CancellationToken, Task<McpProbeResult>>? ProbeHandler;
+        public int ResourceReadCalls;
+        public int PromptGetCalls;
+        public string? LastResourceUri;
+        public string? LastPromptName;
+        public Dictionary<string, string>? LastPromptArguments;
+        public Func<McpServer, string, CancellationToken, Task<McpResourceReadResult>>? ReadResourceHandler;
+        public Func<McpServer, string, IReadOnlyDictionary<string, string>?, CancellationToken, Task<McpPromptResult>>? GetPromptHandler;
 
         public void AddServer(McpServer server) => McpServers.Add(server);
 
@@ -166,6 +173,25 @@ public sealed class McpProbeTests
             if (ProbeHandler is not null) return await ProbeHandler(server, ct).ConfigureAwait(false);
             return McpProtocol.CreateSuccess(server.Name, server.Transport, McpProtocol.ProtocolVersion, server.Name, "fake-1.0",
                 [new McpToolInfo("echo", "回显输入")], 1, 0, 10, DateTimeOffset.Now);
+        }
+
+        public async Task<McpResourceReadResult> ReadMcpResourceAsync(McpServer server, string uri, CancellationToken ct)
+        {
+            Interlocked.Increment(ref ResourceReadCalls);
+            LastResourceUri = uri;
+            if (ReadResourceHandler is not null) return await ReadResourceHandler(server, uri, ct).ConfigureAwait(false);
+            string text = "fake content for " + uri;
+            return new McpResourceReadResult(
+                [new McpResourceContent(uri, "text/plain", text, false, false, Encoding.UTF8.GetByteCount(text))], string.Empty);
+        }
+
+        public async Task<McpPromptResult> GetMcpPromptAsync(McpServer server, string promptName, IReadOnlyDictionary<string, string>? arguments, CancellationToken ct)
+        {
+            Interlocked.Increment(ref PromptGetCalls);
+            LastPromptName = promptName;
+            LastPromptArguments = arguments is null ? null : new Dictionary<string, string>(arguments);
+            if (GetPromptHandler is not null) return await GetPromptHandler(server, promptName, arguments, ct).ConfigureAwait(false);
+            return new McpPromptResult("fake prompt", [new McpPromptMessage("user", "hello " + promptName)], false, string.Empty);
         }
     }
 
@@ -1056,6 +1082,304 @@ public sealed class McpProbeTests
             Assert.Contains("资源 1", TreeText(ByClass(resRow, "mcp-detail-tab").Single()));
             Assert.Contains("is-on", ByClass(resRow, "mcp-detail-tab-resources").Single().Classes);
             Assert.Contains("资源专用服务器", TreeText(ByClass(resRow, "mcp-instructions-text").Single()));
+        }
+        finally
+        {
+            store.Dispose();
+        }
+    }
+
+    [Fact]
+    public async Task DemoHost_ReadResourceAndGetPrompt_ReturnsDeterministicContent()
+    {
+        var host = new DemoHostServices("Browser");
+        var snap = await host.LoadExtensionsAsync(@"C:\demo", CancellationToken.None);
+        var ctx = snap.McpServers.Single(s => s.Name == "context7");
+        var res = await host.ReadMcpResourceAsync(ctx, "context7://libraries", CancellationToken.None);
+        Assert.True(res.IsOk);
+        var item = Assert.Single(res.Items);
+        Assert.False(item.IsBinary);
+        Assert.Contains("libraries", item.Text);
+        Assert.Equal("application/json", item.MimeType);
+        var prompt = await host.GetMcpPromptAsync(ctx, "explain-library", new Dictionary<string, string> { ["libraryId"] = "react" }, CancellationToken.None);
+        Assert.True(prompt.IsOk);
+        Assert.Contains("react", prompt.MessageItems[0].Text);
+        Assert.Equal("user", prompt.MessageItems[0].Role);
+        Assert.Equal("assistant", prompt.MessageItems[1].Role);
+        var bad = await host.ReadMcpResourceAsync(ctx with { Enabled = false }, "context7://libraries", CancellationToken.None);
+        Assert.False(bad.IsOk);
+        Assert.Contains("禁用", bad.Error);
+    }
+
+    static McpProbeResult ReadTestProbe(McpServer server) =>
+        McpProtocol.CreateSuccess(server.Name, server.Transport, McpProtocol.ProtocolVersion, "read-demo", "1.0",
+            [new McpToolInfo("echo", "回显")], 1, 3, 12, DateTimeOffset.Now,
+            capabilities: new McpServerCapabilities(true, true, true),
+            promptsCount: 1,
+            resources:
+            [
+                new McpResourceInfo("res://text", "文本资源", "Text", "文本说明", "text/markdown"),
+                new McpResourceInfo("res://bin", "二进制资源", "Bin", "", "application/octet-stream"),
+                new McpResourceInfo("res://err", "错误资源", "Err", "", "text/plain"),
+            ],
+            prompts:
+            [
+                new McpPromptInfo("explain", "解释", "解释文档库", 2,
+                    [new McpPromptArgument("libraryId", "文档库 ID", true), new McpPromptArgument("version", "版本", false)]),
+            ],
+            resourcePages: 1,
+            promptPages: 1);
+
+    [Fact]
+    public void Panel_ReadsResource_ShowsLoadingTextBinaryErrorAndClose()
+    {
+        var host = new ProbeFakeHost();
+        host.AddServer(Server("ctx", "local"));
+        host.ProbeHandler = (server, ct) => Task.FromResult(ReadTestProbe(server));
+        var gate = new TaskCompletionSource<McpResourceReadResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        host.ReadResourceHandler = async (server, uri, ct) =>
+        {
+            if (uri == "res://text")
+            {
+                var result = await gate.Task.ConfigureAwait(false);
+                return result;
+            }
+            if (uri == "res://bin")
+                return new McpResourceReadResult([new McpResourceContent(uri, "image/png", string.Empty, true, false, 1234)], string.Empty);
+            return McpResourceReadResult.Failure("读取资源失败：连接超时");
+        };
+
+        var (root, store, _) = MountReady(host, ["--tool", "extensions"]);
+        try
+        {
+            var row = RowWith(root, "extensions-mcp-row", "ctx");
+            Assert.True(Click(root, ByClass(row, "mcp-probe-btn").Single()));
+            WaitUntil(root, () => store.CurrentMcpProbe("ctx") is not null && store.McpProbeBusy.Value.Length == 0);
+            row = RowWith(root, "extensions-mcp-row", "ctx");
+            Assert.True(Click(root, ByClass(row, "mcp-tools-toggle").Single()));
+            row = RowWith(root, "extensions-mcp-row", "ctx");
+            Assert.True(Click(root, ByClass(row, "mcp-detail-tab-resources").Single()));
+            row = RowWith(root, "extensions-mcp-row", "ctx");
+            Assert.Equal(3, ByClass(row, "mcp-resource-read").Count);
+
+            // 读取文本资源：加载态 -> 文本预览 + MIME / 大小 / 截断提示
+            var textRow = RowWith(root, "mcp-resource-row", "文本资源");
+            Assert.Contains("读取内容", TreeText(ByClass(textRow, "mcp-resource-read").Single()));
+            Assert.True(Click(root, ByClass(textRow, "mcp-resource-read").Single()));
+            WaitUntil(root, () => host.ResourceReadCalls == 1 && store.McpResourceLoading.Value);
+            Assert.Equal("res://text", host.LastResourceUri);
+            textRow = RowWith(root, "mcp-resource-row", "文本资源");
+            Assert.Contains("正在读取资源内容", TreeText(ByClass(textRow, "mcp-preview-status").Single()));
+            Assert.Contains("读取中", TreeText(ByClass(textRow, "mcp-resource-read").Single()));
+
+            string body = "# React 文档\n\nHooks 参考";
+            gate.SetResult(new McpResourceReadResult(
+                [new McpResourceContent("res://text", "text/markdown", body, false, true, Encoding.UTF8.GetByteCount(body))], string.Empty));
+            WaitUntil(root, () => !store.McpResourceLoading.Value && store.McpResourcePreview.Value is not null);
+            textRow = RowWith(root, "mcp-resource-row", "文本资源");
+            Assert.Single(ByClass(textRow, "mcp-resource-preview"));
+            Assert.Contains("text/markdown", TreeText(ByClass(textRow, "mcp-preview-mime").Single()));
+            Assert.Contains("# React 文档", TreeText(ByClass(textRow, "mcp-preview-text").Single()));
+            Assert.Contains("Hooks 参考", TreeText(ByClass(textRow, "mcp-preview-text").Single()));
+            Assert.Contains("已截断", TreeText(ByClass(textRow, "mcp-preview-truncated").Single()));
+            Assert.NotEmpty(ByClass(textRow, "mcp-preview-size"));
+
+            Assert.True(Click(root, ByClass(textRow, "mcp-preview-close").Single()));
+            Assert.Null(store.McpResourcePreview.Value);
+            Assert.Equal(string.Empty, store.McpResourcePreviewUri.Value);
+            Assert.False(store.McpResourceLoading.Value);
+            textRow = RowWith(root, "mcp-resource-row", "文本资源");
+            Assert.Empty(ByClass(textRow, "mcp-resource-preview"));
+
+            // 二进制 blob 占位
+            var binRow = RowWith(root, "mcp-resource-row", "二进制资源");
+            Assert.True(Click(root, ByClass(binRow, "mcp-resource-read").Single()));
+            WaitUntil(root, () => host.ResourceReadCalls == 2 && !store.McpResourceLoading.Value && store.McpResourcePreview.Value is not null);
+            binRow = RowWith(root, "mcp-resource-row", "二进制资源");
+            Assert.Contains("二进制内容，无法以文本预览", TreeText(ByClass(binRow, "mcp-preview-binary").Single()));
+            Assert.Contains("二进制", TreeText(ByClass(binRow, "mcp-preview-badge").Single()));
+            Assert.Contains("image/png", TreeText(ByClass(binRow, "mcp-preview-mime").Single()));
+            Assert.Empty(ByClass(binRow, "mcp-preview-text"));
+
+            // 错误展示并清空 loading / 预览
+            var errRow = RowWith(root, "mcp-resource-row", "错误资源");
+            Assert.True(Click(root, ByClass(errRow, "mcp-resource-read").Single()));
+            WaitUntil(root, () => host.ResourceReadCalls == 3 && !store.McpResourceLoading.Value && store.McpResourceError.Value.Length > 0);
+            errRow = RowWith(root, "mcp-resource-row", "错误资源");
+            Assert.Contains("连接超时", TreeText(ByClass(errRow, "mcp-preview-error").Single()));
+            Assert.Null(store.McpResourcePreview.Value);
+            Assert.False(store.McpResourceLoading.Value);
+        }
+        finally
+        {
+            store.Dispose();
+        }
+    }
+
+    [Fact]
+    public void Panel_GetsPrompt_WithDeclaredArgumentsAndShowsMessages()
+    {
+        var host = new ProbeFakeHost();
+        host.AddServer(Server("ctx", "local"));
+        host.ProbeHandler = (server, ct) => Task.FromResult(ReadTestProbe(server));
+        var gate = new TaskCompletionSource<McpPromptResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        int attempts = 0;
+        host.GetPromptHandler = async (server, name, args, ct) =>
+        {
+            int attempt = Interlocked.Increment(ref attempts);
+            if (attempt == 1) return await gate.Task.ConfigureAwait(false);
+            return McpPromptResult.Failure("获取提示失败：boom");
+        };
+
+        var (root, store, _) = MountReady(host, ["--tool", "extensions"]);
+        try
+        {
+            var row = RowWith(root, "extensions-mcp-row", "ctx");
+            Assert.True(Click(root, ByClass(row, "mcp-probe-btn").Single()));
+            WaitUntil(root, () => store.CurrentMcpProbe("ctx") is not null && store.McpProbeBusy.Value.Length == 0);
+            row = RowWith(root, "extensions-mcp-row", "ctx");
+            Assert.True(Click(root, ByClass(row, "mcp-tools-toggle").Single()));
+            row = RowWith(root, "extensions-mcp-row", "ctx");
+            Assert.True(Click(root, ByClass(row, "mcp-detail-tab-prompts").Single()));
+            row = RowWith(root, "extensions-mcp-row", "ctx");
+            var promptRow = RowWith(root, "mcp-prompt-row", "explain");
+            Assert.Equal(2, ByClass(promptRow, "mcp-prompt-arg-input").Count);
+            Assert.Contains("libraryId", TreeText(promptRow));
+            Assert.Contains("版本", TreeText(promptRow));
+            Assert.Contains("获取提示", TreeText(ByClass(promptRow, "mcp-prompt-get").Single()));
+
+            void TypeInto(Element el, string text)
+            {
+                var input = Assert.IsType<InputElement>(el);
+                Assert.True(input.Focus());
+                Frames(root, 2);
+                input.SelectAll();
+                root.Input.DispatchTextInput(text);
+                Frames(root, 3);
+            }
+            promptRow = RowWith(root, "mcp-prompt-row", "explain");
+            TypeInto(ByClass(promptRow, "mcp-prompt-arg-input")[0], "react");
+            promptRow = RowWith(root, "mcp-prompt-row", "explain");
+            TypeInto(ByClass(promptRow, "mcp-prompt-arg-input")[1], "18");
+            Assert.Equal("react", store.McpPromptArgumentValue("ctx", "explain", "libraryId"));
+            Assert.Equal("18", store.McpPromptArgumentValue("ctx", "explain", "version"));
+
+            promptRow = RowWith(root, "mcp-prompt-row", "explain");
+            Assert.True(Click(root, ByClass(promptRow, "mcp-prompt-get").Single()));
+            WaitUntil(root, () => host.PromptGetCalls == 1 && store.McpPromptLoading.Value);
+            Assert.Equal("explain", host.LastPromptName);
+            Assert.NotNull(host.LastPromptArguments);
+            Assert.Equal("react", host.LastPromptArguments!["libraryId"]);
+            Assert.Equal("18", host.LastPromptArguments!["version"]);
+            promptRow = RowWith(root, "mcp-prompt-row", "explain");
+            Assert.Contains("正在获取提示内容", TreeText(ByClass(promptRow, "mcp-preview-status").Single()));
+            Assert.Contains("获取中", TreeText(ByClass(promptRow, "mcp-prompt-get").Single()));
+
+            gate.SetResult(new McpPromptResult("解释文档库",
+            [
+                new McpPromptMessage("user", "请解释 react 18"),
+                new McpPromptMessage("assistant", "这是文档库说明"),
+                new McpPromptMessage("user", "[图片内容：image/png，无法以文本预览]", "image"),
+            ], true, string.Empty));
+            WaitUntil(root, () => !store.McpPromptLoading.Value && store.McpPromptPreview.Value is not null);
+            promptRow = RowWith(root, "mcp-prompt-row", "explain");
+            Assert.Contains("解释文档库", TreeText(ByClass(promptRow, "mcp-prompt-result-desc").Single()));
+            var messages = ByClass(promptRow, "mcp-prompt-message");
+            Assert.Equal(3, messages.Count);
+            Assert.Contains("请解释 react 18", TreeText(messages[0]));
+            Assert.Contains("用户", TreeText(ByClass(messages[0], "mcp-prompt-role").Single()));
+            Assert.Contains("助手", TreeText(ByClass(messages[1], "mcp-prompt-role").Single()));
+            Assert.Contains("这是文档库说明", TreeText(messages[1]));
+            Assert.Contains("image", TreeText(messages[2]));
+            Assert.Contains("已截断", TreeText(ByClass(promptRow, "mcp-preview-truncated").Single()));
+
+            Assert.True(Click(root, ByClass(promptRow, "mcp-preview-close").Single()));
+            Assert.Null(store.McpPromptPreview.Value);
+            Assert.False(store.McpPromptLoading.Value);
+            promptRow = RowWith(root, "mcp-prompt-row", "explain");
+            Assert.Empty(ByClass(promptRow, "mcp-prompt-preview"));
+
+            // 再次获取：错误展示
+            Assert.True(Click(root, ByClass(promptRow, "mcp-prompt-get").Single()));
+            WaitUntil(root, () => host.PromptGetCalls == 2 && !store.McpPromptLoading.Value && store.McpPromptError.Value.Length > 0);
+            promptRow = RowWith(root, "mcp-prompt-row", "explain");
+            Assert.Contains("boom", TreeText(ByClass(promptRow, "mcp-preview-error").Single()));
+            Assert.Null(store.McpPromptPreview.Value);
+            Assert.False(store.McpPromptLoading.Value);
+        }
+        finally
+        {
+            store.Dispose();
+        }
+    }
+
+    [Fact]
+    public async Task Store_McpReadConcurrentGuard_AndCloseCancelsLateResult()
+    {
+        var host = new ProbeFakeHost();
+        host.AddServer(Server("ctx", "local"));
+        var slowGate = new TaskCompletionSource<McpResourceReadResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        host.ReadResourceHandler = async (server, uri, ct) =>
+        {
+            if (uri == "res://slow") return await slowGate.Task.ConfigureAwait(false);
+            return new McpResourceReadResult([new McpResourceContent(uri, "text/plain", "fast", false, false, 4)], string.Empty);
+        };
+        var (root, store, _) = MountReady(host, ["--tool", "extensions"]);
+        try
+        {
+            var first = store.ReadMcpResourceAsync("ctx", "res://slow");
+            WaitUntil(root, () => host.ResourceReadCalls == 1 && store.McpResourceLoading.Value);
+            Assert.True(store.McpResourceLoading.Value);
+
+            // 并发守卫：资源读取进行中，另一次读取与提示获取都被拦截
+            var blockedRead = await store.ReadMcpResourceAsync("ctx", "res://other");
+            Assert.Null(blockedRead);
+            Assert.Equal(AppStore.McpCallBusyMessage, store.McpResourceError.Value);
+            var blockedPrompt = await store.GetMcpPromptAsync("ctx", "explain", new Dictionary<string, string>());
+            Assert.Null(blockedPrompt);
+            Assert.Equal(AppStore.McpCallBusyMessage, store.McpPromptError.Value);
+            Assert.Equal(1, host.ResourceReadCalls);
+
+            // 关闭预览：取消并清理状态，迟到结果被丢弃
+            store.CloseMcpResourcePreview();
+            Assert.False(store.McpResourceLoading.Value);
+            Assert.Equal(string.Empty, store.McpResourcePreviewServer.Value);
+            Assert.Equal(string.Empty, store.McpResourcePreviewUri.Value);
+            Assert.Null(store.McpResourcePreview.Value);
+            slowGate.SetResult(new McpResourceReadResult([new McpResourceContent("res://slow", "text/plain", "late", false, false, 4)], string.Empty));
+            var late = await first;
+            Assert.Null(late);
+            Assert.Null(store.McpResourcePreview.Value);
+            Assert.False(store.McpResourceLoading.Value);
+
+            // 释放后可以再次读取
+            var fast = await store.ReadMcpResourceAsync("ctx", "res://fast");
+            Assert.NotNull(fast);
+            Assert.True(fast!.IsOk);
+            Assert.Equal("res://fast", store.McpResourcePreviewUri.Value);
+            Assert.Equal("fast", store.McpResourcePreview.Value!.Primary!.Text);
+        }
+        finally
+        {
+            store.Dispose();
+        }
+    }
+
+    [Fact]
+    public async Task Store_McpReadUnsupportedHost_ReportsErrorAndToast()
+    {
+        var host = new ExtensionsOnlyHost();
+        var (root, store, _) = MountReady(host, ["--tool", "extensions"]);
+        try
+        {
+            Assert.False(store.CanProbeMcp);
+            var result = await store.ReadMcpResourceAsync("local-only", "res://x");
+            Assert.Null(result);
+            Assert.Equal(AppStore.McpCallUnsupportedMessage, store.McpResourceError.Value);
+            Assert.Contains("不支持", store.Toast.Value);
+            var prompt = await store.GetMcpPromptAsync("local-only", "explain");
+            Assert.Null(prompt);
+            Assert.Equal(AppStore.McpCallUnsupportedMessage, store.McpPromptError.Value);
         }
         finally
         {
