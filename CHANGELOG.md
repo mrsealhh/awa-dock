@@ -1,5 +1,26 @@
 ﻿# Changelog
 
+## v2.1.0 — 2026-12-28
+
+### 编辑器草稿持久化与全部保存
+- 新增 `AppStore.EditorDrafts.cs`：脏草稿按「工作区 + 相对路径」持久化到 `awadock.editor.drafts.v1`（AOT 安全 JsonSerializerContext），记录文本、基线 hash 与更新时间；400ms 防抖，退出 / 标签切换 / 保存 / 取消 / 重命名 / 删除 / 切换工作区时清理或落盘。
+- 草稿上限 12 条、单条 512 KB、总计 1 MB；启动与切换工作区时恢复当前工作区脏草稿为打开标签并保持未保存状态，磁盘文件已删除时保留草稿并提示覆盖重建。
+- 新增「全部保存」按钮与 `Ctrl+Shift+S`，`SaveAllFilesAsync()` 顺序保存全部脏标签，失败/冲突不阻断其他标签并汇总提示；补充中英文文案。
+
+### MCP 资源读取与 Prompt 获取
+- `McpProtocol` 新增 `resources/read` 与 `prompts/get` 请求构建与结果解析：文本资源、安全 base64 blob 解码（128 KB 预览上限）、二进制 / 截断 / 大小元数据；Prompt 描述、角色消息、非文本占位与参数元数据解析及长度上限。
+- 桌面端 stdio 与 Streamable HTTP/SSE 探测宿主实现资源读取与 Prompt 获取，统一超时、取消、HTTP/协议错误处理；演示宿主提供确定性示例数据。
+- 新增 `AppStore.Mcp.cs` 状态与并发/过期结果保护；ExtensionsPanel 的 Resources / Prompts 页签支持「读取内容」与「获取提示」（含声明参数输入、加载 / 错误 / 截断 / 关闭状态预览）。
+
+### 本地 MCP 网关可执行代理
+- `AwaDock.exe tool-gateway --workspace <path>` 在 `tool_search` 之外新增 `tool_invoke` 元工具：支持 `server/tool`、`mcp:server/tool`、清单 id 与唯一工具名寻址；按需探测上游 `tools/list` 并缓存，拒绝未知 / 歧义 / 禁用工具。
+- 新增 `ToolGatewayUpstream.cs`：从工作区 `opencode.json` 加载已启用上游 MCP 服务器，支持本地 stdio（`initialize → notifications/initialized → tools/call`，结束清理进程树）与远程 Streamable HTTP（会话头、JSON/SSE）；默认 30s 超时、并发上限 4、输出 128 KB 截断。
+- 支持 `notifications/cancelled` 与 `$/cancel_request` 取消；stdout 写入串行化；`tool_invoke` 返回 MCP `CallToolResult` 兼容内容块、`structuredContent` 与截断标记；错误统一转 `isError` 结果不崩溃。
+- CLI 新增 `--invoke-timeout-ms`、`--max-invoke-output`、`--max-concurrent-invokes`；Tool Hub 网关说明同步更新；新增 Fake MCP Server 测试夹具与网关转发 / 限流 / 取消测试。
+
+### 测试与版本
+- 合计 **691 core + 286 headless UI = 977 条全部通过**；版本号升至 v2.1.0。
+
 ## v2.0.1 — 2026-12-28
 
 ### 自动更新修复：一键下载、校验并重启
