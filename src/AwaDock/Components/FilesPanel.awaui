@@ -28,6 +28,11 @@
             <AppIcon Name="trash" Class="ic-xs" />
             <text>@Store.T("files.delete")</text>
         </div>
+        <span class="panel-grow"></span>
+        <div class="@SaveAllButtonClass()" role="button" tabindex="0" title="@Store.T("files.saveAll.title")" aria-label="@Store.T("files.saveAll.aria")" @onclick="SaveAll">
+            <AppIcon Name="check" Class="ic-xs" />
+            <text>@(Store.IsSavingAll.Value ? Store.T("files.savingAll") : Store.T("files.saveAll"))</text>
+        </div>
     </div>
 
     @if (Store.FileOpError.Value.Length > 0)
@@ -466,6 +471,15 @@
 
     string CancelButtonClass() => "files-edit-action files-cancel-btn" + (Store.IsSaving.Value ? " is-disabled" : "");
 
+    string SaveAllButtonClass() =>
+        "files-action-btn files-save-all-btn" + (Store.IsSavingAll.Value || Store.IsSaving.Value || !Store.HasDirtyFileTabs ? " is-disabled" : "");
+
+    void SaveAll()
+    {
+        if (Store.IsSavingAll.Value || Store.IsSaving.Value || !Store.HasDirtyFileTabs) return;
+        _ = Store.SaveAllFilesAsync();
+    }
+
     string ImageCaption(WorkspaceFileContent c) =>
         Store.FormatT("files.image.caption", WorkspaceFiles.ImageContentTypeFor(c.RelativePath), WorkspaceFiles.FormatSize(c.SizeBytes));
 
@@ -741,7 +755,8 @@
         if (!string.Equals(e.Key, "s", StringComparison.OrdinalIgnoreCase)) return;
         if ((e.Modifiers & KeyModifiers.Control) == 0 && !e.HasPrimaryModifier) return;
         e.PreventDefault();
-        SaveEdit();
+        if ((e.Modifiers & KeyModifiers.Shift) != 0) SaveAll();
+        else SaveEdit();
     }
 
     void SaveEdit()

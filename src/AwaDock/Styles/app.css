@@ -7144,6 +7144,15 @@ html, body { background: #111112; }
   cursor: default;
   pointer-events: none;
 }
+.dock-root .files-save-all-btn {
+  border-color: var(--accent-line);
+  color: var(--accent);
+}
+.dock-root .files-save-all-btn:hover {
+  background: var(--accent-soft);
+  border-color: var(--accent-line);
+  color: var(--accent);
+}
 
 /* ── Inline operation form (create / rename / delete confirm) ───────────── */
 .dock-root .files-op-form {

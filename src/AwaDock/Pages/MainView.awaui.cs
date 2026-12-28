@@ -80,6 +80,7 @@ public partial class MainView
         bool shift = (e.Modifiers & KeyModifiers.Shift) != 0;
         bool isK = e.PhysicalKey == PhysicalKey.KeyK || string.Equals(e.Key, "k", StringComparison.OrdinalIgnoreCase);
         bool isP = e.PhysicalKey == PhysicalKey.KeyP || string.Equals(e.Key, "p", StringComparison.OrdinalIgnoreCase);
+        bool isS = e.PhysicalKey == PhysicalKey.KeyS || string.Equals(e.Key, "s", StringComparison.OrdinalIgnoreCase);
         bool isEsc = e.PhysicalKey == PhysicalKey.Escape || e.Key is "Escape" or "Esc";
 
         if (primary && isK && !shift)
@@ -90,6 +91,15 @@ public partial class MainView
         if (primary && isP && shift)
         {
             Store.TogglePalette(PaletteMode.Commands);
+            return;
+        }
+        if (primary && isS && shift)
+        {
+            if (Store.HasDirtyFileTabs && !Store.IsSavingAll.Value && !Store.IsSaving.Value)
+            {
+                e.PreventDefault();
+                _ = Store.SaveAllFilesAsync();
+            }
             return;
         }
         if (isEsc)

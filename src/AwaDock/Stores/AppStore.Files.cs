@@ -24,10 +24,11 @@ public sealed record OpenFileTab(
     bool IsLoading,
     bool IsSaving,
     string SaveError,
-    FileConflictState? Conflict)
+    FileConflictState? Conflict,
+    bool RestoredDraft = false)
 {
-    /// <summary>编辑中且草稿与已保存文本不一致。</summary>
-    public bool IsDirty => IsEditing && !string.Equals(Draft ?? string.Empty, SavedText ?? string.Empty, StringComparison.Ordinal);
+    /// <summary>编辑中且草稿与已保存文本不一致（恢复的缺失文件草稿在保存/取消前保持脏状态）。</summary>
+    public bool IsDirty => IsEditing && (RestoredDraft || !string.Equals(Draft ?? string.Empty, SavedText ?? string.Empty, StringComparison.Ordinal));
 }
 
 /// <summary>保存时检测到的过期写入冲突：携带磁盘最新内容与版本，供界面重新加载 / 覆盖保存 / 继续编辑。</summary>
@@ -55,6 +56,19 @@ public sealed partial class AppStore
     public State<string> ActiveTabId { get; } = new(string.Empty);
     public State<FileConflictState?> FileConflict { get; } = new((FileConflictState?)null);
     public State<string> PendingCloseTabId { get; } = new(string.Empty);
+    public State<bool> IsSavingAll { get; } = new(false);
+
+    /// <summary>是否存在未保存的脏标签（全部保存按钮启用条件）。</summary>
+    public bool HasDirtyFileTabs
+    {
+        get
+        {
+            var tabs = OpenFileTabs.Value;
+            for (int i = 0; i < tabs.Count; i++)
+                if (tabs[i].IsDirty) return true;
+            return false;
+        }
+    }
 
     // 文件操作（新建 / 重命名 / 删除）状态
     public State<bool> FileOpBusy { get; } = new(false);
@@ -242,6 +256,7 @@ public sealed partial class AppStore
             IsLoading = false,
             SaveError = string.Empty,
             Conflict = null,
+            RestoredDraft = false,
         };
         ReplaceTab(updated);
         if (string.Equals(ActiveTabId.Value, updated.Id, StringComparison.Ordinal))
@@ -287,6 +302,7 @@ public sealed partial class AppStore
         var current = TabById(tabId);
         if (current is null) return;
         ApplyLoadedContent(current, content, startEditing: false);
+        SyncEditorDrafts(immediate: true);
     }
 
     // ---------------------------------------------------------------- 文件列表
@@ -428,9 +444,11 @@ public sealed partial class AppStore
         if (string.Equals(ActiveTabId.Value, tabId, StringComparison.Ordinal))
         {
             HydrateActive(reloadImage: true);
+            SyncEditorDrafts(immediate: true);
             return;
         }
         ActivateTab(tabId, reloadImage: true);
+        SyncEditorDrafts(immediate: true);
     }
 
     /// <summary>请求关闭标签：有未保存修改且非强制时记录 PendingCloseTabId 等待确认；保存中禁止关闭。</summary>
@@ -500,7 +518,11 @@ public sealed partial class AppStore
         OpenFileTabs.Value = copy;
         PendingCloseTabId.Value = string.Empty;
         PendingFilePath.Value = string.Empty;
-        if (!wasActive) return;
+        if (!wasActive)
+        {
+            SyncEditorDrafts(immediate: true);
+            return;
+        }
         if (copy.Count == 0)
         {
             ActiveTabId.Value = string.Empty;
@@ -511,6 +533,7 @@ public sealed partial class AppStore
             var next = copy[Math.Min(index, copy.Count - 1)];
             ActivateTab(next.Id, reloadImage: true);
         }
+        SyncEditorDrafts(immediate: true);
     }
 
     // ---------------------------------------------------------------- 文件编辑
@@ -532,10 +555,12 @@ public sealed partial class AppStore
             IsEditing = true,
             SaveError = string.Empty,
             Conflict = null,
+            RestoredDraft = false,
         };
         ReplaceTab(updated);
         PendingFilePath.Value = string.Empty;
         HydrateActive();
+        SyncEditorDrafts(immediate: true);
     }
 
     /// <summary>更新活动标签的编辑草稿并重新计算脏状态。</summary>
@@ -548,6 +573,7 @@ public sealed partial class AppStore
         var updated = tab with { Draft = next, SaveError = string.Empty };
         ReplaceTab(updated);
         HydrateActive();
+        SyncEditorDrafts(immediate: !updated.IsDirty);
     }
 
     /// <summary>放弃活动标签的草稿并退出编辑模式（标签仍保持打开）。</summary>
@@ -556,10 +582,11 @@ public sealed partial class AppStore
         if (_disposed) return;
         var tab = ActiveTab();
         if (tab is null || tab.IsSaving) return;
-        var updated = tab with { IsEditing = false, Draft = string.Empty, SaveError = string.Empty, Conflict = null };
+        var updated = tab with { IsEditing = false, Draft = string.Empty, SaveError = string.Empty, Conflict = null, RestoredDraft = false };
         ReplaceTab(updated);
         PendingFilePath.Value = string.Empty;
         HydrateActive();
+        SyncEditorDrafts(immediate: true);
     }
 
     /// <summary>保存活动标签的编辑草稿（带内容版本校验）：磁盘被外部修改时进入冲突状态而不覆盖。</summary>
@@ -567,6 +594,55 @@ public sealed partial class AppStore
 
     /// <summary>忽略磁盘版本冲突，用当前草稿强制覆盖保存。</summary>
     public Task<bool> OverwriteConflictAsync() => SaveActiveEditAsync(force: true);
+
+    /// <summary>
+    /// 依次保存全部脏标签：单文件失败或冲突不阻断后续保存，失败标签保持脏状态；
+    /// 成功时汇总提示，全部成功返回 true。
+    /// </summary>
+    public async Task<bool> SaveAllFilesAsync()
+    {
+        if (_disposed) return false;
+        if (IsSavingAll.Value) return false;
+        var tabs = OpenFileTabs.Value;
+        for (int i = 0; i < tabs.Count; i++)
+            if (tabs[i].IsSaving) return false;
+        var ids = new List<string>();
+        for (int i = 0; i < tabs.Count; i++)
+        {
+            var t = tabs[i];
+            if (t.IsEditing && t.IsDirty && !t.IsSaving) ids.Add(t.Id);
+        }
+        if (ids.Count == 0) return false;
+
+        IsSavingAll.Value = true;
+        int saved = 0;
+        int failed = 0;
+        try
+        {
+            foreach (string id in ids)
+            {
+                if (_disposed) return false;
+                var tab = TabById(id);
+                if (tab is null || !tab.IsEditing || !tab.IsDirty || tab.IsSaving) continue;
+                bool ok = await SaveTabCoreAsync(id, force: false, notify: false).ConfigureAwait(false);
+                if (_disposed) return false;
+                if (ok) saved++;
+                else failed++;
+            }
+        }
+        finally
+        {
+            if (!_disposed) IsSavingAll.Value = false;
+        }
+        SyncEditorDrafts(immediate: true);
+        if (saved > 0 && failed == 0)
+            ShowToast(FormatT("files.toast.savedAll", saved), "ok");
+        else if (saved == 0 && failed > 0)
+            ShowToast(FormatT("files.toast.saveAllFailed", failed), "warn");
+        else if (saved > 0 && failed > 0)
+            ShowToast(FormatT("files.toast.saveAllMixed", saved, failed), "warn");
+        return failed == 0 && saved > 0;
+    }
 
     /// <summary>冲突时重新加载磁盘版本：丢弃本地草稿并退出编辑，展示磁盘最新内容。</summary>
     public async Task<bool> ReloadConflictFromDiskAsync()
@@ -596,20 +672,35 @@ public sealed partial class AppStore
         if (_disposed) return false;
         var tab = ActiveTab();
         if (tab is null || !tab.IsEditing || tab.IsSaving) return false;
+        return await SaveTabCoreAsync(tab.Id, force, notify: true).ConfigureAwait(false);
+    }
+
+    async Task<bool> SaveTabCoreAsync(string tabId, bool force, bool notify)
+    {
+        if (_disposed) return false;
+        var tab = TabById(tabId);
+        if (tab is null || !tab.IsEditing || tab.IsSaving) return false;
         var content = tab.Content;
         string path = tab.RelativePath;
         if (!CoreWorkspace.IsEditableContent(content))
         {
-            var failed = tab with { SaveError = T("files.err.saveUnsupported") };
-            ReplaceTab(failed);
-            HydrateActive();
+            string unsupported = T("files.err.saveUnsupported");
+            if (notify)
+            {
+                FailTabSave(tab, unsupported, path);
+            }
+            else
+            {
+                ApplyTabFailure(tab, unsupported);
+                RecordFileSaveDiagnostic(false, path, unsupported);
+            }
             return false;
         }
         string draft = tab.Draft ?? string.Empty;
         string validation = CoreWorkspace.ValidateWriteText(draft);
         if (validation.Length > 0)
         {
-            FailTabSave(tab, validation, path);
+            FailTabSave(tab, validation, path, notify);
             return false;
         }
         var host = _host;
@@ -617,7 +708,7 @@ public sealed partial class AppStore
         IWorkspaceWriteHost? writer = host as IWorkspaceWriteHost;
         if (ops is null && writer is null)
         {
-            FailTabSave(tab, T("files.err.saveHostUnsupported"), path);
+            FailTabSave(tab, T("files.err.saveHostUnsupported"), path, notify);
             return false;
         }
 
@@ -638,7 +729,7 @@ public sealed partial class AppStore
                 {
                     string nullMessage = T("files.err.saveFailed");
                     if (current is not null) ApplyTabFailure(current, nullMessage);
-                    ShowToast(nullMessage, "warn");
+                    if (notify) ShowToast(nullMessage, "warn");
                     RecordFileSaveDiagnostic(false, current?.RelativePath ?? path, nullMessage);
                     return false;
                 }
@@ -663,7 +754,7 @@ public sealed partial class AppStore
                         if (string.Equals(ActiveTabId.Value, conflicted.Id, StringComparison.Ordinal))
                             HydrateActive();
                     }
-                    ShowToast(conflictMessage, "warn");
+                    if (notify) ShowToast(conflictMessage, "warn");
                     RecordFileSaveDiagnostic(false, current?.RelativePath ?? path, conflictMessage);
                     return false;
                 }
@@ -671,11 +762,11 @@ public sealed partial class AppStore
                 {
                     string message = string.IsNullOrWhiteSpace(result.Error) ? T("files.err.saveFailed") : result.Error;
                     if (current is not null) ApplyTabFailure(current, message);
-                    ShowToast(message, "warn");
+                    if (notify) ShowToast(message, "warn");
                     RecordFileSaveDiagnostic(false, current?.RelativePath ?? path, message);
                     return false;
                 }
-                return ApplySaveSuccess(tab.Id, draft, result.RelativePath, result.SizeBytes, result.ContentVersion, path);
+                return ApplySaveSuccess(tab.Id, draft, result.RelativePath, result.SizeBytes, result.ContentVersion, path, notify);
             }
             else
             {
@@ -686,11 +777,11 @@ public sealed partial class AppStore
                 {
                     string message = result is null || string.IsNullOrWhiteSpace(result.Error) ? T("files.err.saveFailed") : result.Error;
                     if (current is not null) ApplyTabFailure(current, message);
-                    ShowToast(message, "warn");
+                    if (notify) ShowToast(message, "warn");
                     RecordFileSaveDiagnostic(false, current?.RelativePath ?? path, message);
                     return false;
                 }
-                return ApplySaveSuccess(tab.Id, draft, result.RelativePath, result.SizeBytes, result.ContentVersion, path);
+                return ApplySaveSuccess(tab.Id, draft, result.RelativePath, result.SizeBytes, result.ContentVersion, path, notify);
             }
         }
         catch (Exception ex)
@@ -699,7 +790,7 @@ public sealed partial class AppStore
             string message = FormatT("files.err.saveFailedDetail", string.IsNullOrWhiteSpace(ex.Message) ? T("files.err.unknown") : ex.Message);
             var current = TabById(tab.Id);
             if (current is not null) ApplyTabFailure(current, message);
-            ShowToast(message, "warn");
+            if (notify) ShowToast(message, "warn");
             RecordFileSaveDiagnostic(false, current?.RelativePath ?? path, message);
             return false;
         }
@@ -713,14 +804,14 @@ public sealed partial class AppStore
             HydrateActive();
     }
 
-    void FailTabSave(OpenFileTab tab, string message, string path)
+    void FailTabSave(OpenFileTab tab, string message, string path, bool notify = true)
     {
         ApplyTabFailure(tab, message);
-        ShowToast(message, "warn");
+        if (notify) ShowToast(message, "warn");
         RecordFileSaveDiagnostic(false, path, message);
     }
 
-    bool ApplySaveSuccess(string tabId, string draft, string? resultPath, long resultSize, string? resultVersion, string fallbackPath)
+    bool ApplySaveSuccess(string tabId, string draft, string? resultPath, long resultSize, string? resultVersion, string fallbackPath, bool notify = true)
     {
         var tab = TabById(tabId);
         if (tab is null) return true;
@@ -752,12 +843,14 @@ public sealed partial class AppStore
             IsSaving = false,
             SaveError = string.Empty,
             Conflict = null,
+            RestoredDraft = false,
         };
         ReplaceTab(updated);
         UpdateFileSizeInList(savedPath, size);
         if (string.Equals(ActiveTabId.Value, tabId, StringComparison.Ordinal))
             HydrateActive();
-        ShowToast(FormatT("files.toast.saved", savedPath), "ok");
+        SyncEditorDrafts(immediate: true);
+        if (notify) ShowToast(FormatT("files.toast.saved", savedPath), "ok");
         RecordFileSaveDiagnostic(true, savedPath, null);
         return true;
     }
@@ -772,9 +865,10 @@ public sealed partial class AppStore
         var tab = ActiveTab();
         if (tab is not null && (tab.IsEditing || tab.IsDirty || tab.Conflict is not null))
         {
-            var updated = tab with { IsEditing = false, Draft = string.Empty, SaveError = string.Empty, Conflict = null };
+            var updated = tab with { IsEditing = false, Draft = string.Empty, SaveError = string.Empty, Conflict = null, RestoredDraft = false };
             ReplaceTab(updated);
             HydrateActive();
+            SyncEditorDrafts(immediate: true);
         }
         var existing = TabByPath(target);
         if (existing is not null)
@@ -1100,6 +1194,7 @@ public sealed partial class AppStore
         {
             OpenFileTabs.Value = copy;
             if (activeChanged) HydrateActive(reloadImage: true);
+            SyncEditorDrafts(immediate: true);
         }
     }
 
@@ -1137,6 +1232,7 @@ public sealed partial class AppStore
                 ActivateTab(kept[Math.Min(removedActiveIndex, kept.Count - 1)].Id, reloadImage: true);
             }
         }
+        SyncEditorDrafts(immediate: true);
     }
 
     void UpdateFileSizeInList(string relativePath, long size)
@@ -1272,6 +1368,9 @@ public sealed partial class AppStore
     public void ResetWorkspaceFiles()
     {
         if (_disposed) return;
+        // 先按当前标签所属工作区保存脏草稿（调用方通常已把 Workspace.Value 切到新目录）。
+        SyncEditorDrafts(immediate: true);
+        InvalidateEditorDraftRestore();
         _filesSeq++;
         _filesLoaded = false;
         _filesLoadedWorkspace = string.Empty;
@@ -1286,9 +1385,13 @@ public sealed partial class AppStore
         FilesError.Value = string.Empty;
         FileOpBusy.Value = false;
         FileOpError.Value = string.Empty;
+        IsSavingAll.Value = false;
         ClearLegacyFileState();
         ResetImagePreview();
         ResetDocumentPreview();
+        _editorTabsWorkspace = Workspace.Value ?? string.Empty;
+        if (!string.IsNullOrWhiteSpace(_editorTabsWorkspace))
+            _ = RestoreEditorDraftsForWorkspaceAsync(_editorTabsWorkspace);
         _ = EnsureWorkspaceFilesLoadedAsync(force: true);
     }
 }

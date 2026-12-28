@@ -175,6 +175,7 @@ public sealed partial class AppStore : IDisposable
         if (Dock.Value.VisibleWindows().All(w => w.Kind != WindowKind.Chat || Session(w.RefId) is null) && Session(ActiveChatId.Value) is not null)
             OpenChat(ActiveChatId.Value);
 
+        InitializeEditorDrafts(prefs);
         _ = RefreshGitAsync();
         ScheduleStartupUpdateCheck();
     }
@@ -208,6 +209,7 @@ public sealed partial class AppStore : IDisposable
     {
         if (_disposed) return;
         CancelUpdateTasks();
+        FlushEditorDrafts();
         FlushPersistenceAndMarkDisposed();
         SavePrefs();
         foreach (var s in Sessions.Value)
