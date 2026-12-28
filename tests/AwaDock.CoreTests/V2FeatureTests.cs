@@ -34,9 +34,13 @@ public sealed class V2FeatureTests
         string? list = gw.HandleLine("""{"jsonrpc":"2.0","id":2,"method":"tools/list"}""");
         using (var doc = JsonDocument.Parse(list!))
         {
-            var tools = doc.RootElement.GetProperty("result").GetProperty("tools");
-            Assert.Single(tools.EnumerateArray());
+            var tools = doc.RootElement.GetProperty("result").GetProperty("tools").EnumerateArray().ToList();
+            Assert.Equal(2, tools.Count);
             Assert.Equal("tool_search", tools[0].GetProperty("name").GetString());
+            Assert.Equal("tool_invoke", tools[1].GetProperty("name").GetString());
+            Assert.Equal("object", tools[1].GetProperty("inputSchema").GetProperty("type").GetString());
+            Assert.Equal("string", tools[1].GetProperty("inputSchema").GetProperty("properties").GetProperty("name").GetProperty("type").GetString());
+            Assert.Equal("object", tools[1].GetProperty("inputSchema").GetProperty("properties").GetProperty("arguments").GetProperty("type").GetString());
         }
 
         string? call = gw.HandleLine("""{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"tool_search","arguments":{"query":"git status"}}}""");

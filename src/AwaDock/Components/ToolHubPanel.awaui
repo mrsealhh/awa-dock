@@ -284,7 +284,7 @@
             <div class="toolhub-apply-head">
                 <div class="toolhub-apply-head-copy">
                     <text class="toolhub-apply-title">本地工具网关（MCP stdio）</text>
-                    <text class="toolhub-apply-note">Agent 只看到一个 tool_search 元工具，按需通过 tools/call 从工作区工具索引发现固定工具；配置写入 opencode.json 的 mcp.awadock-tool-gateway 后重启会话生效。</text>
+                    <text class="toolhub-apply-note">Agent 会看到 tool_search 与 tool_invoke 两个元工具：tool_search 按需从工作区工具索引搜索并加载工具定义；tool_invoke 将实际工具调用转发给 opencode.json 中已配置的上游 MCP 服务器（本地 stdio / 远程 Streamable HTTP，支持 server/tool 或唯一工具名、按需 tools/list 发现、超时 30 秒、输出上限 128 KB 截断标记与并发限制）。配置写入 opencode.json 的 mcp.awadock-tool-gateway 后重启会话生效。</text>
                 </div>
                 <span class="toolhub-apply-status"><text>MCP stdio</text></span>
             </div>

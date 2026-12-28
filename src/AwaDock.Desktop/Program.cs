@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
@@ -92,7 +93,9 @@ public static class Program
         }
     }
 
-    static int RunToolGateway(string[] args)
+    static int RunToolGateway(string[] args) => RunToolGatewayAsync(args).GetAwaiter().GetResult();
+
+    static async Task<int> RunToolGatewayAsync(string[] args)
     {
         var enc = new System.Text.UTF8Encoding(false);
         string? workspace = null;
@@ -106,6 +109,12 @@ public static class Program
                 options = (options ?? new ToolGatewayOptions()) with { DefaultLimit = dl };
             else if (args[i] == "--max-limit" && i + 1 < args.Length && int.TryParse(args[++i], out int ml))
                 options = (options ?? new ToolGatewayOptions()) with { MaxLimit = ml };
+            else if (args[i] == "--invoke-timeout-ms" && i + 1 < args.Length && int.TryParse(args[++i], out int timeoutMs))
+                options = (options ?? new ToolGatewayOptions()) with { InvokeTimeoutMs = timeoutMs };
+            else if (args[i] == "--max-invoke-output" && i + 1 < args.Length && int.TryParse(args[++i], out int maxInvokeOutput))
+                options = (options ?? new ToolGatewayOptions()) with { MaxInvokeOutputChars = maxInvokeOutput };
+            else if (args[i] == "--max-concurrent-invokes" && i + 1 < args.Length && int.TryParse(args[++i], out int maxConcurrent))
+                options = (options ?? new ToolGatewayOptions()) with { MaxConcurrentInvokes = maxConcurrent };
         }
         bool includeBuiltIns = Array.IndexOf(args, "--no-builtins") < 0;
         workspace ??= Environment.CurrentDirectory;
@@ -113,37 +122,80 @@ public static class Program
         try
         {
             if (gateway.Manifest.Available)
-                Console.Error.WriteLine($"[{ToolGateway.ServerName}] workspace={workspace} tools={gateway.Entries.Count} manifest={gateway.Manifest.Path}");
+                Console.Error.WriteLine($"[{ToolGateway.ServerName}] workspace={workspace} tools={gateway.Entries.Count} upstream={gateway.UpstreamServers.Count} manifest={gateway.Manifest.Path}");
             else
-                Console.Error.WriteLine($"[{ToolGateway.ServerName}] workspace={workspace} tools={gateway.Entries.Count} manifest unavailable: {gateway.Manifest.Error}");
+                Console.Error.WriteLine($"[{ToolGateway.ServerName}] workspace={workspace} tools={gateway.Entries.Count} upstream={gateway.UpstreamServers.Count} manifest unavailable: {gateway.Manifest.Error}");
+            if (gateway.UpstreamConfigError.Length > 0)
+                Console.Error.WriteLine($"[{ToolGateway.ServerName}] upstream config warning: {gateway.UpstreamConfigError}");
         }
         catch { }
         try
         {
-            using var input = new StreamReader(Console.OpenStandardInput(), enc, detectEncodingFromByteOrderMarks: false, bufferSize: 4096, leaveOpen: false);
-            using var output = new StreamWriter(Console.OpenStandardOutput(), enc, bufferSize: 4096, leaveOpen: false) { AutoFlush = true, NewLine = "\n" };
-            string? line;
-            while ((line = input.ReadLine()) is not null)
+            using var shutdownCts = new CancellationTokenSource();
+            ConsoleCancelEventHandler cancelHandler = (_, e) =>
             {
-                string? response;
-                try
+                e.Cancel = true;
+                try { shutdownCts.Cancel(); } catch { }
+            };
+            Console.CancelKeyPress += cancelHandler;
+            try
+            {
+                using var input = new StreamReader(Console.OpenStandardInput(), enc, detectEncodingFromByteOrderMarks: false, bufferSize: 4096, leaveOpen: false);
+                using var output = new StreamWriter(Console.OpenStandardOutput(), enc, bufferSize: 4096, leaveOpen: false) { AutoFlush = true, NewLine = "\n" };
+                using var writeLock = new SemaphoreSlim(1, 1);
+                var pending = new List<Task>();
+                string? line;
+                while ((line = await input.ReadLineAsync().ConfigureAwait(false)) is not null)
                 {
-                    response = gateway.HandleLine(line);
+                    string captured = line;
+                    pending.Add(ProcessGatewayLineAsync(gateway, captured, output, writeLock, shutdownCts.Token));
+                    if (pending.Count >= 64) pending.RemoveAll(t => t.IsCompleted);
                 }
-                catch (Exception ex)
-                {
-                    try { Console.Error.WriteLine($"[{ToolGateway.ServerName}] error: {ex.Message}"); } catch { }
-                    continue;
-                }
-                if (response is null) continue;
-                output.WriteLine(response);
+                // 输入结束后等待已接收请求完成（tool_invoke 受超时上限约束）；Ctrl+C 会取消正在进行的上游调用。
+                await Task.WhenAll(pending).ConfigureAwait(false);
+                return 0;
             }
-            return 0;
+            finally
+            {
+                try { Console.CancelKeyPress -= cancelHandler; } catch { }
+            }
         }
         catch (Exception ex)
         {
             try { Console.Error.WriteLine($"[{ToolGateway.ServerName}] fatal: {ex.Message}"); } catch { }
             return 2;
+        }
+    }
+
+    static async Task ProcessGatewayLineAsync(ToolGateway gateway, string line, StreamWriter output, SemaphoreSlim writeLock, CancellationToken cancellationToken)
+    {
+        string? response;
+        try
+        {
+            response = await gateway.HandleLineAsync(line, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            try { Console.Error.WriteLine($"[{ToolGateway.ServerName}] error: {ex.Message}"); } catch { }
+            return;
+        }
+        if (response is null) return;
+        try
+        {
+            await writeLock.WaitAsync().ConfigureAwait(false);
+            try
+            {
+                await output.WriteLineAsync(response.AsMemory()).ConfigureAwait(false);
+                await output.FlushAsync().ConfigureAwait(false);
+            }
+            finally
+            {
+                writeLock.Release();
+            }
+        }
+        catch (Exception ex)
+        {
+            try { Console.Error.WriteLine($"[{ToolGateway.ServerName}] write error: {ex.Message}"); } catch { }
         }
     }
 
