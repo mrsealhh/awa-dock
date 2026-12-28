@@ -18,7 +18,7 @@
   <img alt=".NET" src="https://img.shields.io/badge/.NET-10%20%2F%20C%23-512bd4?style=flat-square" />
   <img alt="AwAUI" src="https://img.shields.io/badge/AwAUI-0.3.8-1b6fc9?style=flat-square" />
   <img alt="platform" src="https://img.shields.io/badge/platform-Desktop%20%7C%20WebAssembly-0f766e?style=flat-square" />
-  <img alt="tests" src="https://img.shields.io/badge/tests-666%20core%20%2B%20262%20headless%20UI-22a06b?style=flat-square" />
+  <img alt="tests" src="https://img.shields.io/badge/tests-667%20core%20%2B%20266%20headless%20UI-22a06b?style=flat-square" />
   <img alt="ACP" src="https://img.shields.io/badge/ACP-v1%20stdio%20JSON--RPC-1f6b52?style=flat-square" />
   <img alt="NativeAOT" src="https://img.shields.io/badge/NativeAOT-~22%20MB-d97706?style=flat-square" />
   <img alt="license" src="https://img.shields.io/badge/license-MIT-f0a24a?style=flat-square" />
@@ -27,7 +27,7 @@
 > **Windows 便携版（NativeAOT 单文件，约 22 MB，免安装）**：<https://github.com/mrsealhh/awa-dock/releases/latest/download/AwaDock.exe><br/>
 > **在线演示（浏览器 WebAssembly 离线演示，免安装）**：<https://mrsealhh.github.io/awa-dock/><br/>
 > **Agent Hub 深色演示直达**：<https://mrsealhh.github.io/awa-dock/?dark=1&tool=agents&fresh=1><br/>
-> 当前版本：**v2.0.0** · [更新记录](CHANGELOG.md)
+> 当前版本：**v2.0.1** · [更新记录](CHANGELOG.md)
 
 ![AwaDock 桌面端 · 浅色主界面](docs/assets/screenshot-light-main.png)
 
@@ -139,12 +139,12 @@ AwaDock 面向同时使用多个 AI 编程 Agent 的开发者。它不替代 Age
 - **诊断包导出**：一键生成脱敏后的 Markdown / JSON / ZIP 支持包（ZIP 含 `bundle.md`、`bundle.json`、`manifest.json` 与 SHA-256 清单），包含应用 / 系统 / 工作区摘要、会话 / 扩展 / 模型 / 能力统计、最近错误与警告、有界日志条目；附带额外凭据脱敏、PEM 私钥脱敏、高熵密钥识别、用户目录用户名掩码与长度裁剪；支持面板内预览、复制与保存到本机文档目录。
 - 日志自动脱敏：覆盖 Bearer 令牌、`sk-` / `ghp_` / `github_pat_` 等常见密钥前缀及 `password` / `authorization` 等字段（含引号包裹值）。
 - 桌面端在 Agent 完成 / 失败时发送系统通知（Windows PowerShell 隐藏窗口调用 `NotifyIcon`）；通知开关持久化到 `awadock.notify.enabled.v1`，非 Windows 或失败时安全降级并记录日志。
-- 应用内自动更新（桌面端）：启动约 3 秒后静默检查 GitHub Releases，发现新版本在侧栏与设置页提示；流式下载 `AwaDock.exe` 并校验 `SHA256SUMS.txt`，独立 PowerShell 助手等待旧进程退出后备份、替换、重启，失败自动回滚；支持跳过版本与关闭自动检查；下载强制 HTTPS，上限 512 MB。
+- 应用内自动更新（桌面端）：启动约 3 秒后静默检查 GitHub Releases，发现新版本在侧栏与设置页提示；点击一次「下载更新并自动重启」即自动流式下载 `AwaDock.exe`、校验 GitHub 资产 digest / `SHA256SUMS.txt`、退出并由独立 PowerShell 助手备份、替换、重启（保留原工作目录，失败自动回滚）；支持跳过版本与关闭自动检查；下载强制 HTTPS，上限 512 MB。
 
 ### 主题、国际化与无障碍
 
 - 「浅色晴空 / 深色午夜」双主题：清透白面与低眩光石墨，系统蓝强调，无渐变、无装饰性光晕。
-- 简体中文 / English 双语切换：AOT 安全词条表共 1014 条，中英全量对齐并通过占位符一致性测试；默认 zh-CN，设置页切换即时生效并持久化到 `awadock.lang.v1`。
+- 简体中文 / English 双语切换：AOT 安全词条表共 1023 条，中英全量对齐并通过占位符一致性测试；默认 zh-CN，设置页切换即时生效并持久化到 `awadock.lang.v1`。
 - 外壳、设置、命令面板、会话对话框与主要业务面板均已接入本地化；部分 Core 生成文案仍以中文为主（见「已知限制」）。
 - 可点击区域提供 `role="button"`、`tabindex`、`aria-label` / `title`；补齐 `:focus-visible` 与 `prefers-reduced-motion` 降级。
 
@@ -180,7 +180,7 @@ cd awa-dock
 # 2. 运行桌面端（Debug，默认带 F12 DevTools）
 dotnet run --project src\AwaDock.Desktop\AwaDock.Desktop.csproj
 
-# 3. 运行全部测试（666 条核心 + 262 条无头 UI 集成 = 928 条）
+# 3. 运行全部测试（667 条核心 + 266 条无头 UI 集成 = 933 条）
 dotnet test AwaDock.slnx
 
 # 4. 发布 NativeAOT 单文件（Windows x64，输出 artifacts\AwaDock.exe 与 SHA256SUMS.txt）
@@ -280,7 +280,7 @@ AwaDock 使用 **纯 C# + AwAUI 0.3.8** 从零实现，不套 WebView，不使�
 ```
 ┌──────────────────────────── AwaDock.Core（纯 C#，无 UI / 无第三方依赖）────────────────────────────┐
 │ DockEngine / DockState / DockJson     MarkdownLite     DiffUtil     GitCatalog / GitCommands / GitPatch │
-│ AgentEventParser（OpenCode / Claude / Codex）   ToolPresenter   DemoCatalog   Localization（1014 条） │
+│ AgentEventParser（OpenCode / Claude / Codex）   ToolPresenter   DemoCatalog   Localization（1023 条） │
 │ SessionExport / SessionSearch   TimeTravel   WorkspaceFiles / Operations   ModelProfiles              │
 │ ExtensionsCatalog / McpProtocol / CapabilityLibrary   ToolHub   DiagnosticsLog   UpdateLogic          │
 └───────────────────────────────────────────────────────────────────────────────────────────────────────┘
@@ -313,9 +313,9 @@ awa-dock/
 │  ├─ AwaDock.Desktop/    桌面宿主：NativeAOT、本机 CLI / ACP 客户端、文件与 Git、通知与更新 partial
 │  └─ AwaDock.Browser/    WebAssembly 宿主：Program + wwwroot（index.html / main.js / 字体 / 图标）
 ├─ tests/
-│  ├─ AwaDock.CoreTests/  666 条核心测试：布局 / 解析 / Markdown / Diff / Git / 文件 / Time Travel /
+│  ├─ AwaDock.CoreTests/  667 条核心测试：布局 / 解析 / Markdown / Diff / Git / 文件 / Time Travel /
 │  │                      模型档案 / 扩展 / MCP / 能力库 / Tool Hub / 诊断 / 本地化 / 安全回归
-│  └─ AwaDock.Tests/      262 条 AwAUI.Headless 集成测试（真实挂载 MainView，模拟点击与输入）
+│  └─ AwaDock.Tests/      266 条 AwAUI.Headless 集成测试（真实挂载 MainView，模拟点击与输入）
 ├─ scripts/               release-desktop.ps1（NativeAOT）· deploy-browser.ps1
 ├─ tools/                 make_icon.py · screenshot-desktop.ps1 · ui-drag-test.ps1
 ├─ docs/assets/           界面截图与图标
@@ -329,7 +329,7 @@ awa-dock/
 - **设计令牌**：`AwAUI.Shadcn` / `AwAUI.Tailwind` 注册主题，`Styles/app.css` 定义全量组件样式与设计令牌，不依赖外部 CSS 运行时。
 - **细粒度响应式**：`State<T>` / `State<T>.Update` 承载布局、会话条目流、用量、Git、终端输出与偏好；`Reactive.Effect` 驱动自动滚动；`Ref<Element>` + `GetBoundingClientRect` 完成指针坐标到归一化布局的换算。
 - **原生交互**：`@onpointerdown/@onpointermove/@onpointerup/@onpointercancel`、指针捕获、`KeyEvent`、`InputEvent`；平台差异仅在宿主层通过 `Platform.Preferences`、`Platform.Files.PickFolderAsync`、`Platform.Launcher.LaunchUriAsync` 等注入。
-- **无头测试**：`UIRoot.Mount(MainView)` + `Input.DispatchClick` 覆盖 262 个真实交互场景；`AwAUI.DevTools` 仅在 Debug 引用，AOT Release 自动裁剪。
+- **无头测试**：`UIRoot.Mount(MainView)` + `Input.DispatchClick` 覆盖 266 个真实交互场景；`AwAUI.DevTools` 仅在 Debug 引用，AOT Release 自动裁剪。
 
 ---
 
@@ -337,7 +337,7 @@ awa-dock/
 
 - **本地优先**：桌面端只在本机运行用户已安装并登录的 Agent CLI；模型与账号沿用各 CLI 配置，AwaDock 不保存 OAuth 令牌、API Key 或明文密钥。
 - **离线演示**：浏览器端是纯前端 WebAssembly 离线演示，不启动本地进程、不连接本机 CLI；演示数据为 `DemoCatalog` 中虚构内容。
-- **更新校验**：自动更新仅接受 HTTPS 下载，校验 `SHA256SUMS.txt`，执行 512 MB 大小上限，替换前备份并在失败时回滚。
+- **更新校验**：自动更新仅接受 HTTPS 下载，校验 GitHub 资产 digest（旧版回退 `SHA256SUMS.txt`），安装前二次校验本地文件 SHA-256，执行 512 MB 大小上限，替换前备份并在失败时回滚。
 - **能力包校验**：能力库仅接受 HTTPS 目录与下载地址（重定向 ≤3、8 秒超时），下载内容强制 SHA-256 校验；写入路径限制在 `.opencode/skills` 与 `.opencode/commands` 等安全范围，拒绝路径穿越、绝对路径与重解析点。
 - **路径与输入边界**：工作区文件读写、Time Travel 快照恢复、Git 分支名与 worktree 路径均做边界与注入校验；ACP `fs/read_text_file` 拒绝重解析点 / ADS / 设备名并限制 4 MB。
 - **外链限制**：桌面端打开外部链接仅允许 `http` / `https`，避免自定义协议触发本地程序。
@@ -352,8 +352,8 @@ awa-dock/
 dotnet test AwaDock.slnx --nologo
 ```
 
-- **AwaDock.CoreTests**：666 条通过，覆盖布局 / 吸附 / 浮窗 / JSON 持久化；OpenCode / Claude / Codex 事件解析与 `ToolPresenter`；`DiffUtil` / `MarkdownLite` / `GitCatalog` / `DemoCatalog`；Git 分支 / Worktree / 提交图 / hunk 补丁 / 提交详情；会话导出与搜索；文件读写 / 操作校验 / 图片检测；Time Travel；模型与账户档案；扩展配置 / 技能解析 / MCP 协议 / SSE；能力库；Tool Hub；诊断日志 / 脱敏 / 导出；本地化一致性与面板键；安全回归。
-- **AwaDock.Tests**：262 条通过，真实挂载 `MainView` 的 AwAUI.Headless 交互测试，覆盖工作台布局、ACP 配置、权限审批、持久化、Git 操作、会话管理 / 搜索 / 命令面板、文件编辑 / 多标签 / 冲突处理、Time Travel、模型与账户、扩展与 MCP 探测、能力库、工具索引、诊断日志与通知、中英文切换与面板本地化、安全回归。
+- **AwaDock.CoreTests**：667 条通过，覆盖布局 / 吸附 / 浮窗 / JSON 持久化；OpenCode / Claude / Codex 事件解析与 `ToolPresenter`；`DiffUtil` / `MarkdownLite` / `GitCatalog` / `DemoCatalog`；Git 分支 / Worktree / 提交图 / hunk 补丁 / 提交详情；会话导出与搜索；文件读写 / 操作校验 / 图片检测；Time Travel；模型与账户档案；扩展配置 / 技能解析 / MCP 协议 / SSE；能力库；Tool Hub；诊断日志 / 脱敏 / 导出；本地化一致性与面板键；安全回归。
+- **AwaDock.Tests**：266 条通过，真实挂载 `MainView` 的 AwAUI.Headless 交互测试，覆盖工作台布局、ACP 配置、权限审批、持久化、Git 操作、会话管理 / 搜索 / 命令面板、文件编辑 / 多标签 / 冲突处理、Time Travel、模型与账户、扩展与 MCP 探测、能力库、工具索引、诊断日志与通知、中英文切换与面板本地化、安全回归。
 - 浏览器端与桌面端共用 UI 与状态，核心逻辑不依赖宿主平台，便于 AOT / WASM 双端验证。
 
 ---

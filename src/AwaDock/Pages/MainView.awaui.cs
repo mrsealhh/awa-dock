@@ -16,6 +16,31 @@ public partial class MainView
 
     readonly Ref<Element> _stageRef = new();
     readonly State<SnapZone> _snapZone = new(SnapZone.None);
+    readonly State<string> _settingsTab = new("appearance");
+
+    static readonly (string Key, string LabelKey, string Icon)[] SettingsTabDefs =
+    [
+        ("appearance", "settings.tab.appearance", "sparkles"),
+        ("workspace", "settings.tab.workspace", "folder-open"),
+        ("profiles", "settings.tab.profiles", "dock"),
+        ("update", "settings.tab.update", "refresh"),
+        ("shortcuts", "settings.tab.shortcuts", "command"),
+        ("about", "settings.tab.about", "info"),
+    ];
+
+    sealed record SettingsTabItem(string Key, string Label, string Icon);
+
+    IReadOnlyList<SettingsTabItem> SettingsTabs() =>
+        SettingsTabDefs.Select(t => new SettingsTabItem(t.Key, T(t.LabelKey), t.Icon)).ToList();
+
+    string SettingsTabClass(string key) => "settings-tab" + (_settingsTab.Value == key ? " is-active" : string.Empty);
+
+    string SettingsPaneClass(string key) => "settings-pane" + (_settingsTab.Value == key ? " is-active" : string.Empty);
+
+    void SetSettingsTab(string key)
+    {
+        if (SettingsTabDefs.Any(t => t.Key == key)) _settingsTab.Value = key;
+    }
     UIRoot? _keyboardRoot;
 
     protected override void OnMount()
@@ -682,6 +707,7 @@ public partial class MainView
         if (!Store.SupportsAutoUpdate)
             return T("settings.update.status.browser");
         if (Store.UpdateChecking.Value) return T("settings.update.status.checking");
+        if (Store.UpdateInstalling.Value) return T("settings.update.status.installing");
         if (Store.UpdateDownloading.Value) return TFormat("settings.update.status.downloading", Store.UpdateProgress.Value);
         if (Store.UpdateReadyPath.Value.Length > 0) return T("settings.update.status.ready");
         if (Store.UpdateMessage.Value.Length > 0) return Store.UpdateMessage.Value;
@@ -708,6 +734,12 @@ public partial class MainView
     }
 
     void OpenSettings() => Store.OpenDialog("settings");
+
+    void OpenSettingsUpdate()
+    {
+        SetSettingsTab("update");
+        Store.OpenDialog("settings");
+    }
 
     string ShortBackend(BackendInfo b) => b.Id switch
     {

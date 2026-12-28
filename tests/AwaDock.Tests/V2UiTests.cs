@@ -249,6 +249,36 @@ public sealed class V2UiTests
     }
 
     [Fact]
+    public void SettingsDialog_UsesCategoryTabs_AndOnlyActivePaneVisible()
+    {
+        var (root, store) = Mount(new DemoHostServices("Headless"));
+        try
+        {
+            store.OpenDialog("settings");
+            Frames(root, 3);
+            var tabs = ByClass(root, "settings-tab");
+            Assert.Equal(6, tabs.Count);
+            Assert.Contains("外观与界面", TreeText(root.RootElement));
+            Assert.Contains("工作区与 Agent", TreeText(root.RootElement));
+            Assert.Contains("模型与账户", TreeText(root.RootElement));
+            Assert.Contains("软件更新", TreeText(root.RootElement));
+            var panes = ByClass(root, "settings-pane");
+            Assert.Equal(6, panes.Count);
+            Assert.Single(panes.Where(p => p.Classes.Contains("is-active")));
+            var updateTab = tabs.First(t => TreeText(t).Contains("软件更新"));
+            Assert.True(root.Input.DispatchClick(updateTab));
+            Frames(root, 3);
+            Assert.Single(panes.Where(p => p.Classes.Contains("is-active")));
+            var active = panes.Single(p => p.Classes.Contains("is-active"));
+            Assert.True(active.Classes.Contains("is-active"));
+            // 激活的更新面板包含更新卡片
+            Assert.NotEmpty(TreeText(active).Trim());
+            Assert.Contains("软件更新", TreeText(active));
+        }
+        finally { store.Dispose(); }
+    }
+
+    [Fact]
     public void ExtensionsLibrary_ShowsVerifiedDemoCatalogTrust_AndTrustedKeys()
     {
         var host = new DemoHostServices("Headless");

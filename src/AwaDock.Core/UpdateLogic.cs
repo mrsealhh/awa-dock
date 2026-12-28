@@ -16,7 +16,11 @@ public sealed record UpdateRelease(
     string ExeUrl,
     string ChecksumsUrl,
     string PublishedAt,
-    long SizeBytes);
+    long SizeBytes)
+{
+    /// <summary>GitHub Releases 资产自带 SHA-256 digest（格式 sha256:&lt;64 hex&gt;），无 SHA256SUMS 资产时用它校验。</summary>
+    public string DigestSha256 { get; init; } = string.Empty;
+}
 
 /// <summary>一次检查更新的结果；Supported=false 表示当前宿主不支持应用内更新。</summary>
 public sealed record UpdateCheckResult(bool Supported, bool HasUpdate, UpdateRelease? Release, string Message);
@@ -188,6 +192,23 @@ public static class UpdateLogic
             return hash.ToLowerInvariant();
         }
         return null;
+    }
+
+    /// <summary>规范化 GitHub 资产 digest 字段：接受 "sha256:&lt;64 hex&gt;" 或纯 64 位十六进制，非法返回空字符串。</summary>
+    public static string NormalizeAssetDigest(string? digest)
+    {
+        string s = (digest ?? string.Empty).Trim();
+        if (s.StartsWith("sha256:", StringComparison.OrdinalIgnoreCase)) s = s[7..].Trim();
+        if (!IsHex64(s)) return string.Empty;
+        return s.ToLowerInvariant();
+    }
+
+    /// <summary>兼容旧逻辑：从 GitHub 资产 digest 或 SHA256SUMS.txt 文本解析 AwaDock.exe 的 SHA-256。</summary>
+    public static string? ResolveExpectedSha256(string? assetDigest, string? checksumsText, string? fileName = null)
+    {
+        string digest = NormalizeAssetDigest(assetDigest);
+        if (digest.Length == 64) return digest;
+        return ParseSha256Sums(checksumsText, fileName ?? ExeFileName);
     }
 
     static bool IsHex64(string s)

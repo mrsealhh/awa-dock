@@ -142,7 +142,7 @@
                             </div>
                             @if (Store.UpdateAvailable.Value is { } upd)
                             {
-                                <div class="mini-btn update-side-btn" role="button" tabindex="0" title="@Store.FormatT("sidebar.update.title", upd.Version)" @onclick="OpenSettings">
+                                <div class="mini-btn update-side-btn" role="button" tabindex="0" title="@Store.FormatT("sidebar.update.title", upd.Version)" @onclick="OpenSettingsUpdate">
                                     <span class="update-dot"></span><text>@Store.FormatT("sidebar.update", upd.Version)</text>
                                 </div>
                             }
@@ -444,7 +444,7 @@
     {
         <div class="modal-layer">
             <div class="modal-backdrop" @onclick="Store.CloseDialog"></div>
-            <div class="modal-card">
+            <div class="modal-card settings-card">
                 <div class="modal-head">
                     <span class="modal-ico"><AppIcon Name="settings" Class="ic-sm" /></span>
                     <div class="modal-title-wrap">
@@ -453,7 +453,18 @@
                     </div>
                     <div class="win-btn" role="button" tabindex="0" title="@Store.T("common.close")" @onclick="Store.CloseDialog"><AppIcon Name="x" Class="ic-sm" /></div>
                 </div>
-                <div class="modal-body">
+                <div class="modal-body settings-body">
+                    <div class="settings-nav" role="tablist" aria-label="@Store.T("settings.nav.aria")">
+                        @foreach (var tab in SettingsTabs())
+                        {
+                            <div @key="tab.Key" class="@SettingsTabClass(tab.Key) settings-tab" role="tab" tabindex="0" aria-label="@tab.Label" title="@tab.Label" @onclick="() => SetSettingsTab(tab.Key)">
+                                <span class="settings-tab-ico"><AppIcon Name="@tab.Icon" Class="ic-sm" /></span>
+                                <text>@tab.Label</text>
+                            </div>
+                        }
+                    </div>
+                    <div class="settings-content">
+                    <div class="@SettingsPaneClass("appearance") settings-pane" role="tabpanel">
                     <div class="modal-section">
                         <text class="modal-section-title">@Store.T("settings.theme.section")</text>
                         <div class="theme-grid">
@@ -500,7 +511,9 @@
                             <text class="modal-hint">@Store.T("settings.layout.hint")</text>
                         </div>
                     </div>
+                    </div>
 
+                    <div class="@SettingsPaneClass("workspace") settings-pane" role="tabpanel">
                     <div class="modal-section">
                         <text class="modal-section-title">@Store.T("settings.workspace.section")</text>
                         <div class="modal-ws-row">
@@ -591,12 +604,16 @@
                             </div>
                         </div>
                     </div>
+                    </div>
 
+                    <div class="@SettingsPaneClass("profiles") settings-pane" role="tabpanel">
                     <div class="modal-section modal-section-profiles">
                         <text class="modal-section-title">@Store.T("settings.profiles.section")</text>
                         <ProfilesPanel Store="Store" />
                     </div>
+                    </div>
 
+                    <div class="@SettingsPaneClass("update") settings-pane" role="tabpanel">
                     <div class="modal-section">
                         <text class="modal-section-title">@Store.T("settings.update.section")</text>
                         <div class="update-card">
@@ -654,13 +671,13 @@
                                             @if (Store.UpdateReadyPath.Value.Length > 0)
                                             {
                                                 <div class="mini-btn mini-btn-on update-primary" role="button" tabindex="0" title="@Store.T("settings.update.install.title")" @onclick="() => Store.InstallUpdateAsync()">
-                                                    <AppIcon Name="refresh" Class="ic-xs" /><text>@Store.T("settings.update.install")</text>
+                                                    <AppIcon Name="refresh" Class="ic-xs" /><text>@(Store.UpdateInstalling.Value ? Store.T("settings.update.installing") : Store.T("settings.update.install"))</text>
                                                 </div>
                                             }
                                             else
                                             {
-                                                <div class="@("mini-btn update-download-btn" + (Store.UpdateDownloading.Value ? " update-btn-busy" : ""))" role="button" tabindex="0" title="@Store.T("settings.update.download.title")" @onclick="() => Store.DownloadUpdateAsync()">
-                                                    <AppIcon Name="chevron-down" Class="ic-xs" /><text>@(Store.UpdateDownloading.Value ? Store.T("settings.update.downloading") : Store.T("settings.update.download"))</text>
+                                                <div class="@("mini-btn mini-btn-on update-primary update-download-btn" + (Store.UpdateDownloading.Value ? " update-btn-busy" : ""))" role="button" tabindex="0" title="@Store.T("settings.update.download.title")" @onclick="() => Store.UpdateAndRestartAsync()">
+                                                    <AppIcon Name="@(Store.UpdateDownloading.Value ? "loader" : "refresh")" Class="ic-xs" /><text>@(Store.UpdateDownloading.Value ? Store.T("settings.update.downloading") : Store.T("settings.update.download"))</text>
                                                 </div>
                                             }
                                             <div class="mini-btn" role="button" tabindex="0" title="@Store.T("settings.update.open.title")" @onclick="Store.OpenReleasePage"><AppIcon Name="globe" Class="ic-xs" /><text>@Store.T("settings.update.open")</text></div>
@@ -669,6 +686,10 @@
                                         @if (Store.UpdateReadyPath.Value.Length > 0)
                                         {
                                             <text class="update-note">@Store.T("settings.update.readyNote")</text>
+                                        }
+                                        else
+                                        {
+                                            <text class="update-note">@Store.T("settings.update.autoFlowNote")</text>
                                         }
                                     </div>
                                 }
@@ -691,7 +712,9 @@
                             }
                         </div>
                     </div>
+                    </div>
 
+                    <div class="@SettingsPaneClass("shortcuts") settings-pane" role="tabpanel">
                     <div class="modal-section">
                         <text class="modal-section-title">@Store.T("settings.shortcuts.section")</text>
                         <div class="shortcut-grid">
@@ -703,7 +726,9 @@
                             <div class="shortcut-row"><span class="kbd">@Store.T("shortcuts.tabClose")</span><text>@Store.T("shortcuts.tabClose.hint")</text></div>
                         </div>
                     </div>
+                    </div>
 
+                    <div class="@SettingsPaneClass("about") settings-pane" role="tabpanel">
                     <div class="modal-section modal-about">
                         <div class="modal-about-brand">
                             <span class="modal-about-mark"><AppIcon Name="dock" Class="ic-lg" /></span>
@@ -719,6 +744,8 @@
                             <div class="mini-btn" role="button" tabindex="0" @onclick="() => OpenLink(AppStore.PagesUrl)"><AppIcon Name="globe" Class="ic-xs" /><text>@Store.T("settings.about.online")</text></div>
                             <div class="mini-btn" role="button" tabindex="0" @onclick="() => OpenLink(AppStore.AwaUiUrl)"><AppIcon Name="sparkles" Class="ic-xs" /><text>@Store.T("settings.about.awaui")</text></div>
                         </div>
+                    </div>
+                    </div>
                     </div>
                 </div>
                 <div class="modal-foot">

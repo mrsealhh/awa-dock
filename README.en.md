@@ -18,7 +18,7 @@
   <img alt=".NET" src="https://img.shields.io/badge/.NET-10%20%2F%20C%23-512bd4?style=flat-square" />
   <img alt="AwAUI" src="https://img.shields.io/badge/AwAUI-0.3.8-1b6fc9?style=flat-square" />
   <img alt="platform" src="https://img.shields.io/badge/platform-Desktop%20%7C%20WebAssembly-0f766e?style=flat-square" />
-  <img alt="tests" src="https://img.shields.io/badge/tests-666%20core%20%2B%20262%20headless%20UI-22a06b?style=flat-square" />
+  <img alt="tests" src="https://img.shields.io/badge/tests-667%20core%20%2B%20266%20headless%20UI-22a06b?style=flat-square" />
   <img alt="ACP" src="https://img.shields.io/badge/ACP-v1%20stdio%20JSON--RPC-1f6b52?style=flat-square" />
   <img alt="NativeAOT" src="https://img.shields.io/badge/NativeAOT-~22%20MB-d97706?style=flat-square" />
   <img alt="license" src="https://img.shields.io/badge/license-MIT-f0a24a?style=flat-square" />
@@ -27,7 +27,7 @@
 > **Windows portable build (NativeAOT single file, ~22 MB, no installer)**: <https://github.com/mrsealhh/awa-dock/releases/latest/download/AwaDock.exe><br/>
 > **Online demo (offline WebAssembly demo in the browser, no install)**: <https://mrsealhh.github.io/awa-dock/><br/>
 > **Direct link to the dark Agent Hub demo**: <https://mrsealhh.github.io/awa-dock/?dark=1&tool=agents&fresh=1><br/>
-> Current version: **v2.0.0** · [Changelog](CHANGELOG.md)
+> Current version: **v2.0.1** · [Changelog](CHANGELOG.md)
 
 ![AwaDock desktop · light main view](docs/assets/screenshot-light-main.png)
 
@@ -139,12 +139,12 @@ AwaDock is built for developers who run more than one AI coding agent at a time.
 - **Support bundle**: generate a redacted Markdown / JSON / ZIP support bundle (ZIP contains `bundle.md`, `bundle.json`, `manifest.json` and SHA-256 checksums) with app / system / workspace summary, session / extension / model / capability counts, recent errors and warnings and bounded log entries, plus extra credential redaction, PEM private-key redaction, high-entropy secret detection, user-home username masking and length truncation; preview, copy and save to the local Documents folder inside the panel.
 - Automatic redaction covers Bearer tokens, common key prefixes such as `sk-` / `ghp_` / `github_pat_`, and fields such as `password` / `authorization` (including quoted values).
 - Desktop notifications on agent completion / failure via a hidden PowerShell `NotifyIcon` balloon on Windows; the toggle persists to `awadock.notify.enabled.v1`, and non-Windows or failure cases degrade safely and log.
-- In-app auto-update (desktop): silently checks GitHub Releases about 3 seconds after startup and shows an update notice in the sidebar and settings; streams `AwaDock.exe` and verifies `SHA256SUMS.txt`, then a standalone PowerShell helper waits for the old process to exit, backs up, replaces and restarts, rolling back on failure; supports skipping a version and disabling auto-check; downloads require HTTPS and are capped at 512 MB.
+- In-app auto-update (desktop): silently checks GitHub Releases about 3 seconds after startup and shows an update notice in the sidebar and settings; one click on "Download Update & Auto-Restart" streams `AwaDock.exe`, verifies the GitHub asset digest / `SHA256SUMS.txt`, exits and lets a standalone PowerShell helper back up, replace and restart (preserving the original working directory, rolling back on failure); supports skipping a version and disabling auto-check; downloads require HTTPS and are capped at 512 MB.
 
 ### Themes, localization and accessibility
 
 - Light and dark themes ("clear daylight" / "midnight graphite"): crisp white surfaces and low-glare graphite with system blue accents, no gradients or decorative glow.
-- Simplified Chinese / English switching: a 1,014-entry AOT-safe string table with full zh/en parity and placeholder-consistency tests; zh-CN is the default, and switching in settings applies immediately and persists to `awadock.lang.v1`.
+- Simplified Chinese / English switching: a 1,023-entry AOT-safe string table with full zh/en parity and placeholder-consistency tests; zh-CN is the default, and switching in settings applies immediately and persists to `awadock.lang.v1`.
 - Shell, settings, command palette, session dialogs and primary panels are localized; some Core-generated messages remain Chinese-first (see Known Limitations).
 - Clickable elements expose `role="button"`, `tabindex`, `aria-label` / `title`; includes `:focus-visible` and `prefers-reduced-motion` fallbacks.
 
@@ -180,7 +180,7 @@ cd awa-dock
 # 2. Run the desktop app (Debug, includes F12 DevTools)
 dotnet run --project src\AwaDock.Desktop\AwaDock.Desktop.csproj
 
-# 3. Run all tests (666 core + 262 headless UI = 928)
+# 3. Run all tests (667 core + 266 headless UI = 933)
 dotnet test AwaDock.slnx
 
 # 4. Publish the NativeAOT single file (Windows x64 -> artifacts\AwaDock.exe and SHA256SUMS.txt)
@@ -280,7 +280,7 @@ AwaDock is built from scratch in **pure C# + AwAUI 0.3.8**, with no WebView shel
 ```
 ┌──────────────────────────── AwaDock.Core (pure C#, no UI / no third-party deps) ──────────────────────┐
 │ DockEngine / DockState / DockJson     MarkdownLite     DiffUtil     GitCatalog / GitCommands / GitPatch │
-│ AgentEventParser (OpenCode / Claude / Codex)   ToolPresenter   DemoCatalog   Localization (1,014 keys) │
+│ AgentEventParser (OpenCode / Claude / Codex)   ToolPresenter   DemoCatalog   Localization (1,023 keys) │
 │ SessionExport / SessionSearch   TimeTravel   WorkspaceFiles / Operations   ModelProfiles               │
 │ ExtensionsCatalog / McpProtocol / CapabilityLibrary   ToolHub   DiagnosticsLog   UpdateLogic           │
 └───────────────────────────────────────────────────────────────────────────────────────────────────────┘
@@ -315,10 +315,10 @@ awa-dock/
 │  ├─ AwaDock.Desktop/    Desktop host: NativeAOT, local CLI / ACP client, files & Git, notifications/update
 │  └─ AwaDock.Browser/    WebAssembly host: Program + wwwroot (index.html / main.js / fonts / icons)
 ├─ tests/
-│  ├─ AwaDock.CoreTests/  666 core tests: layouts / parsers / Markdown / Diff / Git / files / Time Travel /
+│  ├─ AwaDock.CoreTests/  667 core tests: layouts / parsers / Markdown / Diff / Git / files / Time Travel /
 │  │                      model profiles / extensions / MCP / Capability Library / Tool Hub / diagnostics /
 │  │                      localization / security regressions
-│  └─ AwaDock.Tests/      262 AwAUI.Headless integration tests (real MainView mount, simulated clicks/input)
+│  └─ AwaDock.Tests/      266 AwAUI.Headless integration tests (real MainView mount, simulated clicks/input)
 ├─ scripts/              release-desktop.ps1 (NativeAOT) · deploy-browser.ps1
 ├─ tools/                make_icon.py · screenshot-desktop.ps1 · ui-drag-test.ps1
 ├─ docs/assets/          Screenshots and icons
@@ -332,7 +332,7 @@ awa-dock/
 - **Design tokens**: `AwAUI.Shadcn` / `AwAUI.Tailwind` register themes, while `Styles/app.css` defines the full component styling and design tokens with no external CSS runtime.
 - **Fine-grained reactivity**: `State<T>` / `State<T>.Update` drive layout, per-session streams, usage, Git, terminal output and preferences; `Reactive.Effect` keeps conversations scrolled; `Ref<Element>` + `GetBoundingClientRect` convert pointer coordinates into normalized layout ratios.
 - **Native interaction**: `@onpointerdown/@onpointermove/@onpointerup/@onpointercancel`, pointer capture, `KeyEvent`, `InputEvent`; platform differences are injected only in hosts via `Platform.Preferences`, `Platform.Files.PickFolderAsync`, `Platform.Launcher.LaunchUriAsync`, etc.
-- **Headless testing**: `UIRoot.Mount(MainView)` + `Input.DispatchClick` cover 262 real interaction scenarios; `AwAUI.DevTools` is referenced only in Debug and trimmed from AOT Release builds.
+- **Headless testing**: `UIRoot.Mount(MainView)` + `Input.DispatchClick` cover 266 real interaction scenarios; `AwAUI.DevTools` is referenced only in Debug and trimmed from AOT Release builds.
 
 ---
 
@@ -340,7 +340,7 @@ awa-dock/
 
 - **Local-first**: the desktop app only runs agent CLIs the user has installed and signed in to; models and accounts stay in each CLI's configuration, and AwaDock stores no OAuth tokens, API keys or plaintext secrets.
 - **Offline demo**: the browser build is a pure front-end WebAssembly offline demo; it starts no local processes and does not connect to local CLIs. Demo data is fictional `DemoCatalog` content.
-- **Update verification**: auto-update downloads over HTTPS only, verifies `SHA256SUMS.txt`, enforces a 512 MB limit, backs up before replacement and rolls back on failure.
+- **Update verification**: auto-update downloads over HTTPS only, verifies the GitHub asset digest (falling back to `SHA256SUMS.txt`), re-checks the local file's SHA-256 before install, enforces a 512 MB limit, backs up before replacement and rolls back on failure.
 - **Capability pack verification**: the Capability Library accepts HTTPS catalogs and downloads only (redirects ≤3, 8-second timeout), enforces SHA-256 verification, restricts writes to safe paths under `.opencode/skills` and `.opencode/commands`, and rejects traversal, absolute paths and reparse points.
 - **Path and input boundaries**: workspace file read/write, Time Travel snapshot restore, Git branch names and worktree paths are all boundary- and injection-checked; ACP `fs/read_text_file` rejects reparse points / ADS / device names and is capped at 4 MB.
 - **External links**: the desktop app allows only `http` / `https` when opening external links, preventing custom protocols from launching local programs.
@@ -355,8 +355,8 @@ awa-dock/
 dotnet test AwaDock.slnx --nologo
 ```
 
-- **AwaDock.CoreTests**: 666 passed, covering layouts / snapping / floating windows / JSON persistence; OpenCode / Claude / Codex event parsing and `ToolPresenter`; `DiffUtil` / `MarkdownLite` / `GitCatalog` / `DemoCatalog`; Git branches / worktrees / commit graph / hunk patches / commit details; session export and search; file read/write / operation validation / image detection; Time Travel; model and account profiles; extension config / skill parsing / MCP protocol / SSE; Capability Library; Tool Hub; diagnostics filtering / redaction / export; localization parity and panel keys; security regressions.
-- **AwaDock.Tests**: 262 passed, AwAUI.Headless integration tests mounting `MainView` and covering workbench layout, ACP config, permission approval, persistence, Git actions, session management / search / command palette, file editing / multi-tab / conflict handling, Time Travel, models and accounts, extensions and MCP probing, Capability Library, Tool Hub, diagnostics and notifications, zh/en switching and panel localization, and security regressions.
+- **AwaDock.CoreTests**: 667 passed, covering layouts / snapping / floating windows / JSON persistence; OpenCode / Claude / Codex event parsing and `ToolPresenter`; `DiffUtil` / `MarkdownLite` / `GitCatalog` / `DemoCatalog`; Git branches / worktrees / commit graph / hunk patches / commit details; session export and search; file read/write / operation validation / image detection; Time Travel; model and account profiles; extension config / skill parsing / MCP protocol / SSE; Capability Library; Tool Hub; diagnostics filtering / redaction / export; localization parity and panel keys; security regressions.
+- **AwaDock.Tests**: 266 passed, AwAUI.Headless integration tests mounting `MainView` and covering workbench layout, ACP config, permission approval, persistence, Git actions, session management / search / command palette, file editing / multi-tab / conflict handling, Time Travel, models and accounts, extensions and MCP probing, Capability Library, Tool Hub, diagnostics and notifications, zh/en switching and panel localization, and security regressions.
 - Both browser and desktop hosts share the UI and state model, and core logic is host-independent for AOT / WASM validation on both ends.
 
 ---

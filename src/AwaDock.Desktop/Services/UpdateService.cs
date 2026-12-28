@@ -128,6 +128,7 @@ public sealed class UpdateService
 
             string exeUrl = string.Empty;
             string checksumsUrl = string.Empty;
+            string digestSha256 = string.Empty;
             long sizeBytes = 0;
             if (root.TryGetProperty("assets", out var assets) && assets.ValueKind == JsonValueKind.Array)
             {
@@ -140,6 +141,8 @@ public sealed class UpdateService
                     {
                         exeUrl = url;
                         if (asset.TryGetProperty("size", out var sizeEl) && sizeEl.TryGetInt64(out long size)) sizeBytes = size;
+                        string digest = GetString(asset, "digest");
+                        digestSha256 = UpdateLogic.NormalizeAssetDigest(digest);
                     }
                     else if (name.Equals(UpdateLogic.CheckSumsFileName, StringComparison.OrdinalIgnoreCase))
                     {
@@ -157,7 +160,10 @@ public sealed class UpdateService
                 exeUrl,
                 checksumsUrl,
                 publishedAt,
-                sizeBytes);
+                sizeBytes)
+            {
+                DigestSha256 = digestSha256,
+            };
             return true;
         }
         catch (JsonException)
@@ -199,9 +205,11 @@ public sealed class UpdateService
         if (release is null) return new UpdateDownloadResult(false, string.Empty, string.Empty, "没有可下载的版本信息");
         if (string.IsNullOrWhiteSpace(release.ExeUrl))
             return new UpdateDownloadResult(false, string.Empty, string.Empty, "该版本未提供 AwaDock.exe 安装包");
-        if (string.IsNullOrWhiteSpace(release.ChecksumsUrl))
-            return new UpdateDownloadResult(false, string.Empty, string.Empty, "该版本缺少 SHA256SUMS.txt，无法校验更新包");
-        if (!UpdateLogic.IsHttpsUrl(release.ExeUrl) || !UpdateLogic.IsHttpsUrl(release.ChecksumsUrl))
+        string assetDigest = UpdateLogic.NormalizeAssetDigest(release.DigestSha256);
+        bool hasChecksums = UpdateLogic.IsHttpsUrl(release.ChecksumsUrl);
+        if (assetDigest.Length == 0 && !hasChecksums)
+            return new UpdateDownloadResult(false, string.Empty, string.Empty, "该版本缺少可用的 SHA-256 校验信息（GitHub 资产 digest 或 SHA256SUMS.txt），无法校验更新包");
+        if (!UpdateLogic.IsHttpsUrl(release.ExeUrl))
             return new UpdateDownloadResult(false, string.Empty, string.Empty, "更新包下载地址必须是 HTTPS 链接");
         if (release.SizeBytes > UpdateLogic.MaxUpdateBytes)
             return new UpdateDownloadResult(false, string.Empty, string.Empty, "该版本安装包超过 512 MB 上限，已拒绝下载");
@@ -258,24 +266,29 @@ public sealed class UpdateService
                 onProgress?.Invoke(new UpdateProgress(100, received, total > 0 ? total : received, "校验中"));
             }
 
-            // 下载校验文件并核对 SHA-256。
-            string sumsText;
-            using (var req = NewRequest(release.ChecksumsUrl, version, acceptJson: false))
-            using (var resp = await Http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false))
+            // 校验信息：优先使用 GitHub Releases 资产自带的 digest（无需额外校验文件）；
+            // 旧版本或未返回 digest 时回退到 SHA256SUMS.txt。两者都缺失时拒绝安装。
+            string expected = assetDigest;
+            if (expected.Length == 0)
             {
-                if (!resp.IsSuccessStatusCode)
+                string sumsText;
+                using (var req = NewRequest(release.ChecksumsUrl, version, acceptJson: false))
+                using (var resp = await Http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false))
+                {
+                    if (!resp.IsSuccessStatusCode)
+                    {
+                        TryDelete(partPath);
+                        return new UpdateDownloadResult(false, string.Empty, string.Empty, $"下载校验文件失败（HTTP {(int)resp.StatusCode}）");
+                    }
+                    sumsText = await resp.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+                }
+
+                expected = UpdateLogic.ParseSha256Sums(sumsText, UpdateLogic.ExeFileName) ?? string.Empty;
+                if (expected.Length == 0)
                 {
                     TryDelete(partPath);
-                    return new UpdateDownloadResult(false, string.Empty, string.Empty, $"下载校验文件失败（HTTP {(int)resp.StatusCode}）");
+                    return new UpdateDownloadResult(false, string.Empty, string.Empty, "SHA256SUMS.txt 中未找到 AwaDock.exe 的有效校验值");
                 }
-                sumsText = await resp.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
-            }
-
-            string? expected = UpdateLogic.ParseSha256Sums(sumsText, UpdateLogic.ExeFileName);
-            if (string.IsNullOrEmpty(expected))
-            {
-                TryDelete(partPath);
-                return new UpdateDownloadResult(false, string.Empty, string.Empty, "SHA256SUMS.txt 中未找到 AwaDock.exe 的有效校验值");
             }
 
             string actual = UpdateLogic.ComputeFileSha256(partPath);
@@ -287,6 +300,7 @@ public sealed class UpdateService
 
             try { if (File.Exists(finalPath)) File.Delete(finalPath); } catch { }
             File.Move(partPath, finalPath, overwrite: true);
+            _verifiedSha256[finalPath] = actual;
             onProgress?.Invoke(new UpdateProgress(100, received, received, "校验完成"));
             return new UpdateDownloadResult(true, finalPath, actual, "已下载并校验 SHA-256");
         }
@@ -327,6 +341,9 @@ public sealed class UpdateService
         try { if (File.Exists(path)) File.Delete(path); } catch { }
     }
 
+    readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> _verifiedSha256 =
+        new(StringComparer.OrdinalIgnoreCase);
+
     // ---------------------------------------------------------------- apply & restart
 
     static string PsQuote(string s) => "'" + (s ?? string.Empty).Replace("'", "''") + "'";
@@ -351,6 +368,13 @@ public sealed class UpdateService
             string targetFull = Path.GetFullPath(target);
             if (string.Equals(sourceFull, targetFull, StringComparison.OrdinalIgnoreCase))
                 return Task.FromResult(false);
+            // 安装前二次校验：确认下载后文件未被替换或损坏。
+            if (_verifiedSha256.TryGetValue(sourceFull, out string? expectedSha) && expectedSha.Length == 64)
+            {
+                string recheck = UpdateLogic.ComputeFileSha256(sourceFull);
+                if (!string.Equals(recheck, expectedSha, StringComparison.OrdinalIgnoreCase))
+                    return Task.FromResult(false);
+            }
 
             string updatesDir = Path.GetDirectoryName(sourceFull) ?? UpdatesDirectory();
             Directory.CreateDirectory(updatesDir);
@@ -358,8 +382,9 @@ public sealed class UpdateService
             string backupPath = targetFull + ".bak";
             string logPath = Path.Combine(updatesDir, "apply-update.log");
             int pid = Environment.ProcessId;
+            string workingDirectory = Environment.CurrentDirectory;
 
-            string script = BuildApplyScript(pid, targetFull, sourceFull, backupPath, logPath);
+            string script = BuildApplyScript(pid, targetFull, sourceFull, backupPath, logPath, workingDirectory);
             File.WriteAllText(scriptPath, script, new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
 
             var psi = new ProcessStartInfo
@@ -388,7 +413,7 @@ public sealed class UpdateService
         }
     }
 
-    static string BuildApplyScript(int pid, string target, string source, string backup, string log)
+    static string BuildApplyScript(int pid, string target, string source, string backup, string log, string? workingDirectory = null)
     {
         var sb = new StringBuilder();
         sb.AppendLine("$ErrorActionPreference = 'SilentlyContinue'");
@@ -397,6 +422,7 @@ public sealed class UpdateService
         sb.AppendLine("$source = " + PsQuote(source));
         sb.AppendLine("$backup = " + PsQuote(backup));
         sb.AppendLine("$log = " + PsQuote(log));
+        sb.AppendLine("$workDir = " + PsQuote(string.IsNullOrWhiteSpace(workingDirectory) ? Path.GetDirectoryName(target) ?? string.Empty : workingDirectory));
         sb.AppendLine("function Write-Log([string]$m) { try { Add-Content -LiteralPath $log -Value ((Get-Date -Format 'yyyy-MM-dd HH:mm:ss') + ' ' + $m) -Encoding UTF8 } catch {} }");
         sb.AppendLine("Write-Log ('helper started; waiting for pid ' + $oldPid)");
         sb.AppendLine("$deadline = (Get-Date).AddSeconds(30)");
@@ -417,13 +443,23 @@ public sealed class UpdateService
         sb.AppendLine("    Start-Sleep -Milliseconds 500");
         sb.AppendLine("  }");
         sb.AppendLine("}");
+        sb.AppendLine("function Start-App {");
+        sb.AppendLine("  for ($j = 0; $j -lt 5; $j++) {");
+        sb.AppendLine("    try {");
+        sb.AppendLine("      if (Test-Path -LiteralPath $workDir) { Start-Process -FilePath $target -WorkingDirectory $workDir -ErrorAction Stop } else { Start-Process -FilePath $target -WorkingDirectory (Split-Path -Parent $target) -ErrorAction Stop }");
+        sb.AppendLine("      Write-Log ('started app attempt ' + $j)");
+        sb.AppendLine("      return $true");
+        sb.AppendLine("    } catch { Write-Log ('start attempt ' + $j + ' failed: ' + $_.Exception.Message); Start-Sleep -Milliseconds 400 }");
+        sb.AppendLine("  }");
+        sb.AppendLine("  return $false");
+        sb.AppendLine("}");
         sb.AppendLine("if ($replaced) {");
         sb.AppendLine("  Write-Log 'replace succeeded; starting new version'");
-        sb.AppendLine("  try { Start-Process -FilePath $target } catch { Write-Log ('start new failed: ' + $_.Exception.Message) }");
+        sb.AppendLine("  [void](Start-App)");
         sb.AppendLine("} else {");
         sb.AppendLine("  Write-Log 'replace failed; restoring backup'");
         sb.AppendLine("  try { if (Test-Path -LiteralPath $backup) { Copy-Item -LiteralPath $backup -Destination $target -Force -ErrorAction Stop } } catch { Write-Log ('restore failed: ' + $_.Exception.Message) }");
-        sb.AppendLine("  try { Start-Process -FilePath $target } catch { Write-Log ('start old failed: ' + $_.Exception.Message) }");
+        sb.AppendLine("  [void](Start-App)");
         sb.AppendLine("}");
         return sb.ToString();
     }

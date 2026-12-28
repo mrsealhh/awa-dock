@@ -69,6 +69,22 @@ public sealed class UpdateLogicTests
     }
 
     [Fact]
+    public void AssetDigest_NormalizeAndResolveExpectedSha256()
+    {
+        string hash = new string('a', 64);
+        Assert.Equal(hash, UpdateLogic.NormalizeAssetDigest("sha256:" + hash));
+        Assert.Equal(hash, UpdateLogic.NormalizeAssetDigest("SHA256:" + hash.ToUpperInvariant()));
+        Assert.Equal(hash, UpdateLogic.NormalizeAssetDigest(hash));
+        Assert.Equal(string.Empty, UpdateLogic.NormalizeAssetDigest("md5:" + hash));
+        Assert.Equal(string.Empty, UpdateLogic.NormalizeAssetDigest("sha256:xyz"));
+        Assert.Equal(hash, UpdateLogic.ResolveExpectedSha256("sha256:" + hash, null));
+        string hex = new string('b', 64);
+        Assert.Equal(hex, UpdateLogic.ResolveExpectedSha256("", $"{hex}  AwaDock.exe\n"));
+        Assert.Equal(hex, UpdateLogic.ResolveExpectedSha256("bad", $"{hex} *AwaDock.exe\n"));
+        Assert.Null(UpdateLogic.ResolveExpectedSha256("", ""));
+    }
+
+    [Fact]
     public void ParseSha256Sums_FindsExeLineAndIgnoresOthers()
     {
         string hash = new string('A', 64);

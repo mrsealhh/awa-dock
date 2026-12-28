@@ -9383,3 +9383,20 @@ html, body { background: #111112; }
 .lib-trust-msg { font-size: 10.5px; color: var(--ok); line-height: 1.45; }
 .diag-support-save { }
 .diag-support-saved { display: flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 8px; background: rgba(47, 180, 136, 0.1); border: 1px solid var(--ok); color: var(--ok); font-size: 11px; margin: 6px 0; word-break: break-all; }
+/* Settings categorized layout */
+.settings-card { max-width: 900px; width: min(900px, 100%); max-height: min(760px, 100%); height: min(700px, 100%); }
+.settings-card .settings-body { flex-direction: row; gap: 0; padding: 0; overflow: hidden; min-height: 0; }
+.settings-nav { flex: 0 0 190px; width: 190px; padding: 12px 10px; border-right: 1px solid var(--line); background: var(--surface); display: flex; flex-direction: column; gap: 4px; overflow-y: auto; }
+.settings-tab { display: flex; align-items: center; gap: 9px; height: 36px; padding: 0 10px; border-radius: 8px; cursor: pointer; color: var(--ink-2); font-size: 12.5px; font-weight: 500; user-select: none; }
+.settings-tab:hover { background: var(--panel-2); color: var(--ink); }
+.settings-tab.is-active { background: var(--accent-soft); color: var(--accent); font-weight: 700; }
+.settings-tab-ico { width: 18px; height: 18px; display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; }
+.settings-content { flex: 1 1 auto; min-width: 0; min-height: 0; overflow-y: auto; padding: 16px 18px; display: flex; flex-direction: column; }
+.settings-pane { display: none; flex-direction: column; gap: 14px; }
+.settings-pane.is-active { display: flex; }
+.settings-pane .modal-about { margin-bottom: 4px; }
+.dock-root .settings-card { max-width: 900px; width: min(900px, 100%); max-height: min(760px, 100%); height: min(700px, 100%); }
+.dock-root .settings-nav { flex-basis: 190px; width: 190px; padding: 12px 10px; background: var(--surface); border-right: 1px solid var(--line); }
+.dock-root .settings-tab { height: 36px; border-radius: 8px; font-size: 12.5px; }
+.dock-root .settings-tab.is-active { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+.dock-root .settings-content { padding: 16px 18px; }

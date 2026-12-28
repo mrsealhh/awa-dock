@@ -260,6 +260,64 @@ public sealed class AutoUpdateTests
     }
 
     [Fact]
+    public async Task UpdateAndRestart_DownloadsThenInstallsAndExits_WithoutSecondClick()
+    {
+        var host = new FakeUpdateHost { ApplyResult = true };
+        var store = NewStore(host);
+        try
+        {
+            store.UpdateAvailable.Value = Release();
+            await store.UpdateAndRestartAsync();
+
+            Assert.Equal(1, host.DownloadCalls);
+            Assert.Equal(1, host.ApplyCalls);
+            Assert.Equal(host.DownloadResult.FilePath, host.AppliedPath);
+            Assert.True(host.ExitCalled);
+            Assert.False(store.UpdateInstalling.Value);
+        }
+        finally { store.Dispose(); }
+    }
+
+    [Fact]
+    public async Task UpdateAndRestart_StopsWhenDownloadFails()
+    {
+        var host = new FakeUpdateHost
+        {
+            DownloadResult = new UpdateDownloadResult(false, "", "", "下载失败"),
+        };
+        var store = NewStore(host);
+        try
+        {
+            store.UpdateAvailable.Value = Release();
+            await store.UpdateAndRestartAsync();
+
+            Assert.Equal(1, host.DownloadCalls);
+            Assert.Equal(0, host.ApplyCalls);
+            Assert.False(host.ExitCalled);
+            Assert.Equal("下载失败", store.UpdateMessage.Value);
+        }
+        finally { store.Dispose(); }
+    }
+
+    [Fact]
+    public async Task SettingsUi_OneClickPrimary_TriggersDownloadInstallExit()
+    {
+        var host = new FakeUpdateHost { CheckResult = new(true, true, Release(), "发现新版本 v1.3.0") };
+        var (root, store) = MountSettings(host);
+        try
+        {
+            await store.CheckForUpdatesAsync(true);
+            Frames(root);
+            var primary = Assert.Single(All(root.RootElement).Where(e => e.Classes.Contains("update-primary")));
+            Assert.True(root.Input.DispatchClick(primary));
+            await WaitUntil(() => host.ExitCalled);
+            Assert.Equal(1, host.DownloadCalls);
+            Assert.Equal(1, host.ApplyCalls);
+        }
+        finally { store.Dispose(); }
+    }
+
+    [Fact]
     public async Task Install_AppliesHelperThenExits()
     {
         var host = new FakeUpdateHost { ApplyResult = true };
@@ -516,7 +574,7 @@ public sealed class AutoUpdateTests
             await store.DownloadUpdateAsync();
             Frames(root);
             string text = TreeText(root.RootElement);
-            Assert.Contains("下载并重启更新", text);
+            Assert.Contains("立即重启并安装更新", text);
             Assert.Contains("应用将退出并自动替换重启", text);
             var primary = Assert.Single(All(root.RootElement).Where(e => e.Classes.Contains("update-primary")));
             Assert.True(root.Input.DispatchClick(primary));

@@ -18,6 +18,7 @@ public sealed partial class AppStore
     public State<UpdateRelease?> UpdateAvailable { get; } = new((UpdateRelease?)null);
     public State<bool> UpdateChecking { get; } = new(false);
     public State<bool> UpdateDownloading { get; } = new(false);
+    public State<bool> UpdateInstalling { get; } = new(false);
     public State<int> UpdateProgress { get; } = new(0);
     public State<string> UpdateReadyPath { get; } = new(string.Empty);
     public State<string> UpdateMessage { get; } = new(string.Empty);
@@ -264,8 +265,28 @@ public sealed partial class AppStore
         finally
         {
             UpdateDownloading.Value = false;
+            UpdateInstalling.Value = false;
             Interlocked.Exchange(ref _updateDownloadGate, 0);
         }
+    }
+
+    /// <summary>一键更新：自动下载、校验、退出并重启安装；已在下载中或正在安装时安全跳过。</summary>
+    public async Task UpdateAndRestartAsync()
+    {
+        if (_disposed) return;
+        if (UpdateInstalling.Value) return;
+        if (UpdateReadyPath.Value.Length == 0)
+        {
+            await DownloadUpdateAsync().ConfigureAwait(false);
+            if (_disposed) return;
+        }
+        if (UpdateReadyPath.Value.Length == 0)
+        {
+            if (UpdateMessage.Value.Length == 0)
+                UpdateMessage.Value = "下载更新失败，未执行安装";
+            return;
+        }
+        await InstallUpdateAsync().ConfigureAwait(false);
     }
 
     public async Task InstallUpdateAsync()
@@ -279,6 +300,7 @@ public sealed partial class AppStore
         }
         if (Interlocked.CompareExchange(ref _updateInstallGate, 1, 0) != 0) return;
 
+        UpdateInstalling.Value = true;
         try
         {
             UpdateMessage.Value = "正在准备重启并应用更新…";
@@ -305,6 +327,7 @@ public sealed partial class AppStore
         }
         finally
         {
+            UpdateInstalling.Value = false;
             Interlocked.Exchange(ref _updateInstallGate, 0);
         }
     }
