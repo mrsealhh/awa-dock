@@ -30,12 +30,19 @@ public sealed partial class AppStore
 
     public const string SupportBundleModeMarkdown = "md";
     public const string SupportBundleModeJson = "json";
+    public const string SupportBundleModeZip = "zip";
 
     public State<bool> SupportBundleOpen { get; } = new(false);
     public State<string> SupportBundleMode { get; } = new(SupportBundleModeMarkdown);
     public State<string> SupportBundlePreview { get; } = new(string.Empty);
     public State<string> SupportBundleError { get; } = new(string.Empty);
     public State<bool> SupportBundleCopied { get; } = new(false);
+    public State<string> SupportBundleRedaction { get; } = new(string.Empty);
+    public State<string> SupportBundleSavedPath { get; } = new(string.Empty);
+    public State<bool> SupportBundleSaving { get; } = new(false);
+
+    byte[]? _supportBundleZipBytes;
+    SupportBundleRedactionStats _supportBundleStats = SupportBundleRedactionStats.Empty;
 
     long _diagSeq;
     bool _diagnosticsDefaultsLoaded;
@@ -289,28 +296,60 @@ public sealed partial class AppStore
     public SupportBundleOptions BuildSupportBundleOptions(DateTimeOffset? generatedAt = null) =>
         new(generatedAt ?? DateTimeOffset.Now);
 
+    /// <summary>规范化诊断包格式：md / json / zip。</summary>
+    public static string NormalizeSupportBundleMode(string? mode)
+    {
+        string m = (mode ?? string.Empty).Trim().ToLowerInvariant();
+        if (m == SupportBundleModeJson) return SupportBundleModeJson;
+        if (m == SupportBundleModeZip || m == "archive") return SupportBundleModeZip;
+        return SupportBundleModeMarkdown;
+    }
+
     /// <summary>生成指定格式（md / json）的诊断包文本，不修改 UI 状态。</summary>
     public string BuildSupportBundleText(string? mode = SupportBundleModeMarkdown, DateTimeOffset? generatedAt = null)
     {
-        bool json = string.Equals(mode, SupportBundleModeJson, StringComparison.OrdinalIgnoreCase);
+        bool json = NormalizeSupportBundleMode(mode) == SupportBundleModeJson;
         var input = BuildSupportBundleInput();
         var options = BuildSupportBundleOptions(generatedAt);
         return json ? SupportBundle.BuildJson(input, options) : SupportBundle.BuildMarkdown(input, options);
     }
 
+    /// <summary>生成 ZIP 诊断包归档（bundle.md + bundle.json + manifest.json）。</summary>
+    public SupportBundleArchiveResult BuildSupportBundleArchive(DateTimeOffset? generatedAt = null) =>
+        SupportBundleArchive.Build(BuildSupportBundleInput(), BuildSupportBundleOptions(generatedAt));
+
     /// <summary>生成诊断包并打开预览面板；失败时记录错误信息而不抛出。</summary>
     public string GenerateSupportBundle(string? mode = SupportBundleModeMarkdown, DateTimeOffset? generatedAt = null)
     {
         CloseDiagnosticsPreview();
-        string fmt = string.Equals(mode, SupportBundleModeJson, StringComparison.OrdinalIgnoreCase)
-            ? SupportBundleModeJson
-            : SupportBundleModeMarkdown;
+        string fmt = NormalizeSupportBundleMode(mode);
         SupportBundleMode.Value = fmt;
         SupportBundleCopied.Value = false;
+        SupportBundleSavedPath.Value = string.Empty;
+        _supportBundleZipBytes = null;
+        _supportBundleStats = SupportBundleRedactionStats.Empty;
         try
         {
-            string text = BuildSupportBundleText(fmt, generatedAt);
+            var input = BuildSupportBundleInput();
+            var options = BuildSupportBundleOptions(generatedAt);
+            string text;
+            if (fmt == SupportBundleModeZip)
+            {
+                var archive = SupportBundleArchive.Build(input, options);
+                _supportBundleZipBytes = archive.Zip;
+                _supportBundleStats = archive.Redaction;
+                text = BuildSupportBundleZipPreview(archive);
+            }
+            else
+            {
+                var built = fmt == SupportBundleModeJson
+                    ? SupportBundle.BuildJsonResult(input, options)
+                    : SupportBundle.BuildMarkdownResult(input, options);
+                text = built.Text;
+                _supportBundleStats = built.Redaction;
+            }
             SupportBundlePreview.Value = text;
+            SupportBundleRedaction.Value = SupportBundle.DescribeRedaction(_supportBundleStats);
             SupportBundleError.Value = string.Empty;
             SupportBundleOpen.Value = true;
             return text;
@@ -319,10 +358,94 @@ public sealed partial class AppStore
         {
             string message = string.IsNullOrWhiteSpace(ex.Message) ? "生成诊断包失败" : DiagnosticLog.Clip(ex.Message, 200);
             SupportBundlePreview.Value = string.Empty;
+            SupportBundleRedaction.Value = string.Empty;
             SupportBundleError.Value = message;
             SupportBundleOpen.Value = true;
             return string.Empty;
         }
+    }
+
+    static string BuildSupportBundleZipPreview(SupportBundleArchiveResult archive)
+    {
+        var sb = new System.Text.StringBuilder();
+        sb.AppendLine("ZIP 诊断包（" + archive.Zip.Length.ToString(CultureInfo.InvariantCulture) + " 字节）");
+        sb.AppendLine("条目：" + SupportBundleArchive.MarkdownEntryName + " / " + SupportBundleArchive.JsonEntryName + " / " + SupportBundleArchive.ManifestEntryName);
+        sb.AppendLine();
+        sb.AppendLine("manifest.json:");
+        sb.Append(archive.Manifest);
+        return sb.ToString();
+    }
+
+    /// <summary>把当前诊断包（md / json / zip）保存到本机用户目录；未生成时先生成。</summary>
+    public async Task<bool> SaveSupportBundleAsync(DateTimeOffset? generatedAt = null)
+    {
+        if (_disposed || SupportBundleSaving.Value) return false;
+        if (SupportBundlePreview.Value.Length == 0 && SupportBundleError.Value.Length == 0)
+            ExecuteSupportBundleForSave(SupportBundleMode.Value, generatedAt);
+        string mode = NormalizeSupportBundleMode(SupportBundleMode.Value);
+        string fmt = mode == SupportBundleModeZip ? "zip" : mode == SupportBundleModeJson ? "json" : "md";
+        string fileName = SupportBundleArchive.DefaultFileName(fmt, generatedAt);
+        byte[] bytes;
+        try
+        {
+            if (fmt == "zip")
+            {
+                if (_supportBundleZipBytes is null)
+                {
+                    ExecuteSupportBundleForSave(SupportBundleModeZip, generatedAt);
+                }
+                bytes = _supportBundleZipBytes ?? Array.Empty<byte>();
+            }
+            else
+            {
+                bytes = new System.Text.UTF8Encoding(false).GetBytes(BuildSupportBundleText(fmt, generatedAt));
+            }
+        }
+        catch (Exception ex)
+        {
+            SupportBundleError.Value = string.IsNullOrWhiteSpace(ex.Message) ? "生成诊断包失败" : DiagnosticLog.Clip(ex.Message, 200);
+            return false;
+        }
+        if (_host is not ISupportBundleHost saver)
+        {
+            SupportBundleError.Value = "当前宿主不支持保存诊断包文件，请复制预览内容";
+            ShowToast(SupportBundleError.Value, "warn");
+            return false;
+        }
+        SupportBundleSaving.Value = true;
+        SupportBundleSavedPath.Value = string.Empty;
+        try
+        {
+            var result = await saver.SaveSupportBundleAsync(fileName, bytes, CancellationToken.None).ConfigureAwait(true);
+            if (_disposed) return false;
+            if (result is null || !result.Ok)
+            {
+                string err = result is null || string.IsNullOrWhiteSpace(result.Error) ? "保存诊断包失败" : result.Error;
+                SupportBundleError.Value = DiagnosticLog.Clip(err, 240);
+                ShowToast(SupportBundleError.Value, "warn");
+                return false;
+            }
+            SupportBundleError.Value = string.Empty;
+            SupportBundleSavedPath.Value = result.FilePath ?? string.Empty;
+            ShowToast("已保存诊断包：" + SupportBundleSavedPath.Value, "ok");
+            return true;
+        }
+        catch (Exception ex)
+        {
+            if (_disposed) return false;
+            SupportBundleError.Value = DiagnosticLog.Clip(string.IsNullOrWhiteSpace(ex.Message) ? "保存诊断包失败" : ex.Message, 240);
+            ShowToast(SupportBundleError.Value, "warn");
+            return false;
+        }
+        finally
+        {
+            if (!_disposed) SupportBundleSaving.Value = false;
+        }
+    }
+
+    void ExecuteSupportBundleForSave(string? mode, DateTimeOffset? generatedAt)
+    {
+        GenerateSupportBundle(mode, generatedAt);
     }
 
     public void ShowSupportBundle(string? mode = SupportBundleModeMarkdown, DateTimeOffset? generatedAt = null) =>
@@ -337,6 +460,10 @@ public sealed partial class AppStore
         SupportBundlePreview.Value = string.Empty;
         SupportBundleError.Value = string.Empty;
         SupportBundleCopied.Value = false;
+        SupportBundleRedaction.Value = string.Empty;
+        SupportBundleSavedPath.Value = string.Empty;
+        _supportBundleZipBytes = null;
+        _supportBundleStats = SupportBundleRedactionStats.Empty;
     }
 
     public void MarkSupportBundleCopied(bool ok)

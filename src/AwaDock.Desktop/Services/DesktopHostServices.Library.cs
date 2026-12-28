@@ -46,7 +46,7 @@ public sealed partial class DesktopHostServices : ICapabilityLibraryHost
     {
         string url = (catalogUrl ?? string.Empty).Trim();
         if (url.Length == 0)
-            return new CapabilityCatalogResult(true, CapabilityLibrary.BuiltInCatalog, string.Empty, string.Empty, true);
+            return new CapabilityCatalogResult(true, CapabilityLibrary.BuiltInCatalog, string.Empty, string.Empty, true, CatalogTrustResult.BuiltinVerified());
 
         string validation = CapabilityLibrary.ValidateCatalogUrl(url);
         if (validation.Length > 0)
@@ -62,9 +62,13 @@ public sealed partial class DesktopHostServices : ICapabilityLibraryHost
                 return new CapabilityCatalogResult(false, null, "加载能力目录失败：" + error, finalUrl.Length > 0 ? finalUrl : url, false);
             if (!TryDecodeUtf8Text(bytes, out string? json, out string decodeError) || json is null)
                 return new CapabilityCatalogResult(false, null, "能力目录解析失败：" + decodeError, finalUrl, false);
+            var trustStore = ReadTrustStoreCore();
+            var trust = CatalogTrust.VerifyCatalogSignature(json, trustStore.Keys);
+            if (trust.Status is CatalogTrustStatus.InvalidSignature or CatalogTrustStatus.Malformed)
+                return new CapabilityCatalogResult(false, null, "能力目录签名校验失败：" + trust.Summary, finalUrl, false, trust);
             if (!CapabilityLibrary.TryParseCatalog(json, finalUrl, out var catalog, out string parseError) || catalog is null)
-                return new CapabilityCatalogResult(false, null, parseError, finalUrl, false);
-            return new CapabilityCatalogResult(true, catalog, string.Empty, finalUrl, false);
+                return new CapabilityCatalogResult(false, null, parseError, finalUrl, false, trust);
+            return new CapabilityCatalogResult(true, catalog, string.Empty, finalUrl, false, trust);
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {

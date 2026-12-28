@@ -1,5 +1,33 @@
 ﻿# Changelog
 
+## v2.0.0 — 2026-12-28
+
+### 真实产品工作台：清理桌面端演示数据与修复窗体吸附
+- 桌面端不再注入 Demo 会话、演示窗口布局、演示 Git 快照与「Demo 离线脚本」后端；首次启动或升级后使用真实项目目录（当前目录 / `--workspace` / 文件夹选择器）并自动清理历史残留的演示会话与布局。
+- 桌面端新会话只绑定真实 OpenCode / Claude Code / Codex 后端；未检测到本机 CLI 时明确报错提示安装登录，不再用演示脚本代跑；浏览器预览与无头测试宿主仍按需保留离线演示宿主。
+- 修复工作台内窗体拖动吸附失效：标题文字选择会抢占指针捕获导致拖动重渲染后 `pointermove / pointerup` 丢失；标题栏 / 缩放柄 / 分隔条阻止默认文本选择并补充 `user-select: none`，浮窗拖动正确持久化位置，新增真实布局管线下的拖动吸附回归测试。
+- 说明：窗体吸附问题来自应用层指针捕获与文本选择冲突，AwAUI 本身提供指针捕获与原生窗口贴靠能力，无需向上游提单。
+
+### 本地 MCP 工具网关（stdio）
+- 新增 `ToolGateway` / `ToolGatewayConfig`：`AwaDock.exe tool-gateway --workspace <path>` 以 MCP stdio JSON-RPC 2.0 对外只暴露一个 `tool_search` 元工具，按工作区 Tool Hub 清单与内置能力按需检索固定工具；支持 `initialize` / `ping` / `tools/list` / `tools/call`、批量请求、错误码、响应字符上限与无反射 AOT 序列化。
+- 生成可合并进 `opencode.json` 的 `mcp.awadock-tool-gateway` 配置片段（保留 `$schema` 与未知字段），Tool Hub 面板新增网关命令、配置说明与复制按钮。
+
+### 文档 / 媒体预览
+- 新增纯 C# `DocumentPreviewer`：解析 `.docx` / `.xlsx` / `.pptx` 文本内容、PDF 元数据 / 页数估算 / 可提取文本层、WAV / MP3 / FLAC / OGG / M4A 等音频与 MP4 / MOV / WebM / MKV / AVI 容器元数据（分辨率 / 时长 / 码率 / 声道 / 采样率），全程只读、限流、防 ZIP 炸弹，不执行宏或嵌入脚本。
+- Files 面板新增文档 / 媒体预览卡片，显示类型、元数据与抽取文本；文本 / Markdown / 图片 / 编辑保存流程保持兼容。
+
+### 能力库可信源与版本状态
+- 新增 `CatalogTrust` / `CatalogTrustStore`：ECDSA P-256 与 RSA-PSS 目录签名校验、规范载荷计算、公钥 PEM 校验与 SHA-256 指纹、信任密钥持久化与增删、内置预签名演示目录。
+- 能力库加载自定义目录时校验签名：未签名 / 未知密钥给出警告并触发安装前「确认信任」门禁，篡改或格式异常直接拒绝；扩展中心新增信任状态横幅、可信公钥管理（添加 / 移除 / 指纹）与已安装能力更新状态。
+
+### 诊断包增强
+- 诊断包支持 Markdown / JSON / ZIP 三种格式（ZIP 包含 `bundle.md`、`bundle.json`、`manifest.json` 及 SHA-256 清单），新增高熵密钥识别（带阈值与误报排除）、PEM 私钥块脱敏、分类脱敏计数展示与「保存」到本机 `文档/AwaDock/support`。
+- 修复引号包裹的口令字段（如 `password="..."`）未被脱敏的问题。
+
+### 测试与版本
+- 新增 Tool Gateway、文档 / 媒体解析、目录签名与更新状态、ZIP 诊断包、拖动吸附样式与真实项目模式、可信源 UI 等测试。
+- 合计 **666 core + 262 headless UI = 928 条全部通过**，版本号升至 v2.0.0。
+
 ## v1.9.0 — 2026-12-25
 
 ### 产品化品牌与文档

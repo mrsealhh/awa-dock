@@ -21,7 +21,8 @@ public sealed record CapabilityCatalogResult(
     CapabilityCatalog? Catalog,
     string Error,
     string SourceUrl,
-    bool BuiltIn);
+    bool BuiltIn,
+    CatalogTrustResult? Trust = null);
 
 /// <summary>安装 / 更新能力包的结果，始终带回卸载前后的已安装列表供状态同步。</summary>
 public sealed record CapabilityInstallResult(

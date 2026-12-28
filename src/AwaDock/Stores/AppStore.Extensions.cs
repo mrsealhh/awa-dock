@@ -46,6 +46,149 @@ public sealed partial class AppStore
     public State<string> CapabilityError { get; } = new(string.Empty);
     public State<bool> CapabilityLibraryLoaded { get; } = new(false);
 
+    // 目录签名信任（可信公钥与确认门禁）
+    public State<CatalogTrustResult?> CapabilityCatalogTrust { get; } = new((CatalogTrustResult?)null);
+    public State<IReadOnlyList<TrustedCatalogKey>> CatalogTrustKeys { get; } = new(Array.Empty<TrustedCatalogKey>());
+    public State<bool> CapabilityTrustAcknowledged { get; } = new(false);
+    public State<string> CatalogTrustKeyLabel { get; } = new(string.Empty);
+    public State<string> CatalogTrustKeyPem { get; } = new(string.Empty);
+    public State<string> CatalogTrustError { get; } = new(string.Empty);
+    public State<string> CatalogTrustMessage { get; } = new(string.Empty);
+    public State<bool> CatalogTrustBusy { get; } = new(false);
+
+    public bool CanManageCatalogTrust => _host is ICatalogTrustHost;
+
+    /// <summary>当前目录未通过签名校验且用户尚未确认信任时，阻止安装以免静默执行未验证目录。</summary>
+    public bool CatalogTrustNeedsAck =>
+        CapabilityCatalogTrust.Value is { RequiresAcknowledgment: true } && !CapabilityTrustAcknowledged.Value;
+
+    public void AcknowledgeCatalogTrust()
+    {
+        if (_disposed) return;
+        if (CapabilityCatalogTrust.Value is not { RequiresAcknowledgment: true } trust) return;
+        CapabilityTrustAcknowledged.Value = true;
+        CatalogTrustError.Value = string.Empty;
+        CatalogTrustMessage.Value = "已确认信任当前能力目录：" + trust.Summary;
+        ShowToast("已确认信任当前能力目录", "ok");
+    }
+
+    public void SetCatalogTrustKeyLabel(string? value) => CatalogTrustKeyLabel.Value = value ?? string.Empty;
+
+    public void SetCatalogTrustKeyPem(string? value) => CatalogTrustKeyPem.Value = value ?? string.Empty;
+
+    public async Task EnsureCatalogTrustKeysLoadedAsync(bool force = false)
+    {
+        if (_disposed) return;
+        if (_host is not ICatalogTrustHost host)
+        {
+            CatalogTrustKeys.Value = Array.Empty<TrustedCatalogKey>();
+            return;
+        }
+        if (!force && CatalogTrustKeys.Value.Count > 0) return;
+        try
+        {
+            var keys = await host.ListTrustedCatalogKeysAsync(CancellationToken.None).ConfigureAwait(false);
+            if (_disposed) return;
+            CatalogTrustKeys.Value = keys ?? Array.Empty<TrustedCatalogKey>();
+        }
+        catch (Exception ex)
+        {
+            if (_disposed) return;
+            CatalogTrustError.Value = "读取信任密钥失败：" + ex.Message;
+        }
+    }
+
+    public async Task<bool> AddCatalogTrustKeyAsync()
+    {
+        if (_disposed || CatalogTrustBusy.Value) return false;
+        if (_host is not ICatalogTrustHost host)
+        {
+            CatalogTrustError.Value = "当前宿主不支持管理信任公钥";
+            return false;
+        }
+        CatalogTrustError.Value = string.Empty;
+        CatalogTrustMessage.Value = string.Empty;
+        CatalogTrustBusy.Value = true;
+        try
+        {
+            var result = await host.AddTrustedCatalogKeyAsync(CatalogTrustKeyLabel.Value, CatalogTrustKeyPem.Value, null, CancellationToken.None).ConfigureAwait(false);
+            if (_disposed) return false;
+            if (result is null || !result.Ok)
+            {
+                CatalogTrustError.Value = result is null || string.IsNullOrWhiteSpace(result.Error) ? "添加信任公钥失败" : result.Error;
+                ShowToast(CatalogTrustError.Value, "warn");
+                return false;
+            }
+            CatalogTrustKeys.Value = result.Keys ?? Array.Empty<TrustedCatalogKey>();
+            CatalogTrustKeyLabel.Value = string.Empty;
+            CatalogTrustKeyPem.Value = string.Empty;
+            CatalogTrustMessage.Value = result.Key is null
+                ? "已添加信任公钥"
+                : $"已添加信任公钥：{result.Key.KeyId}（指纹 {result.Key.Fingerprint[..Math.Min(16, result.Key.Fingerprint.Length)]}…）";
+            ShowToast("已添加信任公钥", "ok");
+            await ReloadCatalogAfterTrustChangeAsync().ConfigureAwait(false);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            if (_disposed) return false;
+            CatalogTrustError.Value = "添加信任公钥失败：" + ex.Message;
+            ShowToast(CatalogTrustError.Value, "warn");
+            return false;
+        }
+        finally
+        {
+            if (!_disposed) CatalogTrustBusy.Value = false;
+        }
+    }
+
+    public async Task<bool> RemoveCatalogTrustKeyAsync(string keyId)
+    {
+        if (_disposed || CatalogTrustBusy.Value) return false;
+        if (_host is not ICatalogTrustHost host)
+        {
+            CatalogTrustError.Value = "当前宿主不支持管理信任公钥";
+            return false;
+        }
+        CatalogTrustError.Value = string.Empty;
+        CatalogTrustMessage.Value = string.Empty;
+        CatalogTrustBusy.Value = true;
+        try
+        {
+            var result = await host.RemoveTrustedCatalogKeyAsync(keyId, CancellationToken.None).ConfigureAwait(false);
+            if (_disposed) return false;
+            if (result is null || !result.Ok)
+            {
+                CatalogTrustError.Value = result is null || string.IsNullOrWhiteSpace(result.Error) ? "移除信任公钥失败" : result.Error;
+                ShowToast(CatalogTrustError.Value, "warn");
+                return false;
+            }
+            CatalogTrustKeys.Value = result.Keys ?? Array.Empty<TrustedCatalogKey>();
+            CatalogTrustMessage.Value = "已移除信任公钥：" + keyId;
+            ShowToast(CatalogTrustMessage.Value, "ok");
+            await ReloadCatalogAfterTrustChangeAsync().ConfigureAwait(false);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            if (_disposed) return false;
+            CatalogTrustError.Value = "移除信任公钥失败：" + ex.Message;
+            ShowToast(CatalogTrustError.Value, "warn");
+            return false;
+        }
+        finally
+        {
+            if (!_disposed) CatalogTrustBusy.Value = false;
+        }
+    }
+
+    async Task ReloadCatalogAfterTrustChangeAsync()
+    {
+        if (_disposed || _host is not ICapabilityLibraryHost) return;
+        if (CapabilityCatalogLoading.Value || CapabilityBusyId.Value.Length > 0) return;
+        await EnsureCapabilityLibraryLoadedAsync(force: true).ConfigureAwait(false);
+    }
+
     /// <summary>当前宿主是否实现能力库可选能力。</summary>
     public bool CanUseCapabilityLibrary => _host is ICapabilityLibraryHost;
 
@@ -497,6 +640,10 @@ public sealed partial class AppStore
         CapabilityInstallProgress.Value = null;
         CapabilityMessage.Value = string.Empty;
         CapabilityError.Value = string.Empty;
+        CapabilityCatalogTrust.Value = null;
+        CapabilityTrustAcknowledged.Value = false;
+        CatalogTrustError.Value = string.Empty;
+        CatalogTrustMessage.Value = string.Empty;
     }
 
     public void SetCapabilityCatalogUrl(string? url)
@@ -563,9 +710,22 @@ public sealed partial class AppStore
         _capabilityLoadingKey = key;
         bool needCatalog = force || CapabilityCatalog.Value is null || !string.Equals(_capabilityLoadedCatalogUrl, url, StringComparison.Ordinal);
         CapabilityCatalogLoading.Value = true;
+        CatalogTrustError.Value = string.Empty;
         CapabilityCatalogError.Value = string.Empty;
         try
         {
+            if (_host is ICatalogTrustHost trustHost && (force || CatalogTrustKeys.Value.Count == 0))
+            {
+                try
+                {
+                    var keys = await trustHost.ListTrustedCatalogKeysAsync(CancellationToken.None).ConfigureAwait(false);
+                    if (!_disposed) CatalogTrustKeys.Value = keys ?? Array.Empty<TrustedCatalogKey>();
+                }
+                catch
+                {
+                    // 信任密钥读取失败不阻断目录展示，但后续校验会以空信任列表处理
+                }
+            }
             if (needCatalog)
             {
                 var result = await lib.LoadCatalogAsync(url, CancellationToken.None).ConfigureAwait(false);
@@ -577,15 +737,22 @@ public sealed partial class AppStore
                 else if (!result.Ok || result.Catalog is null)
                 {
                     CapabilityCatalogError.Value = string.IsNullOrWhiteSpace(result.Error) ? "加载能力目录失败" : result.Error;
+                    CatalogTrustError.Value = string.IsNullOrWhiteSpace(result.Error) ? string.Empty : result.Error;
+                    CapabilityCatalogTrust.Value = result.Trust;
                 }
                 else
                 {
                     CapabilityCatalog.Value = result.Catalog;
+                    CapabilityCatalogTrust.Value = result.Trust ?? (result.BuiltIn
+                        ? CatalogTrustResult.BuiltinVerified()
+                        : CatalogTrustResult.Unsigned("未签名：能力目录未提供签名信息"));
+                    CapabilityTrustAcknowledged.Value = CapabilityCatalogTrust.Value.IsTrusted;
                     _capabilityCatalogBaseUrl = result.BuiltIn
                         ? string.Empty
                         : (string.IsNullOrWhiteSpace(result.SourceUrl) ? url : result.SourceUrl);
                     _capabilityLoadedCatalogUrl = url;
                     CapabilityCatalogError.Value = string.Empty;
+                    CatalogTrustError.Value = string.Empty;
                 }
             }
             var installed = await lib.ListInstalledAsync(ws, CancellationToken.None).ConfigureAwait(false);
@@ -642,6 +809,8 @@ public sealed partial class AppStore
         if (!string.Equals(_capabilityLoadedCatalogUrl, trimmed, StringComparison.Ordinal))
         {
             CapabilityCatalog.Value = null;
+            CapabilityCatalogTrust.Value = null;
+            CapabilityTrustAcknowledged.Value = false;
             _capabilityLoadedCatalogUrl = string.Empty;
             _capabilityCatalogBaseUrl = string.Empty;
         }
@@ -729,6 +898,13 @@ public sealed partial class AppStore
             return false;
         }
         string ws = Workspace.Value ?? string.Empty;
+        if (CatalogTrustNeedsAck)
+        {
+            string trustMsg = "能力目录未通过签名校验（" + (CapabilityCatalogTrust.Value?.Summary ?? "未签名") + "），请先在能力库顶部确认信任后再安装";
+            CapabilityError.Value = trustMsg;
+            ShowToast(trustMsg, "warn");
+            return false;
+        }
         int epoch = _capabilityEpoch;
         CapabilityBusyId.Value = pack.Id;
         CapabilityError.Value = string.Empty;

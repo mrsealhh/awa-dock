@@ -18,6 +18,10 @@ public static class Program
         if (args.Length > 0 && args[0] == "--agent-check")
             return RunAgentCheckAsync(args).GetAwaiter().GetResult();
 
+        // 本地 MCP stdio 工具网关：AwaDock.exe tool-gateway --workspace <path>
+        if (args.Length > 0 && string.Equals(args[0], ToolGateway.GatewayCommandName, StringComparison.OrdinalIgnoreCase))
+            return RunToolGateway(args);
+
         // 内嵌 Noto Sans SC Medium（GB2312 常用字子集）：Windows / macOS / Linux 中文小字号清晰一致。
         byte[] fontBytes = LoadEmbeddedFont("AwaDock.Desktop.Assets.NotoSansSC-Medium.ttf");
 
@@ -84,6 +88,61 @@ public static class Program
         {
             lines.Add("RESULT: ERROR " + ex.GetType().Name + ": " + ex.Message);
             TryWriteLog(lines);
+            return 2;
+        }
+    }
+
+    static int RunToolGateway(string[] args)
+    {
+        var enc = new System.Text.UTF8Encoding(false);
+        string? workspace = null;
+        ToolGatewayOptions? options = null;
+        for (int i = 1; i < args.Length; i++)
+        {
+            if (args[i] == "--workspace" && i + 1 < args.Length) workspace = args[++i];
+            else if (args[i] == "--max-response" && i + 1 < args.Length && int.TryParse(args[++i], out int mr))
+                options = (options ?? new ToolGatewayOptions()) with { MaxResponseChars = mr };
+            else if (args[i] == "--default-limit" && i + 1 < args.Length && int.TryParse(args[++i], out int dl))
+                options = (options ?? new ToolGatewayOptions()) with { DefaultLimit = dl };
+            else if (args[i] == "--max-limit" && i + 1 < args.Length && int.TryParse(args[++i], out int ml))
+                options = (options ?? new ToolGatewayOptions()) with { MaxLimit = ml };
+        }
+        bool includeBuiltIns = Array.IndexOf(args, "--no-builtins") < 0;
+        workspace ??= Environment.CurrentDirectory;
+        var gateway = ToolGateway.FromWorkspace(workspace, options, includeBuiltIns);
+        try
+        {
+            if (gateway.Manifest.Available)
+                Console.Error.WriteLine($"[{ToolGateway.ServerName}] workspace={workspace} tools={gateway.Entries.Count} manifest={gateway.Manifest.Path}");
+            else
+                Console.Error.WriteLine($"[{ToolGateway.ServerName}] workspace={workspace} tools={gateway.Entries.Count} manifest unavailable: {gateway.Manifest.Error}");
+        }
+        catch { }
+        try
+        {
+            using var input = new StreamReader(Console.OpenStandardInput(), enc, detectEncodingFromByteOrderMarks: false, bufferSize: 4096, leaveOpen: false);
+            using var output = new StreamWriter(Console.OpenStandardOutput(), enc, bufferSize: 4096, leaveOpen: false) { AutoFlush = true, NewLine = "\n" };
+            string? line;
+            while ((line = input.ReadLine()) is not null)
+            {
+                string? response;
+                try
+                {
+                    response = gateway.HandleLine(line);
+                }
+                catch (Exception ex)
+                {
+                    try { Console.Error.WriteLine($"[{ToolGateway.ServerName}] error: {ex.Message}"); } catch { }
+                    continue;
+                }
+                if (response is null) continue;
+                output.WriteLine(response);
+            }
+            return 0;
+        }
+        catch (Exception ex)
+        {
+            try { Console.Error.WriteLine($"[{ToolGateway.ServerName}] fatal: {ex.Message}"); } catch { }
             return 2;
         }
     }

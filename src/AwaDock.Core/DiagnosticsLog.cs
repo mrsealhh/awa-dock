@@ -36,6 +36,9 @@ public sealed record DiagnosticEntry(
 /// <summary>按级别汇总的日志数量。</summary>
 public sealed record DiagnosticCounts(int Total, int Info, int Success, int Warn, int Error);
 
+/// <summary>RedactSecrets 各类脱敏次数：Bearer 令牌 / 供应商前缀令牌 / 敏感键值字段。</summary>
+public sealed record SecretRedactionCounts(int Bearer, int TokenPrefix, int SensitiveKey);
+
 /// <summary>导出诊断日志时的环境元数据。</summary>
 public sealed record DiagnosticExportMeta(
     string AppVersion = "",
@@ -169,7 +172,17 @@ public static class DiagnosticLog
     /// 对诊断文本做保守的凭据脱敏：Bearer 令牌、常见供应商密钥前缀（sk-/ghp_/github_pat_/xoxb- 等）
     /// 与 key=value / key: value 形式的口令字段。用于防止导出的诊断报告泄露密钥。
     /// </summary>
-    public static string RedactSecrets(string? text)
+    public static string RedactSecrets(string? text) => RedactSecretsCore(text, null);
+
+    /// <summary>统计 RedactSecrets 各类脱敏次数：Bearer 令牌、供应商前缀令牌、key=value 口令字段。</summary>
+    public static SecretRedactionCounts RedactSecretsCounts(string? text)
+    {
+        var counts = new int[3];
+        _ = RedactSecretsCore(text, counts);
+        return new SecretRedactionCounts(counts[0], counts[1], counts[2]);
+    }
+
+    static string RedactSecretsCore(string? text, int[]? counts)
     {
         if (string.IsNullOrEmpty(text)) return string.Empty;
         var sb = new StringBuilder(text.Length);
@@ -186,6 +199,7 @@ public static class DiagnosticLog
                 if (j - tokenStart >= 6)
                 {
                     sb.Append(text, i, tokenStart - i).Append("***");
+                    if (counts is not null) counts[0]++;
                     i = j;
                     continue;
                 }
@@ -201,6 +215,7 @@ public static class DiagnosticLog
                 if (j - tokenStart >= 8)
                 {
                     sb.Append(prefix).Append("***");
+                    if (counts is not null) counts[1]++;
                     i = j;
                     continue;
                 }
@@ -221,25 +236,35 @@ public static class DiagnosticLog
                         {
                             int valStart = sep + 1;
                             while (valStart < text.Length && (text[valStart] == ' ' || text[valStart] == '\t')) valStart++;
+                            char quote = valStart < text.Length && (text[valStart] == '"' || text[valStart] == '\'') ? text[valStart] : '\0';
+                            if (quote != '\0') valStart++;
                             int valEnd = valStart;
-                            while (valEnd < text.Length && !char.IsWhiteSpace(text[valEnd]) &&
-                                   text[valEnd] != '&' && text[valEnd] != '"' && text[valEnd] != '\'' &&
-                                   text[valEnd] != ',' && text[valEnd] != ')' && text[valEnd] != ']')
-                                valEnd++;
-                            // Authorization: Bearer <token> / Basic <token>：连同方案后的令牌一起脱敏。
-                            if (valEnd < text.Length && char.IsWhiteSpace(text[valEnd]) &&
-                                (IsAsciiWordAt(text, valStart, valEnd - valStart, "Bearer") ||
-                                 IsAsciiWordAt(text, valStart, valEnd - valStart, "Basic")))
+                            if (quote != '\0')
                             {
-                                int nextStart = valEnd;
-                                while (nextStart < text.Length && (text[nextStart] == ' ' || text[nextStart] == '\t')) nextStart++;
-                                int nextEnd = nextStart;
-                                while (nextEnd < text.Length && IsSecretTokenChar(text[nextEnd], stopAtColonSlash: true)) nextEnd++;
-                                if (nextEnd - nextStart >= 4) valEnd = nextEnd;
+                                while (valEnd < text.Length && text[valEnd] != quote && text[valEnd] != '\n' && text[valEnd] != '\r') valEnd++;
                             }
-                            if (valEnd - valStart >= 4)
+                            else
+                            {
+                                while (valEnd < text.Length && !char.IsWhiteSpace(text[valEnd]) &&
+                                       text[valEnd] != '&' && text[valEnd] != '"' && text[valEnd] != '\'' &&
+                                       text[valEnd] != ',' && text[valEnd] != ')' && text[valEnd] != ']')
+                                    valEnd++;
+                                // Authorization: Bearer <token> / Basic <token>：连同方案后的令牌一起脱敏。
+                                if (valEnd < text.Length && char.IsWhiteSpace(text[valEnd]) &&
+                                    (IsAsciiWordAt(text, valStart, valEnd - valStart, "Bearer") ||
+                                     IsAsciiWordAt(text, valStart, valEnd - valStart, "Basic")))
+                                {
+                                    int nextStart = valEnd;
+                                    while (nextStart < text.Length && (text[nextStart] == ' ' || text[nextStart] == '\t')) nextStart++;
+                                    int nextEnd = nextStart;
+                                    while (nextEnd < text.Length && IsSecretTokenChar(text[nextEnd], stopAtColonSlash: true)) nextEnd++;
+                                    if (nextEnd - nextStart >= 4) valEnd = nextEnd;
+                                }
+                            }
+                            if (valEnd - valStart >= (quote != '\0' ? 1 : 4))
                             {
                                 sb.Append(text, i, valStart - i).Append("***");
+                                if (counts is not null) counts[2]++;
                                 i = valEnd;
                                 continue;
                             }

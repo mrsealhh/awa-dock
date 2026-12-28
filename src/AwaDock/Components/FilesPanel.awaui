@@ -278,6 +278,55 @@
                     }
                 </div>
             }
+            else if (IsDocumentPreviewPath(content.RelativePath))
+            {
+                <div class="files-doc-preview">
+                    @if (Store.DocumentPreviewLoading.Value)
+                    {
+                        <div class="files-image-state">
+                            <AppIcon Name="loader" Class="ic-sm files-spin-ico" />
+                            <text class="files-state-text">正在解析文档 / 媒体信息…</text>
+                        </div>
+                    }
+                    else if (Store.PreviewDocument.Value is { } doc && doc.Ok)
+                    {
+                        <div class="files-doc-card">
+                            <div class="files-doc-head">
+                                <span class="files-doc-kind">@doc.KindLabel</span>
+                                <text class="files-doc-title" title="@doc.Path">@doc.Title</text>
+                                @if (doc.Truncated)
+                                {
+                                    <span class="files-doc-badge">已截断</span>
+                                }
+                            </div>
+                            @if (doc.Metadata.Count > 0)
+                            {
+                                <div class="files-doc-meta">
+                                    @foreach (var m in doc.Metadata)
+                                    {
+                                        <text @key="m" class="files-doc-meta-line">@m</text>
+                                    }
+                                </div>
+                            }
+                            @if (doc.HasText)
+                            {
+                                <div class="files-doc-text-wrap">
+                                    <text class="files-doc-text">@doc.Text</text>
+                                </div>
+                            }
+                            <text class="files-doc-note">@DocPreviewNote(doc)</text>
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="files-binary">
+                            <span class="files-binary-ico"><AppIcon Name="files" Class="ic-lg" /></span>
+                            <text class="files-binary-title">@(Store.PreviewDocument.Value?.KindLabel is { Length: > 0 } k ? k + " · 无法预览" : "文档预览不可用")</text>
+                            <text class="files-binary-sub">@(Store.PreviewDocument.Value?.Error is { Length: > 0 } pe ? pe : Store.PreviewDocument.Value?.UnsupportedReason is { Length: > 0 } ur ? ur : Store.DocumentPreviewError.Value.Length > 0 ? Store.DocumentPreviewError.Value : BinaryNote(content))</text>
+                        </div>
+                    }
+                </div>
+            }
             else if (content.IsBinary)
             {
                 <div class="files-binary">
@@ -455,12 +504,26 @@
     {
         if (c.Error.Length > 0) return Store.T("files.meta.error");
         if (WorkspaceFiles.IsRasterImagePath(c.RelativePath)) return Store.T("files.meta.image");
+        if (DocumentPreviewer.IsPreviewablePath(c.RelativePath)) return "文档 / 媒体预览";
         if (c.IsBinary) return Store.T("files.meta.binary");
         int lines = 1;
         string text = c.Text ?? string.Empty;
         for (int i = 0; i < text.Length; i++)
             if (text[i] == '\n') lines++;
         return c.IsTruncated ? Store.FormatT("files.meta.lines.truncated", lines) : Store.FormatT("files.meta.lines", lines);
+    }
+
+    static bool IsDocumentPreviewPath(string path) => DocumentPreviewer.IsPreviewablePath(path);
+
+    static string DocPreviewNote(DocumentPreview doc)
+    {
+        if (doc.Kind is DocumentPreviewKind.Docx or DocumentPreviewKind.Xlsx or DocumentPreviewKind.Pptx)
+            return "纯 C# 解析 Office Open XML 文本内容，保留段落 / 工作表 / 幻灯片顺序；不执行任何宏或嵌入对象。";
+        if (doc.Kind == DocumentPreviewKind.Pdf)
+            return "纯 C# 解析 PDF 元数据、页数与可提取文本层；完整排版与签名校验请使用外部 PDF 阅读器。";
+        if (doc.Kind is DocumentPreviewKind.Audio or DocumentPreviewKind.Video)
+            return "仅解析音视频容器头与元数据，不进行解码播放；音视频播放需要系统播放器。";
+        return "只读预览。";
     }
 
     string BinaryNote(WorkspaceFileContent c) =>

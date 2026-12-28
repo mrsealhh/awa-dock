@@ -32,6 +32,9 @@ public sealed partial class AppStore
     public State<string> ToolHubMessage { get; } = new(string.Empty);
     public State<bool> ToolHubCopied { get; } = new(false);
     public State<bool> ToolHubLoaded { get; } = new(false);
+    public State<string> ToolHubGatewaySnippet { get; } = new(string.Empty);
+    public State<string> ToolHubGatewayCommand { get; } = new(string.Empty);
+    public State<bool> ToolHubGatewayCopied { get; } = new(false);
 
     // ---------------------------------------------------------------- 工作区接入状态
     public State<bool> ToolHubApplySupported { get; } = new(false);
@@ -144,6 +147,32 @@ public sealed partial class AppStore
         ToolHubCopied.Value = false;
         RecomputeToolHubResults();
         RebuildToolHubManifest();
+        RefreshToolHubGatewaySnippet();
+    }
+
+    void RefreshToolHubGatewaySnippet()
+    {
+        string binary = Environment.ProcessPath ?? "AwaDock.exe";
+        string workspace = Workspace.Value ?? string.Empty;
+        var cmd = ToolGateway.BuildGatewayCommand(binary, workspace);
+        ToolHubGatewayCommand.Value = string.Join(" ", cmd);
+        ToolHubGatewaySnippet.Value = ToolGateway.BuildGatewaySnippet(binary, workspace);
+        ToolHubGatewayCopied.Value = false;
+    }
+
+    public void MarkToolHubGatewayCopied(bool ok)
+    {
+        if (_disposed) return;
+        ToolHubGatewayCopied.Value = ok;
+        if (ok)
+        {
+            ToolHubMessage.Value = "已复制工具网关（MCP）配置说明到剪贴板";
+            ShowToast(ToolHubMessage.Value, "ok");
+        }
+        else
+        {
+            ToolHubMessage.Value = "当前环境不支持剪贴板，请手动复制网关配置";
+        }
     }
 
     /// <summary>面板「刷新」按钮：若扩展尚未读取则先读取，否则只重建索引（不清空探测结果）。</summary>

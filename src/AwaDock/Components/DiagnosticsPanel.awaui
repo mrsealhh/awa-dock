@@ -82,6 +82,13 @@
                 <div class="@("diag-support-tab diag-support-tab-json" + (IsSupportMode("json") ? " is-active" : ""))" role="button" tabindex="0" title="JSON 诊断包" aria-label="JSON 诊断包" @onclick="SetSupportJson">
                     <text>JSON</text>
                 </div>
+                <div class="@("diag-support-tab diag-support-tab-zip" + (IsSupportMode("zip") ? " is-active" : ""))" role="button" tabindex="0" title="ZIP 诊断包归档" aria-label="ZIP 诊断包" @onclick="SetSupportZip">
+                    <text>ZIP</text>
+                </div>
+                <div class="diag-btn diag-support-save" role="button" tabindex="0" title="保存诊断包到本机文件" aria-label="保存诊断包" @onclick="SaveSupportBundle">
+                    <AppIcon Name="@(Store.SupportBundleSaving.Value ? "loader" : "download")" Class="ic-xs" />
+                    <text>@(Store.SupportBundleSaving.Value ? "保存中…" : "保存")</text>
+                </div>
                 <div class="@("diag-btn diag-support-copy" + (Store.SupportBundleCopied.Value ? " is-copied" : ""))" role="button" tabindex="0" title="复制诊断包内容" aria-label="复制诊断包" @onclick="CopySupportBundle">
                     <AppIcon Name="@(Store.SupportBundleCopied.Value ? "check" : "restore")" Class="ic-xs" />
                     <text>@(Store.SupportBundleCopied.Value ? "已复制" : "复制")</text>
@@ -93,15 +100,22 @@
             </div>
             <div class="diag-support-note">
                 <AppIcon Name="shield" Class="ic-xs" />
-                <text>已自动脱敏 · 仅包含本机诊断摘要与最近日志</text>
+                <text>@(Store.SupportBundleRedaction.Value.Length > 0 ? "已自动脱敏 · " + Store.SupportBundleRedaction.Value : "已自动脱敏 · 仅包含本机诊断摘要与最近日志")</text>
                 <span class="diag-grow"></span>
                 <text class="diag-support-meta">@SupportBundleMeta()</text>
             </div>
+            @if (Store.SupportBundleSavedPath.Value.Length > 0)
+            {
+                <div class="diag-support-saved" role="status">
+                    <AppIcon Name="check-circle" Class="ic-xs" />
+                    <text>已保存：@Store.SupportBundleSavedPath.Value</text>
+                </div>
+            }
             @if (Store.SupportBundleError.Value.Length > 0)
             {
                 <div class="diag-support-error" role="alert">
                     <AppIcon Name="alert" Class="ic-xs" />
-                    <text>生成诊断包失败：@Store.SupportBundleError.Value</text>
+                    <text>诊断包错误：@Store.SupportBundleError.Value</text>
                 </div>
             }
             <div class="diag-support-preview">
@@ -291,7 +305,15 @@
 
     string SupportBundleMeta()
     {
-        string ext = IsSupportMode("json") ? "json" : "md";
+        string mode = Store.SupportBundleMode.Value;
+        string ext = mode == "json" ? "json" : mode == "zip" ? "zip" : "md";
+        if (ext == "zip")
+        {
+            string text = Store.SupportBundlePreview.Value;
+            int paren = text.IndexOf('（');
+            int close = text.IndexOf('）');
+            return "awadock-support-bundle.zip" + (paren >= 0 && close > paren ? " · " + text[(paren + 1)..close] : string.Empty);
+        }
         int len = Store.SupportBundlePreview.Value.Length;
         return "awadock-support-bundle." + ext + " · " + len.ToString(System.Globalization.CultureInfo.InvariantCulture) + " 字符";
     }
@@ -303,6 +325,10 @@
     void SetSupportMarkdown() => SetSupportMode("md");
 
     void SetSupportJson() => SetSupportMode("json");
+
+    void SetSupportZip() => SetSupportMode("zip");
+
+    void SaveSupportBundle() => _ = Store.SaveSupportBundleAsync();
 
     void CloseSupportBundle() => Store.CloseSupportBundle();
 

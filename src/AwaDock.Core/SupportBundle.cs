@@ -28,7 +28,37 @@ public sealed record SupportBundleOptions(
     int MaxTotalChars = SupportBundle.DefaultMaxTotalChars,
     int MaxPerEntryDetail = SupportBundle.DefaultMaxPerEntryDetail,
     int MaxTitleLength = SupportBundle.DefaultMaxTitleLength,
-    int MaxRecentProblems = SupportBundle.DefaultMaxRecentProblems);
+    int MaxRecentProblems = SupportBundle.DefaultMaxRecentProblems,
+    bool RedactHighEntropy = true,
+    int MaxArchiveBytes = SupportBundle.DefaultMaxArchiveBytes);
+
+/// <summary>诊断包脱敏统计：按类别记录替换次数。</summary>
+public sealed record SupportBundleRedactionStats(
+    int TokenPrefix = 0,
+    int Bearer = 0,
+    int SensitiveKey = 0,
+    int HighEntropy = 0,
+    int HomePath = 0,
+    int Pem = 0)
+{
+    public static SupportBundleRedactionStats Empty { get; } = new();
+
+    public int Total => TokenPrefix + Bearer + SensitiveKey + HighEntropy + HomePath + Pem;
+
+    public SupportBundleRedactionStats Add(SupportBundleRedactionStats other) => new(
+        TokenPrefix + other.TokenPrefix,
+        Bearer + other.Bearer,
+        SensitiveKey + other.SensitiveKey,
+        HighEntropy + other.HighEntropy,
+        HomePath + other.HomePath,
+        Pem + other.Pem);
+}
+
+/// <summary>单段文本脱敏结果及其统计。</summary>
+public sealed record SupportBundleRedactionResult(string Text, SupportBundleRedactionStats Stats);
+
+/// <summary>诊断包文本构建结果及其脱敏统计。</summary>
+public sealed record SupportBundleBuildResult(string Text, SupportBundleRedactionStats Redaction);
 
 /// <summary>
 /// 面向问题反馈的“诊断包”纯函数核心：把环境摘要、业务统计与最近诊断日志整理为
@@ -43,6 +73,10 @@ public static class SupportBundle
     public const int DefaultMaxTitleLength = 160;
     public const int DefaultMaxRecentProblems = 20;
     public const int MinTotalChars = 1024;
+    public const int DefaultMaxArchiveBytes = 2_000_000;
+    public const string HighEntropyMarker = "[REDACTED:high-entropy]";
+    public const int HighEntropyMinLength = 20;
+    public const double HighEntropyMinBits = 3.6;
 
     const int MaxFieldLength = 240;
     const int MaxSummaryKeyLength = 64;
@@ -54,16 +88,33 @@ public static class SupportBundle
     /// 诊断包专用的保守脱敏：在 DiagnosticsLog.RedactSecrets 的基础上额外移除 PEM 私钥块，
     /// 并把用户主目录中的用户名段替换为 &lt;user&gt;。可对所有输出字段重复调用。
     /// </summary>
-    public static string RedactForBundle(string? text)
+    public static string RedactForBundle(string? text) => RedactForBundleWithStats(text).Text;
+
+    /// <summary>脱敏并返回各类别统计；RedactHighEntropy=false 时跳过高熵凭据扫描。</summary>
+    public static SupportBundleRedactionResult RedactForBundleWithStats(string? text, bool redactHighEntropy = true)
     {
-        if (string.IsNullOrEmpty(text)) return string.Empty;
+        if (string.IsNullOrEmpty(text)) return new SupportBundleRedactionResult(string.Empty, SupportBundleRedactionStats.Empty);
+        var counts = new int[6];
+        string redacted = RedactForBundleCore(text, redactHighEntropy, counts);
+        return new SupportBundleRedactionResult(redacted, ToStats(counts));
+    }
+
+    static SupportBundleRedactionStats ToStats(int[] c) => new(c[0], c[1], c[2], c[3], c[4], c[5]);
+
+    static string RedactForBundleCore(string text, bool redactHighEntropy, int[] counts)
+    {
+        SecretRedactionCounts secretCounts = DiagnosticLog.RedactSecretsCounts(text);
+        counts[1] += secretCounts.Bearer;
+        counts[0] += secretCounts.TokenPrefix;
+        counts[2] += secretCounts.SensitiveKey;
         string redacted = DiagnosticLog.RedactSecrets(text);
-        redacted = RedactPemPrivateKeys(redacted);
-        redacted = RedactHomePaths(redacted);
+        redacted = RedactPemPrivateKeys(redacted, counts);
+        redacted = RedactHomePaths(redacted, counts);
+        if (redactHighEntropy) redacted = RedactHighEntropyTokens(redacted, counts);
         return redacted;
     }
 
-    static string RedactPemPrivateKeys(string text)
+    static string RedactPemPrivateKeys(string text, int[]? counts = null)
     {
         int search = 0;
         while (search < text.Length)
@@ -87,12 +138,13 @@ public static class SupportBundle
             }
             if (end < 0) end = headerEnd + 5;
             text = string.Concat(text.AsSpan(0, begin), "[已脱敏私钥]", text.AsSpan(end));
+            if (counts is not null) counts[5]++;
             search = begin + 6;
         }
         return text;
     }
 
-    static string RedactHomePaths(string text)
+    static string RedactHomePaths(string text, int[]? counts = null)
     {
         string[] prefixes = ["C:\\Users\\", "/home/", "/Users/"];
         string result = text;
@@ -133,6 +185,7 @@ public static class SupportBundle
                     continue;
                 }
                 sb.Append(result, pos, nameStart - pos).Append("<user>");
+                if (counts is not null) counts[4]++;
                 changed = true;
                 pos = nameEnd;
             }
@@ -141,40 +194,114 @@ public static class SupportBundle
         return result;
     }
 
+    /// <summary>
+    /// 高熵凭据扫描：仅替换长度 &gt;= 20、同时含大小写字母与数字、香农熵 &gt;= 3.6 bits/char 的 ASCII 令牌。
+    /// 十六进制摘要 / Git SHA / UUID、路径、URL（无内嵌凭据）、中文、snake_case / kebab-case 标识符不会被替换。
+    /// </summary>
+    static string RedactHighEntropyTokens(string text, int[]? counts = null)
+    {
+        int i = 0;
+        int last = 0;
+        StringBuilder? sb = null;
+        while (i < text.Length)
+        {
+            if (!IsEntropyTokenChar(text[i])) { i++; continue; }
+            int start = i;
+            while (i < text.Length && IsEntropyTokenChar(text[i])) i++;
+            int len = i - start;
+            if (len < HighEntropyMinLength || len > 4096) continue;
+            if (!LooksHighEntropy(text.AsSpan(start, len))) continue;
+            sb ??= new StringBuilder(text.Length + 32);
+            sb.Append(text, last, start - last).Append(HighEntropyMarker);
+            last = i;
+            if (counts is not null) counts[3]++;
+        }
+        if (sb is null) return text;
+        sb.Append(text, last, text.Length - last);
+        return sb.ToString();
+    }
+
+    static bool IsEntropyTokenChar(char c) =>
+        (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') ||
+        c == '+' || c == '-' || c == '_';
+
+    static bool LooksHighEntropy(ReadOnlySpan<char> token)
+    {
+        bool lower = false, upper = false, digit = false;
+        Span<int> freq = stackalloc int[128];
+        for (int i = 0; i < token.Length; i++)
+        {
+            char c = token[i];
+            if (c >= 'a' && c <= 'z') lower = true;
+            else if (c >= 'A' && c <= 'Z') upper = true;
+            else if (c >= '0' && c <= '9') digit = true;
+            if (c < 128) freq[c]++;
+        }
+        // 混合字符类：必须同时含大小写字母与数字，避免普通英文短语 / 纯小写标识符误伤。
+        if (!lower || !upper || !digit) return false;
+        // 十六进制摘要 / Git SHA / UUID 不脱敏。
+        bool hexOnly = true;
+        int distinct = 0;
+        for (int i = 0; i < freq.Length; i++)
+        {
+            if (freq[i] == 0) continue;
+            distinct++;
+            char c = (char)i;
+            bool isHex = (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F') || c == '-';
+            if (!isHex) hexOnly = false;
+        }
+        if (hexOnly) return false;
+        if (distinct < 8) return false;
+        double entropy = 0;
+        for (int i = 0; i < freq.Length; i++)
+        {
+            int f = freq[i];
+            if (f == 0) continue;
+            double p = (double)f / token.Length;
+            entropy -= p * Math.Log2(p);
+        }
+        return entropy >= HighEntropyMinBits;
+    }
+
     // ---------------------------------------------------------------- markdown
 
     /// <summary>生成经过脱敏、按条目数与总字符数有界的 Markdown 诊断包。</summary>
-    public static string BuildMarkdown(SupportBundleInput? input, SupportBundleOptions? options = null)
+    public static string BuildMarkdown(SupportBundleInput? input, SupportBundleOptions? options = null) =>
+        BuildMarkdownResult(input, options).Text;
+
+    /// <summary>生成 Markdown 诊断包并返回累计的脱敏统计。</summary>
+    public static SupportBundleBuildResult BuildMarkdownResult(SupportBundleInput? input, SupportBundleOptions? options = null)
     {
-        input ??= new SupportBundleInput();
         var opts = NormalizeOptions(options);
-        var all = CollectEntries(input.Entries);
+        var prepared = Prepare(input, opts);
+        var all = prepared.AllEntries;
         var counts = DiagnosticLog.CountByLevel(all);
-        var included = SelectEntries(all, opts, out bool entriesTruncated);
+        var included = prepared.Entries;
         int originalCount = included.Count;
+        bool entriesTruncated = prepared.EntriesTruncated;
         bool sizeTruncated = false;
 
-        string md = BuildMarkdownCore(input, opts, counts, originalCount, all.Count, included, entriesTruncated, sizeTruncated);
+        string md = BuildMarkdownCore(prepared, opts, counts, originalCount, all.Count, included, entriesTruncated, sizeTruncated);
         while (md.Length > opts.MaxTotalChars && included.Count > 0)
         {
             included = included.GetRange(0, included.Count - 1);
             sizeTruncated = true;
-            md = BuildMarkdownCore(input, opts, counts, originalCount, all.Count, included, entriesTruncated, sizeTruncated);
+            md = BuildMarkdownCore(prepared, opts, counts, originalCount, all.Count, included, entriesTruncated, sizeTruncated);
         }
         if (md.Length > opts.MaxTotalChars)
         {
             sizeTruncated = true;
-            md = BuildMarkdownCore(input, opts, counts, originalCount, all.Count, included, entriesTruncated, sizeTruncated);
+            md = BuildMarkdownCore(prepared, opts, counts, originalCount, all.Count, included, entriesTruncated, sizeTruncated);
             string notice = "\n\n> …（诊断包已截断：超出最大长度上限 " + opts.MaxTotalChars.ToString(CultureInfo.InvariantCulture) + " 字符）\n";
             int keep = Math.Max(0, opts.MaxTotalChars - notice.Length);
             if (md.Length > keep) md = md[..keep];
             md += notice;
         }
-        return md;
+        return new SupportBundleBuildResult(md, prepared.Stats);
     }
 
     static string BuildMarkdownCore(
-        SupportBundleInput input,
+        PreparedBundle input,
         NormalizedOptions opts,
         DiagnosticCounts counts,
         int originalIncluded,
@@ -191,17 +318,18 @@ public static class SupportBundle
         AppendMetaLine(sb, "诊断包版本", CodeSpan(FormatVersion.ToString(CultureInfo.InvariantCulture)));
         AppendMetaLine(sb, "生成时间", EscapeInline(opts.GeneratedAt.ToString("yyyy-MM-dd HH:mm:ss zzz", CultureInfo.InvariantCulture))
             + "（" + CodeSpan(opts.GeneratedAt.ToString("O", CultureInfo.InvariantCulture)) + "）");
-        AppendMetaLine(sb, "应用版本", CodeSpan(SafeField(input.AppVersion)));
-        AppendMetaLine(sb, "平台", EscapeInline(SafeField(input.Platform)));
-        AppendMetaLine(sb, "宿主", EscapeInline(SafeField(input.HostName)));
-        AppendMetaLine(sb, "系统", EscapeInline(SafeField(input.OsDescription)));
-        AppendMetaLine(sb, "系统架构", EscapeInline(SafeField(input.OsArchitecture)));
-        AppendMetaLine(sb, "进程架构", EscapeInline(SafeField(input.ProcessArchitecture)));
-        AppendMetaLine(sb, "语言", EscapeInline(SafeField(input.Language)));
-        AppendMetaLine(sb, "工作区", CodeSpan(SafeField(input.Workspace)));
+        AppendMetaLine(sb, "应用版本", CodeSpan(input.AppVersion));
+        AppendMetaLine(sb, "平台", EscapeInline(input.Platform));
+        AppendMetaLine(sb, "宿主", EscapeInline(input.HostName));
+        AppendMetaLine(sb, "系统", EscapeInline(input.OsDescription));
+        AppendMetaLine(sb, "系统架构", EscapeInline(input.OsArchitecture));
+        AppendMetaLine(sb, "进程架构", EscapeInline(input.ProcessArchitecture));
+        AppendMetaLine(sb, "语言", EscapeInline(input.Language));
+        AppendMetaLine(sb, "工作区", CodeSpan(input.Workspace));
+        AppendMetaLine(sb, "脱敏统计", EscapeInline(DescribeRedaction(input.Stats)));
 
         sb.Append("\n## 摘要\n\n");
-        var summary = NormalizeSummary(input.Summary);
+        var summary = input.Summary;
         if (summary.Count == 0)
         {
             sb.Append("- 暂无额外摘要信息。\n");
@@ -304,34 +432,39 @@ public static class SupportBundle
     // ---------------------------------------------------------------- json
 
     /// <summary>生成经过脱敏、按条目数与总字符数有界的 JSON 诊断包（version 1）。</summary>
-    public static string BuildJson(SupportBundleInput? input, SupportBundleOptions? options = null)
+    public static string BuildJson(SupportBundleInput? input, SupportBundleOptions? options = null) =>
+        BuildJsonResult(input, options).Text;
+
+    /// <summary>生成 JSON 诊断包并返回累计的脱敏统计。</summary>
+    public static SupportBundleBuildResult BuildJsonResult(SupportBundleInput? input, SupportBundleOptions? options = null)
     {
-        input ??= new SupportBundleInput();
         var opts = NormalizeOptions(options);
-        var all = CollectEntries(input.Entries);
+        var prepared = Prepare(input, opts);
+        var all = prepared.AllEntries;
         var counts = DiagnosticLog.CountByLevel(all);
-        var included = SelectEntries(all, opts, out bool entriesTruncated);
-        var summary = NormalizeSummary(input.Summary);
+        var included = prepared.Entries;
+        var summary = new List<KeyValuePair<string, string>>(prepared.Summary);
+        bool entriesTruncated = prepared.EntriesTruncated;
         bool sizeTruncated = false;
 
-        string json = BuildJsonCore(input, opts, counts, all.Count, included, summary, entriesTruncated, sizeTruncated);
+        string json = BuildJsonCore(prepared, opts, counts, all.Count, included, summary, entriesTruncated, sizeTruncated);
         while (json.Length > opts.MaxTotalChars && included.Count > 0)
         {
             included = included.GetRange(0, included.Count - 1);
             sizeTruncated = true;
-            json = BuildJsonCore(input, opts, counts, all.Count, included, summary, entriesTruncated, sizeTruncated);
+            json = BuildJsonCore(prepared, opts, counts, all.Count, included, summary, entriesTruncated, sizeTruncated);
         }
         while (json.Length > opts.MaxTotalChars && summary.Count > 0)
         {
             summary = summary.GetRange(0, summary.Count - 1);
             sizeTruncated = true;
-            json = BuildJsonCore(input, opts, counts, all.Count, included, summary, entriesTruncated, sizeTruncated);
+            json = BuildJsonCore(prepared, opts, counts, all.Count, included, summary, entriesTruncated, sizeTruncated);
         }
-        return json;
+        return new SupportBundleBuildResult(json, prepared.Stats);
     }
 
     static string BuildJsonCore(
-        SupportBundleInput input,
+        PreparedBundle input,
         NormalizedOptions opts,
         DiagnosticCounts counts,
         int totalEntries,
@@ -353,14 +486,25 @@ public static class SupportBundle
 
             w.WritePropertyName("app");
             w.WriteStartObject();
-            w.WriteString("version", SafeField(input.AppVersion));
-            w.WriteString("platform", SafeField(input.Platform));
-            w.WriteString("hostName", SafeField(input.HostName));
-            w.WriteString("osDescription", SafeField(input.OsDescription));
-            w.WriteString("osArchitecture", SafeField(input.OsArchitecture));
-            w.WriteString("processArchitecture", SafeField(input.ProcessArchitecture));
-            w.WriteString("workspace", SafeField(input.Workspace));
-            w.WriteString("language", SafeField(input.Language));
+            w.WriteString("version", input.AppVersion);
+            w.WriteString("platform", input.Platform);
+            w.WriteString("hostName", input.HostName);
+            w.WriteString("osDescription", input.OsDescription);
+            w.WriteString("osArchitecture", input.OsArchitecture);
+            w.WriteString("processArchitecture", input.ProcessArchitecture);
+            w.WriteString("workspace", input.Workspace);
+            w.WriteString("language", input.Language);
+            w.WriteEndObject();
+
+            w.WritePropertyName("redaction");
+            w.WriteStartObject();
+            w.WriteNumber("total", input.Stats.Total);
+            w.WriteNumber("tokenPrefix", input.Stats.TokenPrefix);
+            w.WriteNumber("bearer", input.Stats.Bearer);
+            w.WriteNumber("sensitiveKey", input.Stats.SensitiveKey);
+            w.WriteNumber("highEntropy", input.Stats.HighEntropy);
+            w.WriteNumber("homePath", input.Stats.HomePath);
+            w.WriteNumber("pem", input.Stats.Pem);
             w.WriteEndObject();
 
             w.WritePropertyName("summary");
@@ -431,13 +575,30 @@ public static class SupportBundle
         string Workspace,
         bool DetailTruncated);
 
+    sealed record PreparedBundle(
+        string AppVersion,
+        string Platform,
+        string HostName,
+        string OsDescription,
+        string OsArchitecture,
+        string ProcessArchitecture,
+        string Language,
+        string Workspace,
+        List<KeyValuePair<string, string>> Summary,
+        List<BoundedEntry> Entries,
+        bool EntriesTruncated,
+        List<DiagnosticEntry> AllEntries,
+        SupportBundleRedactionStats Stats);
+
     sealed record NormalizedOptions(
         DateTimeOffset GeneratedAt,
         int MaxEntries,
         int MaxTotalChars,
         int MaxPerEntryDetail,
         int MaxTitleLength,
-        int MaxRecentProblems);
+        int MaxRecentProblems,
+        bool RedactHighEntropy,
+        int MaxArchiveBytes);
 
     static NormalizedOptions NormalizeOptions(SupportBundleOptions? options)
     {
@@ -448,7 +609,43 @@ public static class SupportBundle
             Math.Max(MinTotalChars, options.MaxTotalChars),
             Math.Max(0, options.MaxPerEntryDetail),
             Math.Max(16, options.MaxTitleLength),
-            Math.Max(0, options.MaxRecentProblems));
+            Math.Max(0, options.MaxRecentProblems),
+            options.RedactHighEntropy,
+            Math.Max(64 * 1024, options.MaxArchiveBytes));
+    }
+
+    static PreparedBundle Prepare(SupportBundleInput? input, NormalizedOptions opts)
+    {
+        input ??= new SupportBundleInput();
+        var all = CollectEntries(input.Entries);
+        var counts = new int[6];
+        bool highEntropy = opts.RedactHighEntropy;
+        string appVersion = SafeField(input.AppVersion, highEntropy, counts);
+        string platform = SafeField(input.Platform, highEntropy, counts);
+        string hostName = SafeField(input.HostName, highEntropy, counts);
+        string osDescription = SafeField(input.OsDescription, highEntropy, counts);
+        string osArchitecture = SafeField(input.OsArchitecture, highEntropy, counts);
+        string processArchitecture = SafeField(input.ProcessArchitecture, highEntropy, counts);
+        string language = SafeField(input.Language, highEntropy, counts);
+        string workspace = SafeField(input.Workspace, highEntropy, counts);
+        var summary = NormalizeSummary(input.Summary, highEntropy, counts);
+        var entries = SelectEntries(all, opts, highEntropy, counts, out bool entriesTruncated);
+        return new PreparedBundle(
+            appVersion, platform, hostName, osDescription, osArchitecture, processArchitecture,
+            language, workspace, summary, entries, entriesTruncated, all, ToStats(counts));
+    }
+
+    /// <summary>生成“已脱敏 N 处”及分类明细，用于 Markdown 元数据与界面预览。</summary>
+    public static string DescribeRedaction(SupportBundleRedactionStats stats)
+    {
+        stats ??= SupportBundleRedactionStats.Empty;
+        return "已脱敏 " + stats.Total.ToString(CultureInfo.InvariantCulture) + " 处（令牌前缀 "
+            + stats.TokenPrefix.ToString(CultureInfo.InvariantCulture) + " / Bearer "
+            + stats.Bearer.ToString(CultureInfo.InvariantCulture) + " / 敏感字段 "
+            + stats.SensitiveKey.ToString(CultureInfo.InvariantCulture) + " / 高熵 "
+            + stats.HighEntropy.ToString(CultureInfo.InvariantCulture) + " / 主目录 "
+            + stats.HomePath.ToString(CultureInfo.InvariantCulture) + " / 私钥 "
+            + stats.Pem.ToString(CultureInfo.InvariantCulture) + "）";
     }
 
     static List<DiagnosticEntry> CollectEntries(IReadOnlyList<DiagnosticEntry>? entries)
@@ -463,7 +660,7 @@ public static class SupportBundle
         return list;
     }
 
-    static List<BoundedEntry> SelectEntries(List<DiagnosticEntry> all, NormalizedOptions opts, out bool truncated)
+    static List<BoundedEntry> SelectEntries(List<DiagnosticEntry> all, NormalizedOptions opts, bool highEntropy, int[] counts, out bool truncated)
     {
         int take = Math.Min(all.Count, opts.MaxEntries);
         truncated = all.Count > take;
@@ -471,9 +668,9 @@ public static class SupportBundle
         for (int i = all.Count - 1; i >= all.Count - take; i--)
         {
             var e = all[i];
-            string source = ClipSingleLine(RedactForBundle(e.Source), 80);
-            string title = ClipSingleLine(RedactForBundle(e.Title), opts.MaxTitleLength);
-            string detail = RedactDetail(e.Detail);
+            string source = ClipSingleLine(RedactWithCounts(e.Source, highEntropy, counts), 80);
+            string title = ClipSingleLine(RedactWithCounts(e.Title, highEntropy, counts), opts.MaxTitleLength);
+            string detail = RedactDetail(e.Detail, highEntropy, counts);
             bool detailTruncated = false;
             if (detail.Length > opts.MaxPerEntryDetail)
             {
@@ -482,16 +679,22 @@ public static class SupportBundle
                     ? (opts.MaxPerEntryDetail == 1 ? "…" : string.Empty)
                     : detail[..(opts.MaxPerEntryDetail - 1)] + "…";
             }
-            string sid = ClipSingleLine(RedactForBundle(e.SessionId), 120);
-            string ws = ClipSingleLine(RedactForBundle(e.Workspace), MaxFieldLength);
+            string sid = ClipSingleLine(RedactWithCounts(e.SessionId, highEntropy, counts), 120);
+            string ws = ClipSingleLine(RedactWithCounts(e.Workspace, highEntropy, counts), MaxFieldLength);
             result.Add(new BoundedEntry(e, source, title, detail, sid, ws, detailTruncated));
         }
         return result;
     }
 
-    static string RedactDetail(string? detail)
+    static string RedactWithCounts(string? text, bool highEntropy, int[] counts)
     {
-        string redacted = RedactForBundle(detail);
+        if (string.IsNullOrEmpty(text)) return string.Empty;
+        return RedactForBundleCore(text, highEntropy, counts);
+    }
+
+    static string RedactDetail(string? detail, bool highEntropy, int[] counts)
+    {
+        string redacted = RedactWithCounts(detail, highEntropy, counts);
         return redacted.Replace("\r\n", "\n").Replace('\r', '\n').Trim();
     }
 
@@ -508,7 +711,7 @@ public static class SupportBundle
         return list;
     }
 
-    static List<KeyValuePair<string, string>> NormalizeSummary(IReadOnlyList<KeyValuePair<string, string>>? summary)
+    static List<KeyValuePair<string, string>> NormalizeSummary(IReadOnlyList<KeyValuePair<string, string>>? summary, bool highEntropy, int[] counts)
     {
         var result = new List<KeyValuePair<string, string>>();
         if (summary is null) return result;
@@ -516,7 +719,7 @@ public static class SupportBundle
         for (int i = 0; i < summary.Count; i++)
         {
             var kv = summary[i];
-            string key = ClipSingleLine(RedactForBundle(kv.Key), MaxSummaryKeyLength);
+            string key = ClipSingleLine(RedactWithCounts(kv.Key, highEntropy, counts), MaxSummaryKeyLength);
             if (key.Length == 0) key = "item";
             if (!seen.Add(key))
             {
@@ -528,7 +731,7 @@ public static class SupportBundle
             }
             string value = IsSensitiveSummaryKey(kv.Key) && !string.IsNullOrWhiteSpace(kv.Value)
                 ? "***"
-                : ClipSingleLine(RedactForBundle(kv.Value), MaxSummaryValueLength);
+                : ClipSingleLine(RedactWithCounts(kv.Value, highEntropy, counts), MaxSummaryValueLength);
             result.Add(new KeyValuePair<string, string>(key, value));
         }
         return result;
@@ -551,9 +754,9 @@ public static class SupportBundle
 
     // ---------------------------------------------------------------- text helpers
 
-    static string SafeField(string? value)
+    static string SafeField(string? value, bool highEntropy = true, int[]? counts = null)
     {
-        string redacted = RedactForBundle(value);
+        string redacted = counts is null ? RedactForBundle(value) : RedactWithCounts(value, highEntropy, counts);
         return ClipSingleLine(redacted, MaxFieldLength);
     }
 

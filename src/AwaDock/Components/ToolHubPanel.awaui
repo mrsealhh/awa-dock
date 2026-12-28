@@ -279,6 +279,26 @@
                 </div>
             }
         </div>
+
+        <div class="toolhub-apply toolhub-gateway" role="region" aria-label="本地工具网关（MCP）">
+            <div class="toolhub-apply-head">
+                <div class="toolhub-apply-head-copy">
+                    <text class="toolhub-apply-title">本地工具网关（MCP stdio）</text>
+                    <text class="toolhub-apply-note">Agent 只看到一个 tool_search 元工具，按需通过 tools/call 从工作区工具索引发现固定工具；配置写入 opencode.json 的 mcp.awadock-tool-gateway 后重启会话生效。</text>
+                </div>
+                <span class="toolhub-apply-status"><text>MCP stdio</text></span>
+            </div>
+            <text class="toolhub-gateway-cmd" title="网关启动命令">@Store.ToolHubGatewayCommand.Value</text>
+            <div class="toolhub-gateway-code" aria-label="网关配置片段">
+                <text class="toolhub-gateway-text">@Store.ToolHubGatewaySnippet.Value</text>
+            </div>
+            <div class="toolhub-apply-actions">
+                <div class="@(Store.ToolHubGatewayCopied.Value ? "is-copied" : "") toolhub-gateway-copy" role="button" tabindex="0" title="复制工具网关配置说明" aria-label="复制工具网关配置" @onclick="CopyGatewaySnippet">
+                    <AppIcon Name="@(Store.ToolHubGatewayCopied.Value ? "check" : "file-text")" Class="ic-xs" />
+                    <text>@(Store.ToolHubGatewayCopied.Value ? "已复制" : "复制网关配置")</text>
+                </div>
+            </div>
+        </div>
     }
 </div>
 
@@ -583,6 +603,24 @@
     void SetManifestJson() => Store.SetToolHubManifestMode(ToolHubModeJson);
 
     void CopyManifest() => _ = CopyManifestAsync();
+
+    void CopyGatewaySnippet() => _ = CopyGatewaySnippetAsync();
+
+    async Task CopyGatewaySnippetAsync()
+    {
+        string text = Store.ToolHubGatewaySnippet.Value;
+        bool ok = false;
+        if (text.Length > 0)
+        {
+            try
+            {
+                var platform = Platform;
+                if (platform is not null) ok = await platform.Clipboard.SetTextAsync(text).ConfigureAwait(true);
+            }
+            catch { ok = false; }
+        }
+        Store.MarkToolHubGatewayCopied(ok);
+    }
 
     async Task CopyManifestAsync()
     {

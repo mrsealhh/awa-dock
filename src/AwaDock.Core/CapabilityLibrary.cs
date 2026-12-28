@@ -96,7 +96,11 @@ public sealed record InstalledCapability(
     IReadOnlyList<string> Files,
     string McpName,
     string PluginName,
-    CapabilityMcp? Mcp);
+    CapabilityMcp? Mcp)
+{
+    /// <summary>安装时能力目录的文档版本，用于目录版本更新提示。</summary>
+    public string CatalogVersion { get; init; } = string.Empty;
+}
 
 /// <summary>安装计划中的目标文件（下载文件已解析出绝对 HTTPS 地址）。</summary>
 public sealed record CapabilityPlannedFile(
@@ -1677,6 +1681,73 @@ public static class CapabilityLibrary
         return obj;
     }
 
+    /// <summary>序列化能力目录为规范 JSON（用于目录签名载荷、演示签名目录与导出）。</summary>
+    public static string SerializeCatalog(CapabilityCatalog catalog)
+    {
+        var root = new JsonObject
+        {
+            ["version"] = catalog.Version ?? string.Empty,
+            ["name"] = catalog.Name ?? string.Empty,
+            ["generatedAt"] = catalog.GeneratedAt ?? string.Empty,
+        };
+        var packs = new JsonArray();
+        if (catalog.Packs is not null)
+        {
+            foreach (var p in catalog.Packs)
+            {
+                if (p is null) continue;
+                var o = new JsonObject
+                {
+                    ["id"] = p.Id ?? string.Empty,
+                    ["name"] = p.Name ?? string.Empty,
+                    ["description"] = p.Description ?? string.Empty,
+                    ["kind"] = KindText(p.Kind),
+                    ["version"] = p.Version ?? string.Empty,
+                    ["author"] = p.Author ?? string.Empty,
+                    ["homepage"] = p.Homepage ?? string.Empty,
+                    ["sizeBytes"] = p.SizeBytes,
+                    ["sha256"] = p.Sha256 ?? string.Empty,
+                    ["plugin"] = p.Plugin ?? string.Empty,
+                };
+                var tags = new JsonArray();
+                if (p.Tags is not null)
+                    foreach (string tag in p.Tags) tags.Add((JsonNode?)JsonValue.Create(tag ?? string.Empty));
+                o["tags"] = tags;
+                var files = new JsonArray();
+                if (p.Files is not null)
+                {
+                    foreach (var f in p.Files)
+                    {
+                        if (f is null) continue;
+                        var fo = new JsonObject
+                        {
+                            ["path"] = f.RelativePath ?? string.Empty,
+                            ["url"] = f.Url ?? string.Empty,
+                            ["sha256"] = f.Sha256 ?? string.Empty,
+                            ["sizeBytes"] = f.SizeBytes,
+                        };
+                        if (f.Content is not null) fo["content"] = f.Content;
+                        files.Add((JsonNode?)fo);
+                    }
+                }
+                o["files"] = files;
+                if (p.Mcp is not null) o["mcp"] = McpToJson(p.Mcp);
+                packs.Add((JsonNode?)o);
+            }
+        }
+        root["packs"] = packs;
+        using var stream = new MemoryStream();
+        using (var writer = new Utf8JsonWriter(stream, new JsonWriterOptions
+        {
+            Indented = true,
+            Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+        }))
+        {
+            root.WriteTo(writer);
+        }
+        return Encoding.UTF8.GetString(stream.ToArray());
+    }
+
     /// <summary>序列化安装清单为格式化 JSON（原生 AOT 安全，不依赖反射）。</summary>
     public static string SerializeManifest(IReadOnlyList<InstalledCapability>? installed)
     {
@@ -1697,6 +1768,7 @@ public static class CapabilityLibrary
                     ["name"] = item.Name ?? string.Empty,
                     ["kind"] = KindText(item.Kind),
                     ["installedAt"] = item.InstalledAt ?? string.Empty,
+                    ["catalogVersion"] = item.CatalogVersion ?? string.Empty,
                 };
                 var files = new JsonArray();
                 if (item.Files is not null)
@@ -1861,6 +1933,7 @@ public static class CapabilityLibrary
                         }
                     }
                 }
+                if (!TryReadString(el, "catalogVersion", false, ctx, out string catalogVersion, out error)) return false;
                 list.Add(new InstalledCapability(
                     id,
                     version.Trim(),
@@ -1870,7 +1943,10 @@ public static class CapabilityLibrary
                     files,
                     mcpName,
                     pluginName,
-                    mcp));
+                    mcp)
+                {
+                    CatalogVersion = SanitizeText(catalogVersion, 16),
+                });
                 index++;
             }
             installed = list;

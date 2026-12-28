@@ -416,6 +416,70 @@
                     </div>
                     <text class="lib-url-hint">支持 HTTPS 能力目录；下载内容校验大小与 SHA-256 并原子写入工作区；不执行脚本；仅安装 MCP / Skill / Plugin 声明。留空使用内置离线目录。</text>
 
+                    @if (Store.CapabilityCatalogTrust.Value is { } trust)
+                    {
+                        <div class="@TrustBannerClass(trust) lib-trust-banner" role="status">
+                            <AppIcon Name="@TrustIcon(trust)" Class="ic-sm" />
+                            <div class="lib-trust-copy">
+                                <text class="lib-trust-title">@TrustTitle(trust)</text>
+                                <text class="lib-trust-sub">@TrustDetail(trust)</text>
+                            </div>
+                            @if (Store.CatalogTrustNeedsAck)
+                            {
+                                <div class="lib-trust-ack" role="button" tabindex="0" title="确认信任未签名或未知密钥的目录，之后方可安装能力包" aria-label="确认信任当前能力目录" @onclick="AcknowledgeTrust">
+                                    <text>确认信任</text>
+                                </div>
+                            }
+                        </div>
+                    }
+                    <div class="lib-trust-panel">
+                        <div class="lib-trust-panel-head">
+                            <AppIcon Name="key" Class="ic-xs" />
+                            <text class="lib-trust-panel-title">可信签名公钥（@Store.CatalogTrustKeys.Value.Count）</text>
+                        </div>
+                        @if (Store.CatalogTrustKeys.Value.Count == 0)
+                        {
+                            <text class="lib-trust-empty">尚未添加可信公钥：自定义目录会显示「未签名 / 未知密钥」警告，需要手动确认信任后才能安装。</text>
+                        }
+                        else
+                        {
+                            @foreach (var k in Store.CatalogTrustKeys.Value)
+                            {
+                                <div @key="k.KeyId" class="lib-trust-key">
+                                    <div class="lib-trust-key-main">
+                                        <text class="lib-trust-key-label">@k.Label</text>
+                                        <text class="lib-trust-key-meta">@k.KeyId · 指纹 @ShortFingerprint(k.Fingerprint)</text>
+                                    </div>
+                                    @if (Store.CanManageCatalogTrust)
+                                    {
+                                        <div class="lib-trust-key-remove" role="button" tabindex="0" title="@("移除信任公钥 " + k.KeyId)" aria-label="@("移除 " + k.KeyId)" @onclick="() => RemoveTrustKey(k.KeyId)">
+                                            <AppIcon Name="trash" Class="ic-xs" />
+                                        </div>
+                                    }
+                                </div>
+                            }
+                        }
+                        @if (Store.CanManageCatalogTrust)
+                        {
+                            <div class="lib-trust-add">
+                                <input class="extensions-input lib-trust-label" value="@Store.CatalogTrustKeyLabel.Value" @oninput="OnTrustLabelInput" placeholder="密钥名称（可选）" />
+                                <input class="extensions-input lib-trust-pem" value="@Store.CatalogTrustKeyPem.Value" @oninput="OnTrustPemInput" placeholder="PEM 公钥：-----BEGIN PUBLIC KEY-----" />
+                                <div class="lib-trust-add-btn" role="button" tabindex="0" title="校验公钥、计算指纹并加入信任列表" aria-label="添加可信公钥" @onclick="AddTrustKey">
+                                    <AppIcon Name="plus" Class="ic-xs" />
+                                    <text>添加公钥</text>
+                                </div>
+                            </div>
+                        }
+                        @if (Store.CatalogTrustError.Value.Length > 0)
+                        {
+                            <text class="lib-trust-error" role="alert">@Store.CatalogTrustError.Value</text>
+                        }
+                        else if (Store.CatalogTrustMessage.Value.Length > 0)
+                        {
+                            <text class="lib-trust-msg">@Store.CatalogTrustMessage.Value</text>
+                        }
+                    </div>
+
                     @if (Store.CapabilityCatalogError.Value.Length > 0)
                     {
                         <div class="extensions-banner extensions-banner-err lib-error" role="alert">
@@ -1191,6 +1255,40 @@
     }
 
     void OnLibraryUrlInput(InputEvent e) => Store.SetCapabilityCatalogUrl(e.Value);
+
+    string TrustBannerClass(CatalogTrustResult trust) =>
+        "lib-trust-" + trust.Status.ToString().ToLowerInvariant() + (Store.CatalogTrustNeedsAck ? " is-unacked" : string.Empty);
+
+    string TrustIcon(CatalogTrustResult trust) => trust.Status == CatalogTrustStatus.Verified ? "shield-check" : "alert";
+
+    string TrustTitle(CatalogTrustResult trust) => trust.Status switch
+    {
+        CatalogTrustStatus.Verified => "目录签名已验证",
+        CatalogTrustStatus.Unsigned => "目录未签名",
+        CatalogTrustStatus.UntrustedKey => "未知签名密钥",
+        CatalogTrustStatus.InvalidSignature => "目录签名无效",
+        _ => "目录签名格式异常",
+    };
+
+    string ShortFingerprint(string? fp)
+    {
+        string s = fp ?? string.Empty;
+        if (s.Length <= 16) return s.Length == 0 ? "—" : s;
+        return s[..8] + "…" + s[^8..];
+    }
+
+    string TrustDetail(CatalogTrustResult trust) =>
+        trust.Summary + (string.IsNullOrEmpty(trust.Fingerprint) ? string.Empty : " · 指纹 " + ShortFingerprint(trust.Fingerprint));
+
+    void AcknowledgeTrust() => Store.AcknowledgeCatalogTrust();
+
+    void OnTrustLabelInput(InputEvent e) => Store.SetCatalogTrustKeyLabel(e.Value);
+
+    void OnTrustPemInput(InputEvent e) => Store.SetCatalogTrustKeyPem(e.Value);
+
+    void AddTrustKey() => _ = Store.AddCatalogTrustKeyAsync();
+
+    void RemoveTrustKey(string keyId) => _ = Store.RemoveCatalogTrustKeyAsync(keyId);
 
     void OnLibrarySearchInput(InputEvent e) => Store.SetCapabilityLibraryQuery(e.Value);
 

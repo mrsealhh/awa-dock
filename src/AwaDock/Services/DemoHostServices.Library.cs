@@ -34,7 +34,14 @@ public sealed partial class DemoHostServices : ICapabilityLibraryHost
         ct.ThrowIfCancellationRequested();
         string url = (catalogUrl ?? string.Empty).Trim();
         if (url.Length == 0)
-            return Task.FromResult(new CapabilityCatalogResult(true, CapabilityLibrary.DemoCatalog, string.Empty, string.Empty, true));
+        {
+            lock (_trustGate)
+            {
+                var store = GetDemoTrustStoreLocked();
+                var verified = CatalogTrust.VerifyCatalogSignature(CatalogTrust.DemoSignedCatalogJson, store.Keys);
+                return Task.FromResult(new CapabilityCatalogResult(true, CapabilityLibrary.DemoCatalog, string.Empty, string.Empty, true, verified));
+            }
+        }
         string validation = CapabilityLibrary.ValidateCatalogUrl(url);
         if (validation.Length > 0)
             return Task.FromResult(new CapabilityCatalogResult(false, null, validation, url, false));

@@ -74,8 +74,14 @@ public sealed partial class AppStore
     public State<bool> ImagePreviewLoading { get; } = new(false);
     public State<string> ImagePreviewError { get; } = new(string.Empty);
 
+    // 文档 / 媒体预览状态（Office / PDF / 音视频容器信息）
+    public State<DocumentPreview?> PreviewDocument { get; } = new((DocumentPreview?)null);
+    public State<bool> DocumentPreviewLoading { get; } = new(false);
+    public State<string> DocumentPreviewError { get; } = new(string.Empty);
+
     int _filesSeq;
     int _imagePreviewSeq;
+    int _documentPreviewSeq;
     int _tabSeq;
     bool _filesLoaded;
     string _filesLoadedWorkspace = string.Empty;
@@ -172,10 +178,17 @@ public sealed partial class AppStore
         if (reloadImage)
         {
             int imageSeq = ResetImagePreview();
-            if (tab.Content is { } content && content.Error.Length == 0
-                && CoreWorkspace.IsRasterImagePath(content.RelativePath) && !tab.IsLoading)
+            int docSeq = ResetDocumentPreview();
+            if (tab.Content is { } content && content.Error.Length == 0 && !tab.IsLoading)
             {
-                _ = LoadImagePreviewAsync(content.RelativePath, imageSeq);
+                if (CoreWorkspace.IsRasterImagePath(content.RelativePath))
+                {
+                    _ = LoadImagePreviewAsync(content.RelativePath, imageSeq);
+                }
+                else if (DocumentPreviewer.IsPreviewablePath(content.RelativePath))
+                {
+                    _ = LoadDocumentPreviewAsync(content.RelativePath, docSeq);
+                }
             }
         }
     }
@@ -1206,6 +1219,55 @@ public sealed partial class AppStore
         }
     }
 
+    // ---------------------------------------------------------------- 文档 / 媒体预览
+
+    int ResetDocumentPreview()
+    {
+        _documentPreviewSeq++;
+        PreviewDocument.Value = null;
+        DocumentPreviewLoading.Value = false;
+        DocumentPreviewError.Value = string.Empty;
+        return _documentPreviewSeq;
+    }
+
+    async Task LoadDocumentPreviewAsync(string relativePath, int seq)
+    {
+        if (_disposed || seq != _documentPreviewSeq) return;
+        if (_host is not IWorkspaceDocumentHost docs)
+        {
+            DocumentPreviewLoading.Value = false;
+            DocumentPreviewError.Value = "当前宿主不支持文档 / 媒体预览";
+            return;
+        }
+        DocumentPreviewLoading.Value = true;
+        DocumentPreviewError.Value = string.Empty;
+        PreviewDocument.Value = null;
+        try
+        {
+            string ws = Workspace.Value ?? string.Empty;
+            var result = await docs.ReadWorkspaceDocumentAsync(ws, relativePath, CancellationToken.None).ConfigureAwait(false);
+            if (_disposed || seq != _documentPreviewSeq) return;
+            if (result is null || !result.Ok || result.Bytes is null || result.Bytes.Length == 0)
+            {
+                DocumentPreviewError.Value = result is null || string.IsNullOrWhiteSpace(result.Error) ? "读取文档失败" : result.Error;
+                return;
+            }
+            var preview = DocumentPreviewer.TryPreview(result.Bytes, relativePath);
+            if (_disposed || seq != _documentPreviewSeq) return;
+            PreviewDocument.Value = preview;
+            DocumentPreviewError.Value = preview.Error.Length > 0 ? preview.Error : preview.UnsupportedReason;
+        }
+        catch (Exception ex)
+        {
+            if (_disposed || seq != _documentPreviewSeq) return;
+            DocumentPreviewError.Value = string.IsNullOrWhiteSpace(ex.Message) ? "文档预览失败" : ex.Message;
+        }
+        finally
+        {
+            if (!_disposed && seq == _documentPreviewSeq) DocumentPreviewLoading.Value = false;
+        }
+    }
+
     /// <summary>工作区切换时清空文件选择、标签与操作状态，并重新加载新工作区的文件列表。</summary>
     public void ResetWorkspaceFiles()
     {
@@ -1226,6 +1288,7 @@ public sealed partial class AppStore
         FileOpError.Value = string.Empty;
         ClearLegacyFileState();
         ResetImagePreview();
+        ResetDocumentPreview();
         _ = EnsureWorkspaceFilesLoadedAsync(force: true);
     }
 }
