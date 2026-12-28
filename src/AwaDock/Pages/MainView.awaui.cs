@@ -365,6 +365,9 @@ public partial class MainView
     void OnTitlePointerDown(PointerEvent e, string id)
     {
         if ((e.Button & PointerButtons.Left) == 0) return;
+        // 阻止 AwAUI 文本选择的默认动作：否则按下标题文字后文本选择会把指针捕获从
+        // 舞台改写到标题文本上，拖拽重渲染后舞台收不到 pointermove / pointerup，吸附随之失效。
+        e.PreventDefault();
         var dock = Store.Dock.Value;
         var w = dock.Find(id);
         if (w is null) return;
@@ -382,6 +385,7 @@ public partial class MainView
         if (w.Floating)
         {
             _dragFromTile = false;
+            _dragMoved = true;
             _tileRect = new RectF(w.X, w.Y, w.W, w.H);
             _grabFx = fx - w.X;
             _grabFy = fy - w.Y;
@@ -399,6 +403,7 @@ public partial class MainView
     void OnResizePointerDown(PointerEvent e, string id)
     {
         if ((e.Button & PointerButtons.Left) == 0) return;
+        e.PreventDefault();
         var w = Store.Dock.Value.Find(id);
         if (w is null || !w.Floating) return;
         if (!CaptureStage(e)) return;
@@ -419,6 +424,7 @@ public partial class MainView
     void OnSplitPointerDown(PointerEvent e, bool column)
     {
         if ((e.Button & PointerButtons.Left) == 0) return;
+        e.PreventDefault();
         if (!CaptureStage(e)) return;
         _dragId = null;
         _dragMode = column ? DragMode.SplitColumn : DragMode.SplitRow;

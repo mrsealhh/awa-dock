@@ -576,7 +576,7 @@ body {
 
 .win-grip { width: 14px; height: 24px; display: flex; align-items: center; justify-content: center; flex: 0 0 auto; }
 .win-dot { width: 8px; height: 8px; border-radius: 50%; box-shadow: 0 0 0 3px var(--acc-soft); }
-.win-drag { flex: 1; min-width: 0; height: 100%; display: flex; align-items: center; gap: 7px; cursor: grab; padding-left: 2px; }
+.win-drag { flex: 1; min-width: 0; height: 100%; display: flex; align-items: center; gap: 7px; cursor: grab; padding-left: 2px; user-select: none; }
 .win-tile.is-active .win-drag { cursor: grab; }
 .win-title { font-size: 12.5px; font-weight: 700; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 1 1 auto; }
 .win-sub { font-size: 10px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto; max-width: 42%; min-width: 0; }
@@ -595,13 +595,13 @@ body {
 
 .win-resize-grip {
   position: absolute; right: 1px; bottom: 1px; width: 16px; height: 16px;
-  cursor: nwse-resize; z-index: 5;
+  cursor: nwse-resize; z-index: 5; user-select: none;
   background: linear-gradient(135deg, transparent 0 48%, var(--line-2) 48% 56%, transparent 56% 68%, var(--line-2) 68% 76%, transparent 76%);
   border-bottom-right-radius: 12px;
 }
 .dark .win-resize-grip { background: linear-gradient(135deg, transparent 0 48%, rgba(255, 255, 255, 0.28) 48% 56%, transparent 56% 68%, rgba(255, 255, 255, 0.28) 68% 76%, transparent 76%); }
 
-.splitter { position: absolute; z-index: 20; }
+.splitter { position: absolute; z-index: 20; user-select: none; }
 .splitter-col { cursor: col-resize; }
 .splitter-row { cursor: row-resize; }
 .splitter-col::after { content: ""; position: absolute; left: 4px; top: 18%; bottom: 18%; width: 2px; border-radius: 2px; background: transparent; transition: background 0.12s ease; }

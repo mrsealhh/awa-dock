@@ -5,6 +5,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Threading;
 using AwaDock.Core;
+using AwaDock.Services;
 
 namespace AwaDock.Stores;
 
@@ -81,6 +82,9 @@ public sealed partial class AppStore
             string id = (dto.Id ?? string.Empty).Trim();
             if (id.Length == 0 || !seen.Add(id)) continue;
             bool isSeed = dto.IsSeed && IsKnownDemoSeedId(id);
+            // 真实桌面宿主升级后清理历史残留的演示会话，避免旧演示数据继续出现在新产品工作台。
+            if (_host is not DemoHostServices && (dto.IsSeed || isSeed || IsKnownDemoSeedId(id) && string.Equals(dto.Workspace, LegacyDemoWorkspace, StringComparison.OrdinalIgnoreCase)))
+                continue;
             restored.Add(BuildRestoredSession(dto, id, isSeed, ref nextItemSeq));
             int hidden = Math.Max(0, dto.HiddenItemCount);
             if (hidden > 0) restoredHidden[id] = hidden;

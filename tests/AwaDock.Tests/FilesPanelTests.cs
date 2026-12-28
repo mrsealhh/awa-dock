@@ -271,10 +271,10 @@ public sealed class FilesPanelTests
         Assert.Equal("a.txt", store.SelectedFilePath.Value);
         Assert.Equal(1, host.ListCalls);
 
-        store.UseDemoWorkspace();
+        store.UseDefaultWorkspace();
         Frames(root, 4);
 
-        Assert.Equal(@"F:\gitlab\awa-dock", store.Workspace.Value);
+        Assert.Equal(@"C:\fake\workspace", store.Workspace.Value);
         Assert.Equal(2, host.ListCalls);
         Assert.Equal(string.Empty, store.SelectedFilePath.Value);
         Assert.Null(store.SelectedFileContent.Value);

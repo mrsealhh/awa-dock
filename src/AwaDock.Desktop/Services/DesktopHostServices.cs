@@ -45,7 +45,6 @@ public sealed partial class DesktopHostServices : IHostServices
         bool codexAcp = IsOnPath("codex-acp");
         return
         [
-            new(AgentEventParser.BackendDemo, "Demo 离线脚本", "内置", "demo", "流式演示完整工作流，无需配置模型", true, "内置 v1", true),
             new(AgentEventParser.BackendOpenCode, "OpenCode", "ACP Agent", "opencode", "opencode acp，ACP 协议直连：流式文本 / 工具调用 / 子 Agent", IsOnPath("opencode"), VersionNote("opencode")),
             new(AgentEventParser.BackendClaude, "Claude Code", claudeAcp ? "ACP Agent" : "本地 CLI", "claude", claudeAcp ? "claude-agent-acp，ACP 协议适配器" : "claude -p --output-format stream-json，--resume 续聊", IsOnPath("claude"), VersionNote("claude")),
             new(AgentEventParser.BackendCodex, "Codex", codexAcp ? "ACP Agent" : "本地 CLI", "codex", codexAcp ? "codex-acp，ACP 协议适配器" : "codex exec --json，子 Agent 与命令执行", IsOnPath("codex"), VersionNote("codex")),

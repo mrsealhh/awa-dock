@@ -45,13 +45,15 @@ public sealed partial class AppStore : IDisposable
 
     // ---------------------------------------------------------------- reactive state
 
+    public const string LegacyDemoWorkspace = @"F:\gitlab\awa-dock";
+
     public State<bool> Dark { get; } = new(false);
     public State<DockState> Dock { get; } = new(DockState.Empty);
-    public State<string> ActiveChatId { get; } = new("demo-auth");
+    public State<string> ActiveChatId { get; } = new(string.Empty);
     public State<IReadOnlyList<ChatSession>> Sessions { get; } = new(Array.Empty<ChatSession>());
     public State<IReadOnlyList<BackendInfo>> Backends { get; } = new(Array.Empty<BackendInfo>());
-    public State<string> ActiveBackendId { get; } = new(AgentEventParser.BackendDemo);
-    public State<string> Workspace { get; } = new(@"F:\gitlab\awa-dock");
+    public State<string> ActiveBackendId { get; } = new(string.Empty);
+    public State<string> Workspace { get; } = new(string.Empty);
     public State<bool> RightOpen { get; } = new(true);
     public State<string> RightTool { get; } = new("changes");
     public State<bool> BottomOpen { get; } = new(false);
@@ -60,7 +62,7 @@ public sealed partial class AppStore : IDisposable
     public State<string?> Dialog { get; } = new((string?)null);
     public State<string> Toast { get; } = new(string.Empty);
     public State<string> ToastKind { get; } = new("info");
-    public State<GitSnapshot> Git { get; } = new(GitCatalog.Demo());
+    public State<GitSnapshot> Git { get; } = new(new GitSnapshot(string.Empty, string.Empty, false, false, string.Empty, string.Empty, string.Empty, 0, 0, Array.Empty<GitFile>(), 0, 0, string.Empty, Array.Empty<GitCommit>()));
     public State<bool> GitLoading { get; } = new(false);
     public State<IReadOnlyList<TermLine>> Terminal { get; } = new(Array.Empty<TermLine>());
     public State<bool> TerminalBusy { get; } = new(false);
@@ -77,7 +79,7 @@ public sealed partial class AppStore : IDisposable
 
     public AppStore()
     {
-        SeedDemoSessions();
+        // 真实产品不再在构造阶段注入演示会话；仅浏览器/无头演示宿主在挂载时按需注入。
     }
 
     // ---------------------------------------------------------------- lifecycle / preferences
@@ -94,6 +96,13 @@ public sealed partial class AppStore : IDisposable
         if (Backends.Value.Count > 0)
             ActiveBackendId.Value = Backends.Value.Any(b => b.Id == AgentEventParser.BackendDemo && b.Installed) ? AgentEventParser.BackendDemo : Backends.Value[0].Id;
 
+        // 仅提供内置离线演示后端的宿主（浏览器预览 / 无头测试）注入示例会话；
+        // 真实桌面宿主的后端列表不含 Demo，因此保持干净的工作区与真实项目数据。
+        bool demoCapable = host is not DemoHostServices { SeedDemoData: false } &&
+            Backends.Value.Any(b => b.Id == AgentEventParser.BackendDemo && b.Installed);
+        if (demoCapable)
+            SeedDemoSessions();
+
         if (prefs is not null)
         {
             Dark.Value = prefs.GetBool(PrefDark, false);
@@ -103,16 +112,28 @@ public sealed partial class AppStore : IDisposable
             SidebarOpen.Value = prefs.GetBool(PrefSidebarOpen, true);
             ShowArchived.Value = prefs.GetBool(PrefShowArchived, false);
             string ws = prefs.GetString(PrefWorkspace, string.Empty) ?? string.Empty;
+            // 清理旧版本写入的演示工作区路径，真实宿主回落到当前目录 / 默认工作区。
+            if (host is not DemoHostServices && string.Equals(ws, LegacyDemoWorkspace, StringComparison.OrdinalIgnoreCase))
+                ws = string.Empty;
             Workspace.Value = ws.Length > 0 ? ws : host.DefaultWorkspace;
             string backend = prefs.GetString(PrefBackend, string.Empty) ?? string.Empty;
             if (backend.Length > 0 && Backends.Value.Any(b => b.Id == backend)) ActiveBackendId.Value = backend;
             else if (CanRunProcesses && Backends.Value.Any(b => b.Id == AgentEventParser.BackendOpenCode && b.Installed))
                 ActiveBackendId.Value = AgentEventParser.BackendOpenCode;
+            else
+            {
+                var installed = Backends.Value.FirstOrDefault(b => b.Installed);
+                if (installed is not null) ActiveBackendId.Value = installed.Id;
+            }
         }
         else
         {
             Workspace.Value = host.DefaultWorkspace;
             if (!CanRunProcesses) RightOpen.Value = true;
+            var installed = Backends.Value.FirstOrDefault(b => b.Installed);
+            if (CanRunProcesses && installed is not null &&
+                (ActiveBackendId.Value == AgentEventParser.BackendDemo || ActiveBackendId.Value == AgentEventParser.BackendOpenCode && !IsBackendInstalled(AgentEventParser.BackendOpenCode)))
+                ActiveBackendId.Value = installed.Id;
         }
 
         // 首次启动（无偏好）时，桌面端默认使用真实 ACP Agent；浏览器端仍默认离线演示。
@@ -124,7 +145,7 @@ public sealed partial class AppStore : IDisposable
         if (prefs is not null)
             RestoreSessionsFromJson(prefs.GetString(SessionsPreferenceKey, string.Empty) ?? string.Empty);
 
-        // 首次启动给出「左右并排两场对话 + 右侧面板」的完整工作台首屏。
+        // 恢复用户布局；演示宿主保留完整工作台首屏，真实宿主只在有会话时打开活动会话。
         DockState? restored = prefs is null ? null : DockJson.Deserialize(prefs.GetString(PrefDock, string.Empty));
         if (restored is not null)
         {
@@ -142,8 +163,8 @@ public sealed partial class AppStore : IDisposable
         string activeChat = prefs?.GetString(PrefActiveChat, string.Empty) ?? string.Empty;
         if (Session(activeChat) is not null) ActiveChatId.Value = activeChat;
         else if (Dock.Value.Active is { Kind: WindowKind.Chat } aw && Session(aw.RefId) is not null) ActiveChatId.Value = aw.RefId;
-        else if (Session("demo-auth") is not null) ActiveChatId.Value = "demo-auth";
         else if (Sessions.Value.Count > 0) ActiveChatId.Value = Sessions.Value[0].Id;
+        else ActiveChatId.Value = string.Empty;
         if (Session(ActiveChatId.Value) is { Archived.Value: true })
         {
             var visibleSession = Sessions.Value.FirstOrDefault(s => !s.Archived.Value);
@@ -451,9 +472,25 @@ public sealed partial class AppStore : IDisposable
 
     public void ResetLayout()
     {
-        var dock = DockEngine.CreateDemoLayout("demo-auth", "demo-worktree");
-        Dock.Value = dock;
-        ActiveChatId.Value = "demo-auth";
+        if (Session("demo-auth") is not null && Session("demo-worktree") is not null)
+        {
+            Dock.Value = DockEngine.CreateDemoLayout("demo-auth", "demo-worktree");
+            ActiveChatId.Value = "demo-auth";
+        }
+        else if (Session(ActiveChatId.Value) is { } active)
+        {
+            Dock.Value = DockEngine.Open(DockState.Empty, active.WindowId, WindowKind.Chat, active.Title.Value, active.Accent, active.Id);
+        }
+        else if (Sessions.Value.FirstOrDefault(s => !s.Archived.Value) is { } first)
+        {
+            ActiveChatId.Value = first.Id;
+            Dock.Value = DockEngine.Open(DockState.Empty, first.WindowId, WindowKind.Chat, first.Title.Value, first.Accent, first.Id);
+        }
+        else
+        {
+            ActiveChatId.Value = string.Empty;
+            Dock.Value = DockState.Empty;
+        }
         RightOpen.Value = true;
         RightTool.Value = "changes";
         BottomOpen.Value = false;
@@ -500,6 +537,12 @@ public sealed partial class AppStore : IDisposable
                     ApplyScene(val);
                     break;
                 case "--fresh": break;
+                case "--workspace" or "--project" when val is not null:
+                    Workspace.Value = val;
+                    _ = RefreshGitAsync();
+                    ResetWorkspaceFiles();
+                    ResetWorkspaceExtensions();
+                    break;
                 case "--active" when val is not null && Session(val) is not null:
                     OpenChat(val);
                     break;
@@ -516,10 +559,9 @@ public sealed partial class AppStore : IDisposable
         switch (scene.ToLowerInvariant())
         {
             case "quad":
-                OpenChat("demo-review");
+                if (Session("demo-review") is { } review) OpenChat(review.Id);
                 PopOutTool("git");
                 ApplyLayout(StageLayout.Quad);
-                ActiveChatId.Value = "demo-review";
                 break;
             case "float":
                 PopOutTool("usage");
@@ -528,7 +570,7 @@ public sealed partial class AppStore : IDisposable
                 RightOpen.Value = false;
                 break;
             case "terminal":
-                OpenChat("demo-review");
+                if (Session("demo-review") is { } review2) OpenChat(review2.Id);
                 RightOpen.Value = true;
                 RightTool.Value = "git";
                 BottomOpen.Value = true;
@@ -554,10 +596,12 @@ public sealed partial class AppStore : IDisposable
             ShowToast("已有对话内容的会话不能切换后端；请新建会话", "warn");
             return;
         }
-        var available = Backends.Value.Where(b => b.Installed || b.IsDemo).ToList();
+        var available = Backends.Value.Where(b => b.Installed).ToList();
         if (available.Count <= 1)
         {
-            ShowToast("浏览器端仅内置演示后端；桌面端可切换 OpenCode / Claude Code / Codex", "info");
+            ShowToast(CanRunProcesses
+                ? "未检测到其他可用的本机 Agent，请先安装 OpenCode / Claude Code / Codex"
+                : "浏览器端仅内置离线演示后端，桌面端可使用真实 Agent", "info");
             return;
         }
         int idx = available.FindIndex(b => b.Id == s.BackendId);
@@ -580,7 +624,7 @@ public sealed partial class AppStore : IDisposable
     {
         if (_host is null || !_host.CanRunProcesses)
         {
-            ShowToast("浏览器端使用演示工作区；桌面端可选择本机任意文件夹", "info");
+            ShowToast("当前在线预览不支持选择文件夹；桌面端可选择本机任意项目目录", "info");
             return;
         }
         try
@@ -600,15 +644,20 @@ public sealed partial class AppStore : IDisposable
         }
     }
 
-    public void UseDemoWorkspace()
+    public void UseDefaultWorkspace()
     {
-        Workspace.Value = @"F:\gitlab\awa-dock";
+        string ws = _host?.DefaultWorkspace ?? Environment.CurrentDirectory;
+        if (string.IsNullOrWhiteSpace(ws)) ws = Environment.CurrentDirectory;
+        Workspace.Value = ws;
         SavePrefs();
         _ = RefreshGitAsync();
         ResetWorkspaceFiles();
         ResetWorkspaceExtensions();
-        ShowToast("已切回演示工作区", "ok");
+        ShowToast("工作区已重置为 " + ws, "ok");
     }
+
+    /// <summary>兼容旧测试 / 演示调用：切换到演示宿主默认工作区。</summary>
+    public void UseDemoWorkspace() => UseDefaultWorkspace();
 
     // ---------------------------------------------------------------- git + terminal
 
@@ -622,8 +671,8 @@ public sealed partial class AppStore : IDisposable
             string ws = Workspace.Value;
             if (_host is null || !_host.CanRunProcesses)
             {
-                var demo = GitCatalog.Demo(ws);
-                Git.Value = demo;
+                // 无进程能力宿主（浏览器离线预览 / 无头测试）展示只读演示仓库；真实桌面宿主始终走下面的 git 探测。
+                Git.Value = GitCatalog.Demo(ws);
                 return;
             }
             string raw = await _host.RunShellAsync(GitCatalog.BuildProbeCommand(), ws, null, CancellationToken.None);

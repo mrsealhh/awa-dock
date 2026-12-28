@@ -510,7 +510,6 @@
                                 <text class="modal-ws-path">@Store.Workspace.Value</text>
                             </div>
                             <div class="mini-btn" role="button" tabindex="0" @onclick="() => Store.PickWorkspaceAsync()"><AppIcon Name="folder" Class="ic-xs" /><text>@Store.T("settings.workspace.pick")</text></div>
-                            <div class="mini-btn" role="button" tabindex="0" @onclick="Store.UseDemoWorkspace"><text>@Store.T("settings.workspace.demo")</text></div>
                         </div>
                         <div class="modal-backend-list">
                             @foreach (var b in Store.Backends.Value)

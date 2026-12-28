@@ -227,7 +227,7 @@ public sealed class MainViewTests
         store.SwitchSessionBackend(session);
         // 浏览器 / 演示宿主只有 Demo 可用 → 提示而不改变
         Assert.Equal("demo", session.BackendId);
-        Assert.Contains("仅内置演示后端", store.Toast.Value);
+        Assert.Contains("仅内置离线演示后端", store.Toast.Value);
     }
 
     [Fact]

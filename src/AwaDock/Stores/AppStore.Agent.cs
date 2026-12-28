@@ -53,8 +53,12 @@ public sealed partial class AppStore
     public ChatSession NewSession()
     {
         string backendId = ActiveBackendId.Value;
-        if (!IsBackendInstalled(backendId) && backendId != AgentEventParser.BackendDemo)
-            backendId = AgentEventParser.BackendDemo;
+        if (string.IsNullOrEmpty(backendId) || (!IsBackendInstalled(backendId) && backendId != AgentEventParser.BackendDemo))
+        {
+            var installed = Backends.Value.FirstOrDefault(b => b.Installed);
+            if (installed is not null) backendId = installed.Id;
+            else if (string.IsNullOrEmpty(backendId) && Backends.Value.Count > 0) backendId = Backends.Value[0].Id;
+        }
         var info = Backend(backendId);
         int idx = Sessions.Value.Count;
         var s = new ChatSession
@@ -64,8 +68,8 @@ public sealed partial class AppStore
             BackendId = backendId,
         };
         s.Title.Value = "新会话";
-        s.BackendLabel.Value = info?.Name ?? "Demo";
-        s.Model.Value = "离线脚本";
+        s.BackendLabel.Value = info?.Name ?? (string.IsNullOrEmpty(backendId) ? "未配置 Agent" : backendId);
+        s.Model.Value = info is { IsDemo: true } ? "离线脚本" : string.Empty;
         if (info is not null && !info.IsDemo) ApplyBackendToSession(s, info);
         s.Workspace.Value = Workspace.Value;
         s.Branch.Value = ProjectNameOf(Workspace.Value);
@@ -73,7 +77,10 @@ public sealed partial class AppStore
         Sessions.Value = [.. Sessions.Value, s];
         OpenChat(s.Id);
         ScheduleSaveSessions();
-        ShowToast("已新建会话：" + s.BackendLabel.Value, "ok");
+        if (CanRunProcesses && info is { Installed: false })
+            ShowToast("未检测到本机 " + s.BackendLabel.Value + " CLI，请安装并登录后再发送", "warn");
+        else
+            ShowToast("已新建会话：" + s.BackendLabel.Value, "ok");
         return s;
     }
 
@@ -195,9 +202,13 @@ public sealed partial class AppStore
         bool sawError = false;
         bool cancelled = false;
         string errorText = string.Empty;
-        bool useDemo = s.IsSeed || s.IsDemoBackend || !CanRunProcesses || !IsBackendInstalled(s.BackendId);
+        bool useDemo = s.IsSeed || s.IsDemoBackend || !CanRunProcesses;
         try
         {
+            if (!useDemo && !IsBackendInstalled(s.BackendId))
+            {
+                throw new InvalidOperationException($"未检测到本机 {s.BackendLabel.Value} CLI，请先安装并登录后再试");
+            }
             if (!useDemo)
             {
                 string ws = string.IsNullOrWhiteSpace(s.Workspace.Value) ? Workspace.Value : s.Workspace.Value;
@@ -275,7 +286,7 @@ public sealed partial class AppStore
         if (m.Contains("not recognized", StringComparison.OrdinalIgnoreCase) || m.Contains("不是内部或外部命令", StringComparison.Ordinal)
             || m.Contains("无法将", StringComparison.Ordinal) || m.Contains("CommandNotFound", StringComparison.OrdinalIgnoreCase))
         {
-            return $"找不到本机 {s.BackendLabel.Value} 命令。请先在终端确认 `{s.BackendId}` 可用并已登录，或把输入框左上角的后端切回 Demo。\n原始信息：{m}";
+            return $"找不到本机 {s.BackendLabel.Value} 命令。请先在终端安装 `{s.BackendId}` 并确认已登录，再重新发送。\n原始信息：{m}";
         }
         if (m.Contains("auth", StringComparison.OrdinalIgnoreCase) || m.Contains("login", StringComparison.OrdinalIgnoreCase)
             || m.Contains("未登录", StringComparison.Ordinal) || m.Contains("未授权", StringComparison.Ordinal))

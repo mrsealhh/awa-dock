@@ -710,11 +710,11 @@ public sealed class ExtensionsPanelTests
         Assert.Equal(1, host.LoadCalls);
         Assert.Equal(@"C:\fake\workspace", host.LastWorkspace);
 
-        store.UseDemoWorkspace();
-        WaitUntil(root, () => host.LastWorkspace == @"F:\gitlab\awa-dock" && !store.ExtensionsLoading.Value);
+        store.UseDefaultWorkspace();
+        WaitUntil(root, () => host.LastWorkspace == @"C:\fake\workspace" && !store.ExtensionsLoading.Value && host.LoadCalls >= 2);
         Assert.Equal(2, host.LoadCalls);
         Assert.NotNull(store.Extensions.Value);
-        Assert.Equal(ExtensionsCatalog.ConfigPathFor(@"F:\gitlab\awa-dock"), store.Extensions.Value!.ConfigPath);
+        Assert.Equal(ExtensionsCatalog.ConfigPathFor(@"C:\fake\workspace"), store.Extensions.Value!.ConfigPath);
         Assert.Contains("local-one", TreeText(root));
 
         // 面板关闭时切换工作区只清空缓存，不立即读取；再次打开时加载

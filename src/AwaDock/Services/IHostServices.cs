@@ -66,6 +66,9 @@ public sealed partial class DemoHostServices : IHostServices
         DefaultWorkspace = defaultWorkspace ?? @"F:\gitlab\awa-dock";
     }
 
+    /// <summary>是否注入离线演示会话与演示文件树；浏览器预览与无头测试默认启用，真实桌面宿主不会使用此类型。</summary>
+    public bool SeedDemoData { get; set; } = true;
+
     public string HostName { get; }
     public bool CanRunProcesses => false;
     public string DefaultWorkspace { get; }
