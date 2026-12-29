@@ -508,6 +508,7 @@ public sealed partial class AppStore
         Workspace.Value = path;
         SavePrefs();
         if (_disposed) return;
+        ResetTerminalForWorkspace(path);
         _ = RefreshGitAsync();
         ResetWorkspaceFiles();
         ResetWorkspaceExtensions();

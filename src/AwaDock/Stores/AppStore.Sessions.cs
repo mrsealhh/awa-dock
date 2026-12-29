@@ -383,15 +383,18 @@ public sealed partial class AppStore
     public void OpenPalette(PaletteMode mode)
     {
         SessionMenuId.Value = null;
+        CancelWorkspaceSearch();
         PaletteMode.Value = mode;
         PaletteQuery.Value = string.Empty;
         PaletteMove.Value = 0;
         PaletteOpen.Value = true;
+        if (mode == AwaDock.Stores.PaletteMode.Files) _ = EnsureWorkspaceFilesLoadedAsync();
     }
 
     public void ClosePalette()
     {
         if (!PaletteOpen.Value && PaletteQuery.Value.Length == 0) return;
+        if (PaletteMode.Value == AwaDock.Stores.PaletteMode.Files) CancelWorkspaceSearch();
         PaletteOpen.Value = false;
         PaletteQuery.Value = string.Empty;
         PaletteMove.Value = 0;
@@ -411,6 +414,8 @@ public sealed partial class AppStore
     {
         PaletteQuery.Value = query ?? string.Empty;
         PaletteMove.Value = 0;
+        if (PaletteOpen.Value && PaletteMode.Value == AwaDock.Stores.PaletteMode.Files)
+            _ = SearchWorkspaceContentAsync(PaletteQuery.Value);
     }
 
     static readonly PaletteCommand[] AllPaletteCommands =

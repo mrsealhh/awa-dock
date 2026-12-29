@@ -32,13 +32,17 @@
         else
         {
             <span class="terminal-title"><AppIcon Name="terminal" Class="ic-xs" /><text>@Store.T("terminal.title.terminal")</text></span>
-            <span class="terminal-cwd">@CwdText()</span>
+            <span class="@StatusClass()" title="@StatusText()"><span class="terminal-status-dot"></span><text>@StatusText()</text></span>
+            <span class="terminal-cwd" title="@CwdText()">@CwdText()</span>
             <span class="panel-grow"></span>
-            @if (Store.TerminalBusy.Value)
+            @if (Store.TerminalSessionBusy.Value || Store.TerminalBusy.Value)
             {
                 <span class="terminal-busy"><span class="run-dots"><span class="run-dot"></span><span class="run-dot"></span><span class="run-dot"></span></span><text>@Store.T("terminal.busy")</text></span>
             }
-            <div class="icon-btn icon-btn-dark" role="button" tabindex="0" title="@Store.T("terminal.clear.title")" @onclick="Store.ClearTerminal">
+            <div class="@StopButtonClass()" role="button" tabindex="0" title="@Store.T("terminal.stop.title")" aria-label="@Store.T("terminal.stop")" @onclick="StopCurrent">
+                <AppIcon Name="stop" Class="ic-xs" />
+            </div>
+            <div class="icon-btn icon-btn-dark terminal-clear-btn" role="button" tabindex="0" title="@Store.T("terminal.clear.title")" aria-label="@Store.T("terminal.clear.title")" @onclick="Store.ClearTerminalOutput">
                 <AppIcon Name="trash" Class="ic-xs" />
             </div>
         }
@@ -49,8 +53,8 @@
     }
     else
     {
-        <div class="terminal-body">
-            @if (Store.Terminal.Value.Count == 0)
+        <div class="terminal-body" @ref="_bodyRef">
+            @if (Lines().Count == 0)
             {
                 <div class="terminal-empty">
                     <text class="terminal-empty-line">@Store.FormatT("terminal.empty.line1", CwdText())</text>
@@ -67,7 +71,7 @@
             }
             else
             {
-                @foreach (var line in Store.Terminal.Value)
+                @foreach (var line in Lines())
                 {
                     <div @key="line.Index" class="@("term-line " + TermClass(line.Kind))">
                         @if (line.Kind == "cmd")
@@ -81,8 +85,8 @@
         </div>
         <div class="terminal-input-row">
             <span class="term-prompt-lg">›</span>
-            <input class="terminal-input" value="@_draft.Value" @oninput="OnDraft" @onkeydown="OnKeyDown" placeholder="@Store.T("terminal.input.placeholder")" />
-            <div class="@(string.IsNullOrWhiteSpace(_draft.Value) ? "terminal-run terminal-run-idle" : "terminal-run")" role="button" tabindex="0" title="@Store.T("terminal.run.title")" @onclick="RunDraft">
+            <input @ref="_inputRef" class="terminal-input" value="@Store.TerminalInput.Value" @oninput="OnInput" @onkeydown="OnKeyDown" placeholder="@Store.T("terminal.input.placeholder")" />
+            <div class="@(string.IsNullOrWhiteSpace(Store.TerminalInput.Value) || Store.TerminalSessionBusy.Value ? "terminal-run terminal-run-idle" : "terminal-run")" role="button" tabindex="0" title="@Store.T("terminal.run.title")" aria-label="@Store.T("terminal.run")" @onclick="SendDraft">
                 <AppIcon Name="play" Class="ic-xs" />
                 <text>@Store.T("terminal.run")</text>
             </div>
@@ -93,9 +97,62 @@
 @code {
     public AppStore Store { get; set; } = null!;
 
-    readonly State<string> _draft = new(string.Empty);
+    readonly Ref<Element> _bodyRef = new();
+    readonly Ref<Element> _inputRef = new();
+    IDisposable? _linesSub;
+    IDisposable? _focusSub;
+    int _seenLineCount = -1;
+    int _seenFocusTick = -1;
+
+    protected override void OnMount()
+    {
+        base.OnMount();
+        _seenLineCount = Lines().Count;
+        _seenFocusTick = Store.TerminalFocusRequest.Value;
+        _linesSub = Reactive.Effect(() =>
+        {
+            int count = Lines().Count;
+            if (count == _seenLineCount) return;
+            _seenLineCount = count;
+            Root?.RequestAfterLayout(ScrollToEnd);
+        });
+        _focusSub = Reactive.Effect(() =>
+        {
+            int tick = Store.TerminalFocusRequest.Value;
+            if (tick == _seenFocusTick) return;
+            _seenFocusTick = tick;
+            Root?.RequestAfterLayout(FocusInput);
+        });
+        if (Store.TerminalFocusRequest.Value > 0) Root?.RequestAfterLayout(FocusInput);
+        Root?.RequestAfterLayout(ScrollToEnd);
+    }
+
+    protected override void OnUnmount()
+    {
+        _linesSub?.Dispose();
+        _linesSub = null;
+        _focusSub?.Dispose();
+        _focusSub = null;
+        base.OnUnmount();
+    }
+
+    void ScrollToEnd()
+    {
+        if (_bodyRef.Current is not { } el) return;
+        var sc = el.ScrollController;
+        double y = Math.Max(0, sc.ContentSize.Height - sc.ViewportSize.Height);
+        sc.JumpTo(0, y);
+    }
+
+    void FocusInput()
+    {
+        if (_inputRef.Current is not { } el) return;
+        try { Root?.FocusManager.Focus(el, new FocusOptions { Origin = FocusOrigin.Programmatic }); } catch { }
+    }
 
     IReadOnlyList<string> Quicks() => ["git status", "git log -5 --oneline", "dotnet --version"];
+
+    IReadOnlyList<TermLine> Lines() => Store.VisibleTerminalLines();
 
     bool IsDiagnostics() => string.Equals(Store.TerminalTab.Value, AppStore.TerminalTabDiagnostics, StringComparison.Ordinal);
 
@@ -118,17 +175,66 @@
     {
         "cmd" => "tl-cmd",
         "err" => "tl-err",
+        "sys" => "tl-sys",
         _ => "tl-out",
     };
 
-    string CwdText() => Store.Workspace.Value;
+    string StatusText() => Store.TerminalState.Value switch
+    {
+        TerminalConnectionState.Starting => Store.T("terminal.state.starting"),
+        TerminalConnectionState.Ready => Store.T("terminal.state.ready"),
+        TerminalConnectionState.Busy => Store.T("terminal.state.busy"),
+        TerminalConnectionState.Exited => Store.T("terminal.state.exited"),
+        TerminalConnectionState.Unsupported => Store.T("terminal.state.unsupported"),
+        _ => Store.T("terminal.state.disconnected"),
+    };
 
-    void OnDraft(InputEvent e) => _draft.Value = e.Value ?? string.Empty;
+    string StatusClass() => "terminal-status terminal-status-" + Store.TerminalState.Value.ToString().ToLowerInvariant();
+
+    string StopButtonClass() =>
+        "icon-btn icon-btn-dark terminal-stop-btn" + (Store.TerminalSessionBusy.Value ? " is-active" : "");
+
+    string CwdText()
+    {
+        string cwd = Store.TerminalCwd.Value;
+        return !string.IsNullOrWhiteSpace(cwd) ? cwd : Store.Workspace.Value;
+    }
+
+    void OnInput(InputEvent e) => Store.SetTerminalInput(e.Value);
 
     void OnKeyDown(KeyEvent e)
     {
-        if (e.Key != "Enter") return;
-        RunDraft();
+        if (e.IsComposing) return;
+        bool primary = e.HasPrimaryModifier || (e.Modifiers & (KeyModifiers.Control | KeyModifiers.Meta)) != 0;
+        if (primary && (e.PhysicalKey == PhysicalKey.KeyC || string.Equals(e.Key, "c", StringComparison.OrdinalIgnoreCase)))
+        {
+            e.PreventDefault();
+            StopCurrent();
+            return;
+        }
+        if (primary && (e.PhysicalKey == PhysicalKey.KeyL || string.Equals(e.Key, "l", StringComparison.OrdinalIgnoreCase)))
+        {
+            e.PreventDefault();
+            Store.ClearInteractiveTerminal();
+            return;
+        }
+        if (e.Key == "ArrowUp" || e.PhysicalKey == PhysicalKey.ArrowUp)
+        {
+            e.PreventDefault();
+            Store.HistoryPrevious();
+            return;
+        }
+        if (e.Key == "ArrowDown" || e.PhysicalKey == PhysicalKey.ArrowDown)
+        {
+            e.PreventDefault();
+            Store.HistoryNext();
+            return;
+        }
+        if (e.Key == "Enter")
+        {
+            e.PreventDefault();
+            SendDraft();
+        }
     }
 
     void RunQuick(string cmd)
@@ -136,11 +242,15 @@
         Store.RunCommand(cmd);
     }
 
-    void RunDraft()
+    void StopCurrent()
     {
-        string cmd = _draft.Value.Trim();
-        if (cmd.Length == 0 || Store.TerminalBusy.Value) return;
-        _draft.Value = string.Empty;
-        Store.RunCommand(cmd);
+        Store.InterruptTerminal();
+    }
+
+    void SendDraft()
+    {
+        if (string.IsNullOrWhiteSpace(Store.TerminalInput.Value)) return;
+        if (Store.TerminalSessionBusy.Value) return;
+        Store.SubmitTerminalInput();
     }
 }

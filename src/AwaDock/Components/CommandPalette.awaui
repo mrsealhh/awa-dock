@@ -7,7 +7,7 @@
         <div class="palette-card" role="dialog" aria-label="@Store.T("palette.aria")">
             <div class="palette-head">
                 <span class="palette-head-ico">
-                    <AppIcon Name="@(Store.PaletteMode.Value == PaletteMode.Search ? "search" : "command")" Class="ic-sm" />
+                    <AppIcon Name="@(Store.PaletteMode.Value == PaletteMode.Search ? "search" : Store.PaletteMode.Value == PaletteMode.Files ? "file-text" : "command")" Class="ic-sm" />
                 </span>
                 <input @ref="_inputRef" class="palette-input" value="@Store.PaletteQuery.Value" @oninput="OnQuery" @onkeydown="OnKeyDown" placeholder="@Placeholder()" />
                 <span class="palette-esc"><span class="kbd">Esc</span></span>
@@ -18,6 +18,11 @@
                     <AppIcon Name="search" Class="ic-xs" />
                     <text>@Store.T("palette.tab.search")</text>
                     <span class="palette-tab-kbd">Ctrl K</span>
+                </div>
+                <div class="@TabClass(PaletteMode.Files)" role="button" tabindex="0" title="@Store.T("palette.tab.files.title")" aria-label="@Store.T("palette.tab.files")" @onclick="() => Store.OpenPalette(PaletteMode.Files)">
+                    <AppIcon Name="file-text" Class="ic-xs" />
+                    <text>@Store.T("palette.tab.files")</text>
+                    <span class="palette-tab-kbd">Ctrl P</span>
                 </div>
                 <div class="@TabClass(PaletteMode.Commands)" role="button" tabindex="0" title="@Store.T("palette.tab.commands.title")" aria-label="@Store.T("titlebar.palette.aria")" @onclick="() => Store.OpenPalette(PaletteMode.Commands)">
                     <AppIcon Name="command" Class="ic-xs" />
@@ -105,6 +110,123 @@
                         }
                     }
                 }
+                else if (Store.PaletteMode.Value == PaletteMode.Files)
+                {
+                    var files = Store.QuickOpenFileItems();
+                    var hits = Store.WorkspaceSearchHits.Value;
+                    var query = QueryText();
+                    var selectedFile = Store.SelectedPaletteFilePath();
+                    var selectedHit = Store.SelectedPaletteHit();
+                    bool searching = Store.WorkspaceSearchLoading.Value;
+                    @if (query.Length == 0)
+                    {
+                        <div class="palette-section-label"><text>@Store.T("palette.section.recentFiles")</text></div>
+                        @if (files.Count == 0)
+                        {
+                            <div class="palette-empty palette-empty-files">
+                                <AppIcon Name="file-text" Class="ic-lg" />
+                                <text class="palette-empty-title">@Store.T("palette.empty.files.title")</text>
+                                <text class="palette-empty-sub">@Store.T("palette.empty.files.sub")</text>
+                            </div>
+                        }
+                        else
+                        {
+                            @foreach (var f in files)
+                            {
+                                <div @key="@("file-" + f.Path)" class="@FileRowClass(f, selectedFile)" role="button" tabindex="0" title="@Store.FormatT("palette.openFile.title", f.Path)" @onclick="() => Store.OpenQuickOpen(f.Path)">
+                                    <span class="palette-row-ico"><AppIcon Name="@(f.Open ? "file-text" : "clock")" Class="ic-sm" /></span>
+                                    <div class="palette-row-copy">
+                                        <div class="palette-row-head">
+                                            <text class="palette-row-title">@f.Name</text>
+                                            @if (f.Open)
+                                            {
+                                                <span class="palette-file-badge">@Store.T("palette.files.openBadge")</span>
+                                            }
+                                            else if (f.Recent)
+                                            {
+                                                <span class="palette-file-badge">@Store.T("palette.files.recentBadge")</span>
+                                            }
+                                        </div>
+                                        <text class="palette-row-sub">@(f.Dir.Length > 0 ? f.Dir : f.Path)</text>
+                                    </div>
+                                </div>
+                            }
+                        }
+                    }
+                    else
+                    {
+                        @if (files.Count > 0)
+                        {
+                            <div class="palette-section-label"><text>@Store.FormatT("palette.section.files", files.Count)</text></div>
+                            @foreach (var f in files)
+                            {
+                                <div @key="@("file-" + f.Path)" class="@FileRowClass(f, selectedFile)" role="button" tabindex="0" title="@Store.FormatT("palette.openFile.title", f.Path)" @onclick="() => Store.OpenQuickOpen(f.Path)">
+                                    <span class="palette-row-ico"><AppIcon Name="@(f.Open ? "file-text" : "search")" Class="ic-sm" /></span>
+                                    <div class="palette-row-copy">
+                                        <div class="palette-row-head">
+                                            <text class="palette-row-title">@f.Name</text>
+                                            @if (f.Open)
+                                            {
+                                                <span class="palette-file-badge">@Store.T("palette.files.openBadge")</span>
+                                            }
+                                            else if (f.Recent)
+                                            {
+                                                <span class="palette-file-badge">@Store.T("palette.files.recentBadge")</span>
+                                            }
+                                            <span class="palette-row-meta">@f.Dir</span>
+                                        </div>
+                                        <text class="palette-row-sub">@f.Path</text>
+                                    </div>
+                                </div>
+                            }
+                        }
+                        @if (searching)
+                        {
+                            <div class="palette-search-state palette-search-loading">
+                                <AppIcon Name="loader" Class="ic-sm files-spin-ico" />
+                                <text>@Store.T("palette.files.loading")</text>
+                            </div>
+                        }
+                        else if (Store.WorkspaceSearchError.Value.Length > 0)
+                        {
+                            <div class="palette-search-state palette-search-error" role="alert">
+                                <AppIcon Name="alert" Class="ic-xs" />
+                                <text>@Store.WorkspaceSearchError.Value</text>
+                            </div>
+                        }
+                        else if (Store.WorkspaceSearchRan.Value && hits.Count == 0 && files.Count == 0)
+                        {
+                            <div class="palette-empty palette-empty-files">
+                                <AppIcon Name="search" Class="ic-lg" />
+                                <text class="palette-empty-title">@Store.FormatT("palette.empty.fileHits.title", query)</text>
+                                <text class="palette-empty-sub">@Store.T("palette.empty.fileHits.sub")</text>
+                            </div>
+                        }
+                        else if (Store.WorkspaceSearchRan.Value && hits.Count == 0 && files.Count > 0)
+                        {
+                            <div class="palette-search-state palette-search-empty">
+                                <text>@Store.FormatT("palette.files.searchEmpty", query)</text>
+                            </div>
+                        }
+                        @if (hits.Count > 0)
+                        {
+                            <div class="palette-section-label"><text>@Store.FormatT("palette.section.content", hits.Count)</text></div>
+                            @foreach (var hit in hits)
+                            {
+                                <div @key="@("hit-" + hit.Path + ":" + hit.Line + ":" + hit.Column)" class="@ContentRowClass(hit, selectedHit)" role="button" tabindex="0" title="@Store.FormatT("palette.openHit.title", hit.Path, hit.Line)" @onclick="() => Store.OpenQuickOpenHit(hit)">
+                                    <span class="palette-row-ico"><AppIcon Name="search" Class="ic-sm" /></span>
+                                    <div class="palette-row-copy">
+                                        <div class="palette-row-head">
+                                            <text class="palette-row-title">@hit.Path</text>
+                                            <span class="palette-file-meta">@hit.Line:@hit.Column</span>
+                                        </div>
+                                        <text class="palette-row-sub palette-content-snippet">@hit.Snippet</text>
+                                    </div>
+                                </div>
+                            }
+                        }
+                    }
+                }
                 else
                 {
                     var commands = Store.FilteredPaletteCommands();
@@ -139,7 +261,7 @@
                 <span class="palette-foot-item"><span class="kbd">Enter</span><text>@Store.T("palette.foot.enter")</text></span>
                 <span class="palette-foot-item"><span class="kbd">Esc</span><text>@Store.T("palette.foot.esc")</text></span>
                 <span class="palette-foot-grow"></span>
-                <text class="palette-foot-note">@(Store.PaletteMode.Value == PaletteMode.Search ? Store.T("palette.foot.searchNote") : Store.T("palette.foot.commandsNote"))</text>
+                <text class="palette-foot-note">@(Store.PaletteMode.Value == PaletteMode.Search ? Store.T("palette.foot.searchNote") : Store.PaletteMode.Value == PaletteMode.Files ? Store.T("palette.foot.filesNote") : Store.T("palette.foot.commandsNote"))</text>
             </div>
         </div>
     </div>
@@ -164,14 +286,43 @@
 
     string QueryText() => (Store.PaletteQuery.Value ?? string.Empty).Trim();
 
-    string Placeholder() => Store.PaletteMode.Value == PaletteMode.Search
-        ? Store.T("palette.placeholder.search")
-        : Store.T("palette.placeholder.commands");
+    string Placeholder() => Store.PaletteMode.Value switch
+    {
+        PaletteMode.Search => Store.T("palette.placeholder.search"),
+        PaletteMode.Files => Store.T("palette.placeholder.files"),
+        _ => Store.T("palette.placeholder.commands"),
+    };
 
     string TabClass(PaletteMode mode)
     {
-        string cls = "palette-tab palette-tab-" + (mode == PaletteMode.Search ? "search" : "commands");
+        string slug = mode switch
+        {
+            PaletteMode.Search => "search",
+            PaletteMode.Files => "files",
+            _ => "commands",
+        };
+        string cls = "palette-tab palette-tab-" + slug;
         if (Store.PaletteMode.Value == mode) cls += " is-on";
+        return cls;
+    }
+
+    string FileRowClass(QuickOpenItem item, string selectedFile)
+    {
+        string cls = "palette-row palette-file-row";
+        if (item.Recent) cls += " is-recent";
+        if (item.Open) cls += " is-open";
+        if (selectedFile.Length > 0 && string.Equals(selectedFile, item.Path, StringComparison.OrdinalIgnoreCase)) cls += " is-selected";
+        return cls;
+    }
+
+    string ContentRowClass(WorkspaceSearchHit hit, WorkspaceSearchHit? selectedHit)
+    {
+        string cls = "palette-row palette-content-row";
+        if (selectedHit is not null
+            && string.Equals(selectedHit.Path, hit.Path, StringComparison.OrdinalIgnoreCase)
+            && selectedHit.Line == hit.Line
+            && selectedHit.Column == hit.Column)
+            cls += " is-selected";
         return cls;
     }
 
@@ -224,8 +375,21 @@
     void OnKeyDown(KeyEvent e)
     {
         if (e.IsComposing) return;
+        if (e.Key == "ArrowDown" || e.PhysicalKey == PhysicalKey.ArrowDown)
+        {
+            e.PreventDefault();
+            Store.MovePaletteSelection(1);
+            return;
+        }
+        if (e.Key == "ArrowUp" || e.PhysicalKey == PhysicalKey.ArrowUp)
+        {
+            e.PreventDefault();
+            Store.MovePaletteSelection(-1);
+            return;
+        }
         if (e.Key == "Enter")
         {
+            e.PreventDefault();
             ExecuteFirst();
             return;
         }
@@ -237,7 +401,13 @@
         if (Store.PaletteMode.Value == PaletteMode.Commands)
         {
             var list = Store.FilteredPaletteCommands();
-            if (list.Count > 0) Store.ExecutePaletteCommand(list[0].Id);
+            var cmd = list.Count > 0 ? list[Math.Clamp(Store.PaletteMove.Value, 0, list.Count - 1)] : null;
+            if (cmd is not null) Store.ExecutePaletteCommand(cmd.Id);
+            return;
+        }
+        if (Store.PaletteMode.Value == PaletteMode.Files)
+        {
+            if (!Store.ActivatePaletteSelection()) return;
             return;
         }
         if (QueryText().Length == 0)
