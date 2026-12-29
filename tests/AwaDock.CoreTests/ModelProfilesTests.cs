@@ -415,4 +415,73 @@ public sealed class ModelProfilesTests
         Assert.Equal("High", ModelProfiles.EffortLabel("HIGH"));
         Assert.Equal("Plan", ModelProfiles.ModeLabel("plan"));
     }
+
+    [Fact]
+    public void ApiKeyAccount_NormalizesSecretReferenceMetadataWithoutPlaintext()
+    {
+        Assert.Contains(AccountAuthType.ApiKey, ModelProfiles.AuthTypes);
+        Assert.Equal("API Key（安全保存）", ModelProfiles.AuthLabel(AccountAuthType.ApiKey));
+        Assert.Equal("AwaDock:account:acc-1", ModelProfiles.AccountSecretKey(" acc-1 "));
+
+        var doc = new ModelProfilesDocument
+        {
+            Accounts =
+            [
+                new AccountEntry("acc-1", "团队 Key", "deepseek", AccountAuthType.ApiKey, "", "备注", "ready",
+                    "windows-credential", true, "evil/other-key"),
+                new AccountEntry("acc-2", "环境变量", "openai", AccountAuthType.EnvKey, "OPENAI_API_KEY", "", "ready",
+                    "windows-credential", true, "AwaDock:account:acc-2"),
+            ],
+        };
+        var normalized = doc.Normalize();
+        var api = normalized.Accounts.Single(a => a.Id == "acc-1");
+        Assert.Equal(AccountAuthType.ApiKey, api.AuthType);
+        Assert.True(api.HasSavedSecret);
+        Assert.Equal("windows-credential", api.SecretKind);
+        Assert.Equal("AwaDock:account:acc-1", api.SecretKeyName);
+
+        // 非 ApiKey 认证不保留已保存密钥标记
+        var env = normalized.Accounts.Single(a => a.Id == "acc-2");
+        Assert.False(env.HasSavedSecret);
+        Assert.Equal(string.Empty, env.SecretKind);
+        Assert.Equal(string.Empty, env.SecretKeyName);
+
+        string secretLike = "sk-never-serialize-this";
+        string json = JsonSerializer.Serialize(normalized, ModelProfilesJsonContext.Default.ModelProfilesDocument);
+        Assert.Contains("\"authType\":\"ApiKey\"", json);
+        Assert.Contains("\"hasSavedSecret\":true", json);
+        Assert.Contains("\"secretKind\":\"windows-credential\"", json);
+        Assert.Contains("\"secretKeyName\":\"AwaDock:account:acc-1\"", json);
+        Assert.DoesNotContain(secretLike, json);
+
+        var back = JsonSerializer.Deserialize(json, ModelProfilesJsonContext.Default.ModelProfilesDocument)!.Normalize();
+        var apiBack = back.Accounts.Single(a => a.Id == "acc-1");
+        Assert.True(apiBack.HasSavedSecret);
+        Assert.Equal("windows-credential", apiBack.SecretKind);
+        Assert.Equal("AwaDock:account:acc-1", apiBack.SecretKeyName);
+        Assert.Empty(ModelProfiles.ValidateAccountInput("Key", "deepseek", AccountAuthType.ApiKey, ""));
+        Assert.NotEmpty(ModelProfiles.ValidateAccountInput("Key", "deepseek", AccountAuthType.ApiKey, "sk-abc"));
+    }
+
+    [Fact]
+    public void LegacyJsonWithoutSecretMetadata_RoundTripsLosslessly()
+    {
+        const string legacy = """
+        {"version":1,"accounts":[{"id":"acc-old","label":"旧账户","providerId":"deepseek","authType":"EnvKey","envVar":"DEEPSEEK_API_KEY","note":"旧备注","status":"ready"}],"profiles":[{"id":"prof-old","name":"旧配置","role":"Main","providerId":"deepseek","accountId":"acc-old","model":"deepseek-chat","effort":"high","mode":"build"}],"defaultProfiles":{"main":"prof-old"},"enabledProviders":["deepseek"]}
+        """;
+        var parsed = JsonSerializer.Deserialize(legacy, ModelProfilesJsonContext.Default.ModelProfilesDocument);
+        Assert.NotNull(parsed);
+        var doc = parsed!.Normalize();
+        var acc = Assert.Single(doc.Accounts);
+        Assert.Equal("acc-old", acc.Id);
+        Assert.Equal("旧账户", acc.Label);
+        Assert.Equal("deepseek", acc.ProviderId);
+        Assert.Equal(AccountAuthType.EnvKey, acc.AuthType);
+        Assert.Equal("DEEPSEEK_API_KEY", acc.EnvVar);
+        Assert.Equal("旧备注", acc.Note);
+        Assert.False(acc.HasSavedSecret);
+        Assert.Equal(string.Empty, acc.SecretKind);
+        Assert.Equal(string.Empty, acc.SecretKeyName);
+        Assert.Equal("deepseek-chat", Assert.Single(doc.Profiles).Model);
+    }
 }

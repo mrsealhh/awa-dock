@@ -163,6 +163,7 @@ public sealed partial class AppStore
         AccountAuthType.CliLogin => T("profiles.auth.cli"),
         AccountAuthType.OAuth => T("profiles.auth.oauth"),
         AccountAuthType.EnvKey => T("profiles.auth.env"),
+        AccountAuthType.ApiKey => T("profiles.auth.apikey"),
         _ => T("profiles.auth.none"),
     };
 

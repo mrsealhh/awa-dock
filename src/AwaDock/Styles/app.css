@@ -12379,3 +12379,83 @@ html, body { background: #111112; }
     white-space: pre;
     line-height: 18px;
 }
+
+/* v2.4 account vault: API Key secure storage UI (appended; do not reorder existing styles) */
+.account-secret-field {
+    gap: 6px;
+}
+
+.account-secret-input {
+    letter-spacing: 0.08em;
+}
+
+.account-secret-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-top: 2px;
+}
+
+.account-secret-badge,
+.account-security {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 11px;
+    line-height: 16px;
+    border: 1px solid var(--line);
+    background: var(--panel-2);
+    color: var(--muted);
+    white-space: nowrap;
+}
+
+.account-secret-badge.is-saved,
+.account-security.is-saved {
+    color: #166534;
+    border-color: rgba(22, 101, 52, 0.25);
+    background: rgba(22, 163, 74, 0.10);
+}
+
+.account-secret-badge.is-cleared {
+    color: var(--muted);
+}
+
+.account-secret-badge.is-missing,
+.account-security.is-missing {
+    color: #92400e;
+    border-color: rgba(146, 64, 14, 0.25);
+    background: rgba(245, 158, 11, 0.12);
+}
+
+.account-security.is-env {
+    color: #1d4ed8;
+    border-color: rgba(29, 78, 216, 0.22);
+    background: rgba(59, 130, 246, 0.10);
+}
+
+.account-secret-clear {
+    margin-left: auto;
+}
+
+.dock-root.dark .account-secret-badge.is-saved,
+.dock-root.dark .account-security.is-saved {
+    color: #86efac;
+    border-color: rgba(134, 239, 172, 0.25);
+    background: rgba(22, 163, 74, 0.16);
+}
+
+.dock-root.dark .account-secret-badge.is-missing,
+.dock-root.dark .account-security.is-missing {
+    color: #fcd34d;
+    border-color: rgba(252, 211, 77, 0.25);
+    background: rgba(245, 158, 11, 0.16);
+}
+
+.dock-root.dark .account-security.is-env {
+    color: #93c5fd;
+    border-color: rgba(147, 197, 253, 0.25);
+    background: rgba(59, 130, 246, 0.16);
+}
