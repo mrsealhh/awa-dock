@@ -207,6 +207,7 @@ public sealed partial class AppStore : IDisposable
         _layoutHistory.Clear();
         RefreshLayoutHistoryState();
         InitializeEditorDrafts(prefs);
+        InitializePalettePreferences(prefs);
         _ = RefreshGitAsync();
         ScheduleStartupUpdateCheck();
     }
@@ -344,9 +345,21 @@ public sealed partial class AppStore : IDisposable
         if (!_disposed && seq == Volatile.Read(ref _toastSeq)) Toast.Value = string.Empty;
     }
 
-    public void OpenDialog(string name) => Dialog.Value = name;
+    public void OpenDialog(string name)
+    {
+        if (name == "help")
+        {
+            ClosePalette();
+            HelpQuery.Value = string.Empty;
+        }
+        Dialog.Value = name;
+    }
 
-    public void CloseDialog() => Dialog.Value = null;
+    public void CloseDialog()
+    {
+        HelpQuery.Value = string.Empty;
+        Dialog.Value = null;
+    }
 
     public void ToggleTheme()
     {
@@ -472,6 +485,9 @@ public sealed partial class AppStore : IDisposable
     {
         "layout.undo" => CanUndoLayout.Value,
         "layout.redo" => CanRedoLayout.Value,
+        "window.next" or "window.prev" => StageSwitchableWindowCount() >= 2,
+        "editor.save" => IsDirty.Value && !IsSaving.Value,
+        "editor.saveAll" => HasDirtyFileTabs && !IsSavingAll.Value,
         _ => true,
     };
 

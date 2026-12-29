@@ -117,6 +117,27 @@ public partial class MainView
         return editable.Length > 0 && !string.Equals(editable, "false", StringComparison.OrdinalIgnoreCase);
     }
 
+    static int DigitFromKey(KeyEvent e)
+    {
+        int fromPhysical = e.PhysicalKey switch
+        {
+            PhysicalKey.Digit1 => 1,
+            PhysicalKey.Digit2 => 2,
+            PhysicalKey.Digit3 => 3,
+            PhysicalKey.Digit4 => 4,
+            PhysicalKey.Digit5 => 5,
+            PhysicalKey.Digit6 => 6,
+            PhysicalKey.Digit7 => 7,
+            PhysicalKey.Digit8 => 8,
+            PhysicalKey.Digit9 => 9,
+            _ => 0,
+        };
+        if (fromPhysical > 0) return fromPhysical;
+        string key = e.Key ?? string.Empty;
+        if (key.Length == 1 && key[0] >= '1' && key[0] <= '9') return key[0] - '0';
+        return 0;
+    }
+
     void OnGlobalPreviewKeyDown(KeyEvent e)
     {
         if (e.IsComposing) return;
@@ -129,6 +150,59 @@ public partial class MainView
         bool isZ = e.PhysicalKey == PhysicalKey.KeyZ || string.Equals(e.Key, "z", StringComparison.OrdinalIgnoreCase);
         bool isY = e.PhysicalKey == PhysicalKey.KeyY || string.Equals(e.Key, "y", StringComparison.OrdinalIgnoreCase);
         bool isEsc = e.PhysicalKey == PhysicalKey.Escape || e.Key is "Escape" or "Esc";
+        bool isF1 = e.PhysicalKey == PhysicalKey.F1 || string.Equals(e.Key, "F1", StringComparison.OrdinalIgnoreCase);
+        bool isTab = e.PhysicalKey == PhysicalKey.Tab || string.Equals(e.Key, "Tab", StringComparison.OrdinalIgnoreCase);
+
+        // F1：打开 / 关闭快捷键帮助；其他模态对话框打开时不打断当前对话框。
+        if (isF1 && !primary && !alt && !shift)
+        {
+            if (Store.Dialog.Value == "help")
+            {
+                e.PreventDefault();
+                Store.CloseDialog();
+                return;
+            }
+            if (Store.Dialog.Value is not null) return;
+            e.PreventDefault();
+            Store.OpenHelpDialog();
+            return;
+        }
+
+        // 对话框打开时：Esc 仅关闭帮助中心（其他对话框沿用各自输入框 / 按钮的既有行为），
+        // 其余全局快捷键让位给对话框内容，避免误关其他对话框或叠加面板。
+        if (Store.Dialog.Value is not null)
+        {
+            if (isEsc && Store.Dialog.Value == "help")
+            {
+                e.PreventDefault();
+                Store.CloseDialog();
+            }
+            return;
+        }
+
+        // 舞台窗口键盘切换：Ctrl+Tab / Ctrl+Shift+Tab / Alt+1..9；
+        // 命令面板打开或拖拽进行中不抢键，避免破坏面板操作与拖拽状态。
+        bool paletteOpen = Store.PaletteOpen.Value;
+        bool dragging = _sessionDragActive || Store.HasSessionDragCandidate || Store.SessionDraggingId.Value is not null || _dragMode != DragMode.None;
+        if (!paletteOpen && !dragging)
+        {
+            if (primary && !alt && isTab)
+            {
+                e.PreventDefault();
+                Store.CycleStageWindow(shift ? -1 : 1);
+                return;
+            }
+            if (alt && !primary && !shift)
+            {
+                int number = DigitFromKey(e);
+                if (number > 0)
+                {
+                    e.PreventDefault();
+                    Store.FocusStageWindowAt(number);
+                    return;
+                }
+            }
+        }
 
         if (primary && !alt && !IsTextInputFocused())
         {

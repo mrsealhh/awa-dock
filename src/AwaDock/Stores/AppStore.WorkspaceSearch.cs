@@ -137,7 +137,7 @@ public sealed partial class AppStore
         }
         if (PaletteMode.Value == PaletteModeEnum.Commands)
         {
-            int count = FilteredPaletteCommands().Count;
+            int count = VisiblePaletteCommands().Count;
             if (count > 0) PaletteMove.Value = Math.Clamp(PaletteMove.Value + delta, 0, count - 1);
         }
     }

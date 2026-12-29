@@ -229,7 +229,8 @@
                 }
                 else
                 {
-                    var commands = Store.FilteredPaletteCommands();
+                    var commands = Store.VisiblePaletteCommands();
+                    int recentCount = QueryText().Length == 0 ? Store.RecentPaletteCommands().Count : 0;
                     @if (commands.Count == 0)
                     {
                         <div class="palette-empty">
@@ -240,17 +241,39 @@
                     }
                     else
                     {
+                        @if (recentCount > 0)
+                        {
+                            <div class="palette-section-label palette-section-recent">
+                                <AppIcon Name="clock" Class="ic-xs" />
+                                <text>@Store.T("palette.section.recentCommands")</text>
+                            </div>
+                        }
                         @foreach (var cmd in commands)
                         {
+                            @if (recentCount > 0 && Store.VisiblePaletteCommandIndex(cmd.Id) == recentCount)
+                            {
+                                <div class="palette-section-label palette-section-all" @key="@("all-" + cmd.Id)">
+                                    <text>@Store.T("palette.section.allCommands")</text>
+                                </div>
+                            }
+                            bool isRecent = Store.IsRecentPaletteCommand(cmd.Id);
                             <div @key="cmd.Id" class="@CmdClass(cmd, false)" role="button" tabindex="0" aria-disabled="@CmdAriaDisabled(cmd)" title="@Store.LocalizeCommandHint(cmd)" @onclick="() => Store.ExecutePaletteCommand(cmd.Id)">
-                                <span class="palette-row-ico"><AppIcon Name="@cmd.Icon" Class="ic-sm" /></span>
+                                <span class="palette-row-ico"><AppIcon Name="@(isRecent ? "clock" : cmd.Icon)" Class="ic-sm" /></span>
                                 <div class="palette-row-copy">
                                     <div class="palette-row-head">
                                         <text class="palette-row-title">@Store.LocalizeCommandTitle(cmd)</text>
+                                        @if (isRecent)
+                                        {
+                                            <span class="palette-recent-badge">@Store.T("palette.recentBadge")</span>
+                                        }
                                         <span class="palette-row-meta">@Store.LocalizeCommandGroup(cmd)</span>
                                     </div>
                                     <text class="palette-row-sub">@Store.LocalizeCommandHint(cmd)</text>
                                 </div>
+                                @if (cmd.Shortcut.Length > 0)
+                                {
+                                    <span class="palette-cmd-kbd"><span class="kbd">@cmd.Shortcut</span></span>
+                                }
                             </div>
                         }
                     }
@@ -258,6 +281,7 @@
             </div>
 
             <div class="palette-foot">
+                <span class="palette-foot-item"><span class="kbd">↑↓</span><text>@Store.T("palette.foot.move")</text></span>
                 <span class="palette-foot-item"><span class="kbd">Enter</span><text>@Store.T("palette.foot.enter")</text></span>
                 <span class="palette-foot-item"><span class="kbd">Esc</span><text>@Store.T("palette.foot.esc")</text></span>
                 <span class="palette-foot-grow"></span>
@@ -337,9 +361,11 @@
     {
         string slug = cmd.Id.Replace('.', '-').Replace(' ', '-');
         bool enabled = Store.IsPaletteCommandEnabled(cmd.Id);
+        bool selected = !quick && Store.PaletteMove.Value == Store.VisiblePaletteCommandIndex(cmd.Id);
         return "palette-row palette-command-row cmd-" + slug +
             (quick ? " palette-quick-row" : "") +
-            (enabled ? "" : " is-disabled");
+            (enabled ? "" : " is-disabled") +
+            (selected ? " is-selected" : "");
     }
 
     string CmdAriaDisabled(PaletteCommand cmd) => Store.IsPaletteCommandEnabled(cmd.Id) ? "false" : "true";
@@ -405,7 +431,7 @@
     {
         if (Store.PaletteMode.Value == PaletteMode.Commands)
         {
-            var list = Store.FilteredPaletteCommands();
+            var list = Store.VisiblePaletteCommands();
             var cmd = list.Count > 0 ? list[Math.Clamp(Store.PaletteMove.Value, 0, list.Count - 1)] : null;
             if (cmd is not null) Store.ExecutePaletteCommand(cmd.Id);
             return;
