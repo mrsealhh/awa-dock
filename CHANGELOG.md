@@ -1,5 +1,27 @@
 ﻿# Changelog
 
+## v2.6.0 — 2026-12-29
+
+### 本地斜杠命令中心与 /model 模型选择
+- 新增 Core `SlashCommands` / `SlashConfigOptions` 与 Store 本地命令执行：`/model`、`/mode`、`/thinking` 按 value / name / 1-based 序号匹配 ACP `configOptions`（精确 → 唯一前缀 → 唯一子串；歧义列候选、无匹配列可用项），调用既有 `SetAcpConfigOptionCoreAsync` 切换并同步模型显示与 Toast/Notice。
+- 新增 `/session [info|rename <标题>|archive|export]`、`/new`、`/stop`、`/retry`、`/reconnect`、`/help`：本地命令不追加用户气泡、不污染标题、不调用 `RunAgentAsync`；运行中按命令策略允许或提示先 `/stop`；未知 `/xxx` 仍透传 Agent。
+- ChatPane 合并内置命令与 Agent 可用命令（去重、本地优先、内置/Agent 徽章）；`/model`、`/mode`、`/thinking`、`/session` 提供参数建议和当前标记，支持方向键 / Enter 选择、Esc 关闭与 IME composing 保护；无 Agent 命令时斜杠按钮仍可用。
+- 补齐中英文文案与 `/* v2.6 slash commands ... */` 样式区块，覆盖解析、配置匹配、各本地命令、UI 建议与键盘交互测试。
+
+### 会话中断恢复、重试与重连
+- 新增 Core `AgentRecovery`：分类取消、连接断开、超时、鉴权、配额、缺失 CLI、配置与未知错误，给出可重试 / 建议重连与本地化提示，不把普通回答文本误判为异常。
+- 会话持久化新增最近提示词 `LastPrompt`（上限 16k，不进入日志/SupportBundle）、`Interrupted`、`RecoveryNotice` 与连接状态；旧 JSON 无损兼容；应用重启/崩溃后原 `Running` 会话恢复为 `Idle`、标记中断并追加一次本地说明，避免静默丢失。
+- 新增 `RetryLastTurnAsync`（复用上轮提示词重试，不重复追加用户气泡、不覆盖标题）、`ReconnectSessionAsync`（调用可选 `IAcpConnectionControlHost`，支持成功/失败/配置更新/旧宿主 fallback）与 `DismissRecoveryNotice`；命令面板新增 `session.retry` / `session.reconnect`，并接入 `/retry`、`/reconnect`。
+- ChatPane 新增恢复横幅与连接状态胶囊（未连接 / 重连中 / 已连接 / 连接中断），提供「重试上轮」「重新连接」「忽略」按钮与防重复点击；SessionRow 显示中断状态；诊断日志记录恢复事件并脱敏，不写入提示词或密钥。
+
+### 桌面端 ACP 持久连接与重连运行时
+- 新增 `AcpConnectionPolicy` / `AcpConnectionManager` 与 `DesktopHostServices` 的 `IAcpConnectionControlHost` 实现：按 `backendId + 规范化 workspace + externalSessionId` 复用存活 ACP 连接，每会话串行锁，缓存上限 8 条、空闲 15 分钟过期、LRU 淘汰且保护活跃连接。
+- 首轮 `session/new` 后保留连接供后续轮次复用，不再每轮重启进程；配置切换优先复用已有连接；取消时发送 `session/cancel` 并在 5 秒宽限期等待正常结束以保留连接，超时才强制终止并移出缓存；连接异常/进程退出时自动剔除，下一轮通过 `session/resume` 恢复。
+- 显式重连在存在外部会话 id 时强制 `session/resume` / `session/load` 成功后才缓存连接，失败不伪装成功且截断脱敏 stderr；`IsAcpSessionConnectedAsync` 只读检查，`DisconnectAcpSessionAsync` 幂等断开；`ExitForRestart` / `--agent-check` / 进程退出注册 best-effort 清理。
+
+### 验证
+- 合计 **973 core + 430 headless UI = 1403 条全部通过**；Localization 词条 1517 条中英对齐；版本号升至 v2.6.0。
+
 ## v2.5.0 — 2026-12-29
 
 ### 编辑器 productivity：查找替换、逐标签撤销重做与内联查找栏

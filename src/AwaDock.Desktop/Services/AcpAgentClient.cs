@@ -275,7 +275,7 @@ public sealed class AcpProcessClient : IAsyncDisposable
         var cached = Volatile.Read(ref _initializeInfo);
         if (cached is not null) return cached;
         var reply = await RequestAsync("initialize",
-            id => AcpProtocol.InitializeRequest(id, "awadock", "AwaDock", "2.5.0"), ct, 30).ConfigureAwait(false);
+            id => AcpProtocol.InitializeRequest(id, "awadock", "AwaDock", "2.6.0"), ct, 30).ConfigureAwait(false);
         ThrowIfError("initialize", reply);
         var info = AcpInitializeInfo.Parse(reply.Result);
         if (info.ProtocolVersion != 0 && info.ProtocolVersion != AcpProtocol.ProtocolVersion)

@@ -18,7 +18,7 @@
   <img alt=".NET" src="https://img.shields.io/badge/.NET-10%20%2F%20C%23-512bd4?style=flat-square" />
   <img alt="AwAUI" src="https://img.shields.io/badge/AwAUI-0.3.8-1b6fc9?style=flat-square" />
   <img alt="platform" src="https://img.shields.io/badge/platform-Desktop%20%7C%20WebAssembly-0f766e?style=flat-square" />
-  <img alt="tests" src="https://img.shields.io/badge/tests-938%20core%20%2B%20385%20headless%20UI-22a06b?style=flat-square" />
+  <img alt="tests" src="https://img.shields.io/badge/tests-973%20core%20%2B%20430%20headless%20UI-22a06b?style=flat-square" />
   <img alt="ACP" src="https://img.shields.io/badge/ACP-v1%20stdio%20JSON--RPC-1f6b52?style=flat-square" />
   <img alt="NativeAOT" src="https://img.shields.io/badge/NativeAOT-~22%20MB-d97706?style=flat-square" />
   <img alt="license" src="https://img.shields.io/badge/license-MIT-f0a24a?style=flat-square" />
@@ -27,7 +27,7 @@
 > **Windows portable build (NativeAOT single file, ~22 MB, no installer)**: <https://github.com/mrsealhh/awa-dock/releases/latest/download/AwaDock.exe><br/>
 > **Online demo (offline WebAssembly demo in the browser, no install)**: <https://mrsealhh.github.io/awa-dock/><br/>
 > **Direct link to the dark Agent Hub demo**: <https://mrsealhh.github.io/awa-dock/?dark=1&tool=agents&fresh=1><br/>
-> Current version: **v2.5.0** · [Changelog](CHANGELOG.md)
+> Current version: **v2.6.0** · [Changelog](CHANGELOG.md)
 
 ![AwaDock desktop · light main view](docs/assets/screenshot-light-main.png)
 
@@ -68,8 +68,8 @@ AwaDock is built for developers who run more than one AI coding agent at a time.
 
 - Built-in ACP (Agent Client Protocol v1) stdio client over JSON-RPC 2.0; the desktop app connects to OpenCode with `opencode acp` by default.
 - Handles `initialize`, `session/new`, `session/resume`, `session/prompt`, `session/cancel` and `session/update`; streams thinking, text, tool calls, diffs, tokens and cost.
-- Follow-up messages resume the same external session through `session/resume`; saved sessions can be restored and continued after restart.
-- Model / thinking / mode chips above the composer switch configuration live via `session/set_config_option` and persist; ACP `available_commands_update` drives `/` slash-command buttons and filtered suggestions.
+- Follow-up messages resume the same external session through `session/resume`; saved sessions can be restored and continued after restart. The desktop app reuses live per-session ACP connections (max 8 / 15-minute idle expiry / LRU eviction), keeps nearby connections alive after graceful cancellation, and automatically recreates + resumes them after transport loss.
+- Model / thinking / mode chips above the composer switch configuration live via `session/set_config_option` and persist; ACP `available_commands_update` drives `/` slash-command buttons and filtered suggestions, merged and deduplicated with built-in `/model`, `/session`, `/retry`, `/reconnect` and other local commands with argument completion.
 - Interactive permission approval: `session/request_permission` opens an approval card with the tool title, kind, command/path/diff summary and options (allow once / always allow / reject); stopping generation cancels pending requests. Only non-interactive `--agent-check` / headless runs fall back to auto-allow.
 - Sub-agent tracking: listens for OpenCode `opencode/session/child_update` notifications and aggregates child session state, thinking, tool calls and output into sub-agent cards and the Agent Hub.
 - Claude Code / Codex: when `claude-agent-acp` / `claude-code-acp` / `codex-acp` is detected, AwaDock starts it over ACP; otherwise it falls back to the one-shot JSONL path `claude -p --output-format stream-json` / `codex exec --json`. Set `AWADOCK_LEGACY_CLI=1` to force OpenCode back to the legacy JSONL path.
@@ -155,6 +155,19 @@ AwaDock is built for developers who run more than one AI coding agent at a time.
 - `F1` opens the searchable shortcut help center grouped into global & navigation, workbench & layout, terminal & panels, files & editor, sessions and mouse gestures, with multi-token filtering, clear button and no-match empty state; `Esc` closes only the help center without dismissing other dialogs.
 - Sessions persist under `awadock.sessions.v1`; each session keeps the latest 60 messages with oversized text trimmed.
 
+### Local slash commands and model selection
+
+- Built-in `/model`, `/mode` and `/thinking` list and switch the ACP `configOptions` model / session mode / reasoning effort by value, name or 1-based index (exact → unique prefix → unique substring; ambiguity lists candidates, no match lists available options); switching reuses `session/set_config_option` and updates model display plus Toast/Notice.
+- Built-in `/session [info|rename <title>|archive|export]`, `/new`, `/stop`, `/retry`, `/reconnect` and `/help`: local commands add no user bubble, do not overwrite the title and do not invoke the Agent; commands disallowed while running prompt to `/stop` first; unknown `/xxx` and plain text still go to the Agent.
+- Typing `/` merges built-in commands with Agent-advertised commands (built-in first, deduplicated, built-in/Agent badges); `/model`, `/mode`, `/thinking` and `/session` provide argument suggestions, current markers and arrow-key / Enter selection, with `Esc` to dismiss and IME composing protection.
+
+### Session interruption recovery, retry and reconnect
+
+- Persists the last prompt, interruption flag, recovery notice and connection state: after an app restart or crash, a previously `Running` session restores as `Idle`, is marked interrupted and gets a one-time local notice; old session JSON stays compatible; `LastPrompt` never enters logs or SupportBundles.
+- Chat pane adds a recovery banner and connection pill (Disconnected / Connecting / Connected / Connection Lost) with "Retry Last", "Reconnect" and "Dismiss" actions; the command palette exposes `session.retry` / `session.reconnect`, mirrored by `/retry` and `/reconnect`.
+- `RetryLastTurnAsync` reuses the last prompt without duplicating the user bubble or overwriting the title; `ReconnectSessionAsync` uses the optional `IAcpConnectionControlHost` to check and rebuild the connection and restore `configOptions`, while legacy hosts degrade to automatic reconnect on the next send with a clear notice.
+- Failures are classified into cancelled / connection / timeout / auth / quota / missing CLI / config / unknown with retry and reconnect advice; diagnostics record redacted recovery events without prompts or secrets.
+
 ### Diagnostics, notifications and auto-update
 
 - Diagnostics log keeps a 500-entry ring buffer recording toasts, agent turns / permission waits, file saves and more; filter by level / source / keyword, export as Markdown / JSON or clear.
@@ -166,7 +179,7 @@ AwaDock is built for developers who run more than one AI coding agent at a time.
 ### Themes, localization and accessibility
 
 - Light and dark themes ("clear daylight" / "midnight graphite"): crisp white surfaces and low-glare graphite with system blue accents; unified radius / spacing / motion tokens, contrast corrections, accented window active states, slim scrollbars, hover / active / focus-visible feedback and `prefers-reduced-motion` / `prefers-contrast` fallbacks.
-- Simplified Chinese / English switching: a 1,392-entry AOT-safe string table with full zh/en parity and placeholder-consistency tests; zh-CN is the default, and switching in settings applies immediately and persists to `awadock.lang.v1`.
+- Simplified Chinese / English switching: a 1,517-entry AOT-safe string table with full zh/en parity and placeholder-consistency tests; zh-CN is the default, and switching in settings applies immediately and persists to `awadock.lang.v1`.
 - Shell, settings, command palette, session dialogs and primary panels are localized; some Core-generated messages remain Chinese-first (see Known Limitations).
 - Clickable elements expose `role="button"`, `tabindex`, `aria-label` / `title`; includes `:focus-visible` and `prefers-reduced-motion` fallbacks.
 
@@ -202,7 +215,7 @@ cd awa-dock
 # 2. Run the desktop app (Debug, includes F12 DevTools)
 dotnet run --project src\AwaDock.Desktop\AwaDock.Desktop.csproj
 
-# 3. Run all tests (938 core + 385 headless UI = 1323)
+# 3. Run all tests (973 core + 430 headless UI = 1403)
 dotnet test AwaDock.slnx
 
 # 4. Publish the NativeAOT single file (Windows x64 -> artifacts\AwaDock.exe and SHA256SUMS.txt)
@@ -261,6 +274,13 @@ Desktop arguments and browser query parameters share the same parser:
 - Use the session context menu to pin / unpin a session; pinned sessions sort first in their project group with a star badge.
 - Click the chevron on a project header to collapse / expand its session list while keeping a session-count badge; filtering auto-expands matching collapsed groups and clearing the filter restores their previous collapsed state.
 
+### Slash commands and session recovery
+
+- Type `/` in the composer to browse built-in and Agent commands: `/model` picks a model, `/mode` a session mode, `/thinking` a reasoning effort, `/session` shows or renames / archives / exports the session; `/stop` interrupts the running turn, `/retry` resends the last request, `/reconnect` reconnects the current ACP session and `/help` lists every command.
+- `/model` and friends support argument suggestions with arrow-key / Enter selection; switching is applied through ACP `session/set_config_option` and updates the displayed model.
+- After a cancelled, timed-out, disconnected or crash-interrupted turn, the chat pane shows a recovery banner: "Retry Last" resends the last prompt, "Reconnect" rebuilds the ACP connection and resumes the session, and "Dismiss" hides the notice only; the connection pill shows Disconnected / Connecting / Connected / Connection Lost.
+- A successful reconnect with an existing external session restores session configuration with a notice; legacy hosts explain that the next message will reconnect automatically. Sessions interrupted by an app restart keep their history, show an Interrupted marker and never stay stuck in Running.
+
 ### Time Travel
 
 - Open the Time Travel panel to browse turn snapshots and preview per-file changes for a selected snapshot.
@@ -294,6 +314,7 @@ Desktop arguments and browser query parameters share the same parser:
 | `Ctrl + P` | Workspace quick open and full-text search |
 | `Ctrl + Shift + P` | Command palette |
 | `F1` | Open the searchable shortcut help center |
+| `/` (at start of composer) | Open built-in + Agent slash commands and argument suggestions |
 | `Ctrl + Tab` / `Ctrl + Shift + Tab` | Cycle visible stage windows |
 | `Alt + 1..9` | Activate the Nth visible stage window |
 | `Ctrl + \`` | Expand and focus the bottom terminal |
@@ -315,7 +336,7 @@ AwaDock is built from scratch in **pure C# + AwAUI 0.3.8**, with no WebView shel
 ```
 ┌──────────────────────────── AwaDock.Core (pure C#, no UI / no third-party deps) ──────────────────────┐
 │ DockEngine / DockState / DockJson     MarkdownLite     DiffUtil     GitCatalog / GitCommands / GitPatch │
-│ AgentEventParser (OpenCode / Claude / Codex)   ToolPresenter   DemoCatalog   Localization (1,392 keys) │
+│ AgentEventParser (OpenCode / Claude / Codex)   ToolPresenter   DemoCatalog   Localization (1,517 keys) │
 │ SessionExport / SessionSearch   TimeTravel   WorkspaceFiles / Operations   ModelProfiles               │
 │ ExtensionsCatalog / McpProtocol / CapabilityLibrary   ToolHub   DiagnosticsLog   UpdateLogic           │
 └───────────────────────────────────────────────────────────────────────────────────────────────────────┘
@@ -350,10 +371,10 @@ awa-dock/
 │  ├─ AwaDock.Desktop/    Desktop host: NativeAOT, local CLI / ACP client, files & Git, notifications/update
 │  └─ AwaDock.Browser/    WebAssembly host: Program + wwwroot (index.html / main.js / fonts / icons)
 ├─ tests/
-│  ├─ AwaDock.CoreTests/  938 core tests: layouts / parsers / Markdown / Diff / Git / files / Time Travel /
+│  ├─ AwaDock.CoreTests/  973 core tests: layouts / parsers / Markdown / Diff / Git / files / Time Travel /
 │  │                      model profiles / extensions / MCP / Capability Library / Tool Hub / diagnostics /
 │  │                      localization / security regressions
-│  └─ AwaDock.Tests/      385 AwAUI.Headless integration tests (real MainView mount, simulated clicks/input)
+│  └─ AwaDock.Tests/      430 AwAUI.Headless integration tests (real MainView mount, simulated clicks/input)
 ├─ scripts/              release-desktop.ps1 (NativeAOT) · deploy-browser.ps1
 ├─ tools/                make_icon.py · screenshot-desktop.ps1 · ui-drag-test.ps1
 ├─ docs/assets/          Screenshots and icons
@@ -367,7 +388,7 @@ awa-dock/
 - **Design tokens**: `AwAUI.Shadcn` / `AwAUI.Tailwind` register themes, while `Styles/app.css` defines the full component styling and design tokens with no external CSS runtime.
 - **Fine-grained reactivity**: `State<T>` / `State<T>.Update` drive layout, per-session streams, usage, Git, terminal output and preferences; `Reactive.Effect` keeps conversations scrolled; `Ref<Element>` + `GetBoundingClientRect` convert pointer coordinates into normalized layout ratios.
 - **Native interaction**: `@onpointerdown/@onpointermove/@onpointerup/@onpointercancel`, pointer capture, `KeyEvent`, `InputEvent`; platform differences are injected only in hosts via `Platform.Preferences`, `Platform.Files.PickFolderAsync`, `Platform.Launcher.LaunchUriAsync`, etc.
-- **Headless testing**: `UIRoot.Mount(MainView)` + `Input.DispatchClick` cover 385 real interaction scenarios; `AwAUI.DevTools` is referenced only in Debug and trimmed from AOT Release builds.
+- **Headless testing**: `UIRoot.Mount(MainView)` + `Input.DispatchClick` cover 430 real interaction scenarios; `AwAUI.DevTools` is referenced only in Debug and trimmed from AOT Release builds.
 
 ---
 
@@ -390,8 +411,8 @@ awa-dock/
 dotnet test AwaDock.slnx --nologo
 ```
 
-- **AwaDock.CoreTests**: 938 passed, covering layouts / snapping / floating windows / JSON persistence; OpenCode / Claude / Codex event parsing and `ToolPresenter`; `DiffUtil` / `MarkdownLite` / `GitCatalog` / `DemoCatalog`; Git branches / worktrees / commit graph / hunk patches / commit details; session export and search; file read/write / folder tree / operation validation / image detection; editor find-replace and bounded history; sidebar filtering / shortcut catalog; Time Travel; model and account profiles / credential references; extension config / skill parsing / MCP protocol / SSE; Capability Library; Tool Hub; diagnostics filtering / redaction / export; localization parity and panel keys; security regressions.
-- **AwaDock.Tests**: 385 passed, AwAUI.Headless integration tests mounting `MainView` and covering workbench layout, sidebar session drag-to-dock and menu splits, sidebar filter / pin / collapse, ACP config, permission approval, persistence, Git actions, session management / search / command palette recent commands and shortcut help, file editing / folder tree / folder operations / find-replace / undo-redo / multi-tab / conflict handling, Time Travel, models and secure account credentials, extensions and MCP probing, Capability Library, Tool Hub, diagnostics and notifications, zh/en switching and panel localization, and security regressions.
+- **AwaDock.CoreTests**: 973 passed, covering layouts / snapping / floating windows / JSON persistence; OpenCode / Claude / Codex event parsing and `ToolPresenter`; `DiffUtil` / `MarkdownLite` / `GitCatalog` / `DemoCatalog`; Git branches / worktrees / commit graph / hunk patches / commit details; session export and search; file read/write / folder tree / operation validation / image detection; editor find-replace and bounded history; sidebar filtering / shortcut catalog; local slash command parsing and config matching; agent failure classification and recovery advice; ACP connection key / LRU / expiry policy; Time Travel; model and account profiles / credential references; extension config / skill parsing / MCP protocol / SSE; Capability Library; Tool Hub; diagnostics filtering / redaction / export; localization parity and panel keys; security regressions.
+- **AwaDock.Tests**: 430 passed, AwAUI.Headless integration tests mounting `MainView` and covering workbench layout, sidebar session drag-to-dock and menu splits, sidebar filter / pin / collapse, ACP config, permission approval, persistence, Git actions, session management / search / command palette recent commands and shortcut help, local slash commands `/model`/`/mode`/`/thinking`/`/session`/`/retry`/`/reconnect` and argument suggestions, session interruption recovery banner / retry / reconnect / legacy fallback, file editing / folder tree / folder operations / find-replace / undo-redo / multi-tab / conflict handling, Time Travel, models and secure account credentials, extensions and MCP probing, Capability Library, Tool Hub, diagnostics and notifications, zh/en switching and panel localization, and security regressions.
 - Both browser and desktop hosts share the UI and state model, and core logic is host-independent for AOT / WASM validation on both ends.
 
 ---
@@ -403,7 +424,8 @@ dotnet test AwaDock.slnx --nologo
 - File previews support text / Markdown, common raster images, DOCX / XLSX / PPTX text, PDF metadata / text layer and audio / video container metadata; full layout rendering and audio/video playback still require external apps.
 - When backends such as Codex `file_change` or Claude `Edit` provide no inline diff text, AwaDock synthesizes a display diff from `old_string/new_string` or patch text; mappings for specialized tools may need tuning per CLI version.
 - Claude Code / Codex availability depends on local CLI login and quota; end-to-end real-machine verification has focused on OpenCode.
-- The model and account center stores no OAuth tokens or plaintext secrets; API Keys are stored only through the system credential vault (Windows Credential Manager on desktop, in-memory in the browser demo), and non-Windows or legacy hosts report unsupported clearly. OAuth / CLI login still uses each CLI's own credentials. Applying model config to a real ACP session depends on the session returning matching `configOptions`.
+- The desktop ACP connection cache lives only for the current process (max 8 entries, 15-minute idle expiry); restoring an external session after an app restart depends on the Agent's `session/resume` / `session/load`, and a missing external session falls back to a new session.
+- The model and account center stores no OAuth tokens or plaintext secrets; API Keys are stored only through the system credential vault (Windows Credential Manager on desktop, in-memory in the browser demo), and non-Windows or legacy hosts report unsupported clearly. OAuth / CLI login still uses each CLI's own credentials. Applying model config to a real ACP session depends on the session returning matching `configOptions`; `/model` / `/mode` / `/thinking` likewise apply only to ACP sessions exposing those options, and the legacy JSONL fallback does not support in-session switching.
 - The Extensions hub only edits workspace `opencode.json` and displays Skills; AwaDock does not host persistent MCP processes, and real attachment happens when the CLI reads the config on the next session / restart. MCP probing supports tools / resources / prompts listing and server instructions, but does not yet read resource contents, fetch prompts, subscribe or handle OAuth; remote MCP supports static headers and environment expansion only, not automatic redirects.
 - Multi-tab dirty drafts persist across restarts per workspace + relative path (up to 12 entries / 512 KB each / 1 MB total), with save-all and `Ctrl+Shift+S`; file / folder rename and delete (recursive folder deletion requires confirmation) are direct operations with no recycle bin / undo; saving excludes rename / delete / close.
 - The Capability Library accepts HTTPS catalogs and downloads only and enforces SHA-256 verification; it executes no scripts and installs only MCP / Skill / Plugin declarations; no official online catalog is provided, so users configure their own trusted catalog URL.

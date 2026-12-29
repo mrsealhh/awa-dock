@@ -18,7 +18,7 @@
   <img alt=".NET" src="https://img.shields.io/badge/.NET-10%20%2F%20C%23-512bd4?style=flat-square" />
   <img alt="AwAUI" src="https://img.shields.io/badge/AwAUI-0.3.8-1b6fc9?style=flat-square" />
   <img alt="platform" src="https://img.shields.io/badge/platform-Desktop%20%7C%20WebAssembly-0f766e?style=flat-square" />
-  <img alt="tests" src="https://img.shields.io/badge/tests-938%20core%20%2B%20385%20headless%20UI-22a06b?style=flat-square" />
+  <img alt="tests" src="https://img.shields.io/badge/tests-973%20core%20%2B%20430%20headless%20UI-22a06b?style=flat-square" />
   <img alt="ACP" src="https://img.shields.io/badge/ACP-v1%20stdio%20JSON--RPC-1f6b52?style=flat-square" />
   <img alt="NativeAOT" src="https://img.shields.io/badge/NativeAOT-~22%20MB-d97706?style=flat-square" />
   <img alt="license" src="https://img.shields.io/badge/license-MIT-f0a24a?style=flat-square" />
@@ -27,7 +27,7 @@
 > **Windows 便携版（NativeAOT 单文件，约 22 MB，免安装）**：<https://github.com/mrsealhh/awa-dock/releases/latest/download/AwaDock.exe><br/>
 > **在线演示（浏览器 WebAssembly 离线演示，免安装）**：<https://mrsealhh.github.io/awa-dock/><br/>
 > **Agent Hub 深色演示直达**：<https://mrsealhh.github.io/awa-dock/?dark=1&tool=agents&fresh=1><br/>
-> 当前版本：**v2.5.0** · [更新记录](CHANGELOG.md)
+> 当前版本：**v2.6.0** · [更新记录](CHANGELOG.md)
 
 ![AwaDock 桌面端 · 浅色主界面](docs/assets/screenshot-light-main.png)
 
@@ -68,8 +68,8 @@ AwaDock 面向同时使用多个 AI 编程 Agent 的开发者。它不替代 Age
 
 - 内置 ACP（Agent Client Protocol v1）stdio 客户端，JSON-RPC 2.0；桌面端默认以 `opencode acp` 连接 OpenCode。
 - 处理 `initialize`、`session/new`、`session/resume`、`session/prompt`、`session/cancel` 与 `session/update`；流式呈现思考、文本、工具调用、Diff、Token 与费用。
-- 会话续聊通过 `session/resume` 保持同一外部会话；重启后可恢复历史会话并继续对话。
-- 输入框上方提供模型 / 思考强度 / 模式配置芯片，通过 `session/set_config_option` 实时切换并持久化；ACP `available_commands_update` 驱动 `/` 斜杠命令按钮与过滤建议。
+- 会话续聊通过 `session/resume` 保持同一外部会话；重启后可恢复历史会话并继续对话。桌面端按会话复用存活 ACP 连接（8 条上限 / 15 分钟空闲 / LRU 淘汰），取消宽限保留连接，断线自动重建并 `session/resume`。
+- 输入框上方提供模型 / 思考强度 / 模式配置芯片，通过 `session/set_config_option` 实时切换并持久化；ACP `available_commands_update` 驱动 `/` 斜杠命令按钮与过滤建议，并与内置 `/model`、`/session`、`/retry`、`/reconnect` 等命令统一合并、去重与参数补全。
 - 交互式权限审批：`session/request_permission` 以授权卡片展示工具标题、类型、命令/路径/Diff 摘要与选项（允许一次 / 总是允许 / 拒绝）；停止生成会取消挂起请求。仅在无交互处理器的 `--agent-check` / 无头环境回退为自动允许。
 - 子 Agent 跟踪：监听 OpenCode 的 `opencode/session/child_update`，把子会话的状态、思考、工具调用与输出聚合为子 Agent 卡片，并在 Agent Hub 展示。
 - Claude Code / Codex：检测到 `claude-agent-acp` / `claude-code-acp` / `codex-acp` 适配器时按 ACP 启动；否则回退 `claude -p --output-format stream-json` / `codex exec --json` 一次性 JSONL 通道。设置 `AWADOCK_LEGACY_CLI=1` 可强制 OpenCode 回退旧 JSONL 通道。
@@ -155,6 +155,19 @@ AwaDock 面向同时使用多个 AI 编程 Agent 的开发者。它不替代 Age
 - `F1` 打开可搜索快捷键帮助中心：按全局、工作台与布局、终端与面板、文件与编辑器、会话及鼠标手势分组，支持多 token 过滤、清空与无匹配空态；`Esc` 仅关闭帮助，不误关其他对话框。
 - 会话持久化键 `awadock.sessions.v1`；每场会话保留最近 60 条并裁剪超长文本。
 
+### 本地斜杠命令与模型选择
+
+- 内置 `/model`、`/mode`、`/thinking`：列出并切换 ACP `configOptions` 中的模型 / 会话模式 / 思考强度，按 value、名称或 1-based 序号精确匹配（精确 → 唯一前缀 → 唯一子串；歧义列候选、无匹配列可用项）；切换复用 `session/set_config_option` 并同步模型显示与 Toast/Notice。
+- 内置 `/session [info|rename <标题>|archive|export]`、`/new`、`/stop`、`/retry`、`/reconnect`、`/help`：本地命令不追加用户气泡、不污染标题、不调用 Agent；`/model` 等运行中受限命令提示先 `/stop`；未知 `/xxx` 与普通文本仍透传 Agent。
+- 键入 `/` 合并展示内置命令与 Agent 可用命令（本地优先、去重、内置/Agent 徽章）；`/model`、`/mode`、`/thinking`、`/session` 提供参数建议、当前标记与方向键 / Enter 选择，`Esc` 关闭建议并保护 IME composing。
+
+### 会话中断恢复、重试与重连
+
+- 持久化最近提示词、中断标记、恢复提示与连接状态：应用重启或崩溃后，原先 `Running` 的会话恢复为 `Idle` 并标记中断、追加一次本地说明（不重复追加），旧版会话 JSON 无损兼容；`LastPrompt` 不写入日志与 SupportBundle。
+- 聊天面板新增恢复横幅与连接状态胶囊（未连接 / 重连中 / 已连接 / 连接中断）：提供「重试上轮」「重新连接」「忽略」动作，命令面板同步提供 `session.retry` / `session.reconnect`；斜杠命令 `/retry`、`/reconnect` 等价可用。
+- `RetryLastTurnAsync` 复用上轮提示词且不重复追加用户气泡、不覆盖标题；`ReconnectSessionAsync` 调用可选 `IAcpConnectionControlHost` 检查并重建连接、恢复 `configOptions`，旧宿主降级为下一次发送自动恢复并明确提示。
+- 错误按取消 / 连接断开 / 超时 / 鉴权 / 配额 / 缺失 CLI / 配置 / 未知分类，给出可重试与重连建议；诊断日志记录脱敏后的恢复事件，不记录提示词或密钥。
+
 ### 诊断日志、系统通知与自动更新
 
 - 诊断日志 500 条环形缓冲，记录 Toast、Agent 回合 / 权限等待、文件保存等事件；支持级别 / 来源 / 关键词过滤、Markdown / JSON 导出与清空。
@@ -166,7 +179,7 @@ AwaDock 面向同时使用多个 AI 编程 Agent 的开发者。它不替代 Age
 ### 主题、国际化与无障碍
 
 - 「浅色晴空 / 深色午夜」双主题：清透白面与低眩光石墨，系统蓝强调；统一 radius / spacing / motion Token、明暗对比度修正、窗口 acc-* 激活态、细滚动条、hover / active / focus-visible 反馈与 `prefers-reduced-motion` / `prefers-contrast` 降级。
-- 简体中文 / English 双语切换：AOT 安全词条表共 1392 条，中英全量对齐并通过占位符一致性测试；默认 zh-CN，设置页切换即时生效并持久化到 `awadock.lang.v1`。
+- 简体中文 / English 双语切换：AOT 安全词条表共 1517 条，中英全量对齐并通过占位符一致性测试；默认 zh-CN，设置页切换即时生效并持久化到 `awadock.lang.v1`。
 - 外壳、设置、命令面板、会话对话框与主要业务面板均已接入本地化；部分 Core 生成文案仍以中文为主（见「已知限制」）。
 - 可点击区域提供 `role="button"`、`tabindex`、`aria-label` / `title`；补齐 `:focus-visible` 与 `prefers-reduced-motion` 降级。
 
@@ -202,7 +215,7 @@ cd awa-dock
 # 2. 运行桌面端（Debug，默认带 F12 DevTools）
 dotnet run --project src\AwaDock.Desktop\AwaDock.Desktop.csproj
 
-# 3. 运行全部测试（938 条核心 + 385 条无头 UI 集成 = 1323 条）
+# 3. 运行全部测试（973 条核心 + 430 条无头 UI 集成 = 1403 条）
 dotnet test AwaDock.slnx
 
 # 4. 发布 NativeAOT 单文件（Windows x64，输出 artifacts\AwaDock.exe 与 SHA256SUMS.txt）
@@ -261,6 +274,13 @@ python -m http.server 8080 --directory artifacts\browser\wwwroot
 - 会话右键菜单可「置顶会话 / 取消置顶」，置顶会话排在所属项目分组最前并显示星标。
 - 点击项目头左侧 chevron 可折叠 / 展开项目会话列表，折叠时保留会话数量 badge；筛选命中时自动展开，清空筛选后恢复原折叠状态。
 
+### 斜杠命令与会话恢复
+
+- 在输入框键入 `/` 查看内置与 Agent 命令：`/model` 选择模型、`/mode` 选择模式、`/thinking` 选择思考强度、`/session` 查看或重命名 / 归档 / 导出会话；`/stop` 中断当前回合，`/retry` 重试上轮请求，`/reconnect` 重新连接当前 ACP 会话，`/help` 查看全部命令。
+- `/model` 等支持参数建议和方向键 / Enter 选择；切换通过 ACP `session/set_config_option` 生效并同步显示当前模型。
+- 上轮取消、超时、连接中断或应用重启导致未完成时，聊天区会显示恢复横幅：点「重试上轮」重新发送上轮请求、「重新连接」重建 ACP 连接并恢复会话、「忽略」仅收起提示；连接状态胶囊显示未连接 / 重连中 / 已连接 / 连接中断。
+- 若主动重连成功且外部会话仍存在，会在聊天中提示并恢复会话配置；旧宿主不支持主动检查时提示下一次发送自动恢复。应用重启后的中断会话会保留历史并标记「已中断」，不会卡在运行中。
+
 ### Time Travel
 
 - 在右侧「Time Travel」面板查看每轮快照、选择快照查看文件级差异。
@@ -294,6 +314,7 @@ python -m http.server 8080 --directory artifacts\browser\wwwroot
 | `Ctrl + P` | 工作区快速打开与全文搜索 |
 | `Ctrl + Shift + P` | 命令面板 |
 | `F1` | 打开可搜索快捷键帮助中心 |
+| `/`（输入框开头） | 打开内置 + Agent 斜杠命令与参数建议 |
 | `Ctrl + Tab` / `Ctrl + Shift + Tab` | 循环切换可见舞台窗口 |
 | `Alt + 1..9` | 激活第 N 个可见舞台窗口 |
 | `Ctrl + \`` | 展开并聚焦底部终端 |
@@ -315,7 +336,7 @@ AwaDock 使用 **纯 C# + AwAUI 0.3.8** 从零实现，不套 WebView，不使�
 ```
 ┌──────────────────────────── AwaDock.Core（纯 C#，无 UI / 无第三方依赖）────────────────────────────┐
 │ DockEngine / DockState / DockJson     MarkdownLite     DiffUtil     GitCatalog / GitCommands / GitPatch │
-│ AgentEventParser（OpenCode / Claude / Codex）   ToolPresenter   DemoCatalog   Localization（1392 条） │
+│ AgentEventParser（OpenCode / Claude / Codex）   ToolPresenter   DemoCatalog   Localization（1517 条） │
 │ SessionExport / SessionSearch   TimeTravel   WorkspaceFiles / Operations   ModelProfiles              │
 │ ExtensionsCatalog / McpProtocol / CapabilityLibrary   ToolHub   DiagnosticsLog   UpdateLogic          │
 └───────────────────────────────────────────────────────────────────────────────────────────────────────┘
@@ -348,9 +369,9 @@ awa-dock/
 │  ├─ AwaDock.Desktop/    桌面宿主：NativeAOT、本机 CLI / ACP 客户端、文件与 Git、通知与更新 partial
 │  └─ AwaDock.Browser/    WebAssembly 宿主：Program + wwwroot（index.html / main.js / 字体 / 图标）
 ├─ tests/
-│  ├─ AwaDock.CoreTests/  938 条核心测试：布局 / 解析 / Markdown / Diff / Git / 文件 / Time Travel /
+│  ├─ AwaDock.CoreTests/  973 条核心测试：布局 / 解析 / Markdown / Diff / Git / 文件 / Time Travel /
 │  │                      模型档案 / 扩展 / MCP / 能力库 / Tool Hub / 诊断 / 本地化 / 安全回归
-│  └─ AwaDock.Tests/      385 条 AwAUI.Headless 集成测试（真实挂载 MainView，模拟点击与输入）
+│  └─ AwaDock.Tests/      430 条 AwAUI.Headless 集成测试（真实挂载 MainView，模拟点击与输入）
 ├─ scripts/               release-desktop.ps1（NativeAOT）· deploy-browser.ps1
 ├─ tools/                 make_icon.py · screenshot-desktop.ps1 · ui-drag-test.ps1
 ├─ docs/assets/           界面截图与图标
@@ -364,7 +385,7 @@ awa-dock/
 - **设计令牌**：`AwAUI.Shadcn` / `AwAUI.Tailwind` 注册主题，`Styles/app.css` 定义全量组件样式与设计令牌，不依赖外部 CSS 运行时。
 - **细粒度响应式**：`State<T>` / `State<T>.Update` 承载布局、会话条目流、用量、Git、终端输出与偏好；`Reactive.Effect` 驱动自动滚动；`Ref<Element>` + `GetBoundingClientRect` 完成指针坐标到归一化布局的换算。
 - **原生交互**：`@onpointerdown/@onpointermove/@onpointerup/@onpointercancel`、指针捕获、`KeyEvent`、`InputEvent`；平台差异仅在宿主层通过 `Platform.Preferences`、`Platform.Files.PickFolderAsync`、`Platform.Launcher.LaunchUriAsync` 等注入。
-- **无头测试**：`UIRoot.Mount(MainView)` + `Input.DispatchClick` 覆盖 385 个真实交互场景；`AwAUI.DevTools` 仅在 Debug 引用，AOT Release 自动裁剪。
+- **无头测试**：`UIRoot.Mount(MainView)` + `Input.DispatchClick` 覆盖 430 个真实交互场景；`AwAUI.DevTools` 仅在 Debug 引用，AOT Release 自动裁剪。
 
 ---
 
@@ -387,8 +408,8 @@ awa-dock/
 dotnet test AwaDock.slnx --nologo
 ```
 
-- **AwaDock.CoreTests**：938 条通过，覆盖布局 / 吸附 / 浮窗 / JSON 持久化；OpenCode / Claude / Codex 事件解析与 `ToolPresenter`；`DiffUtil` / `MarkdownLite` / `GitCatalog` / `DemoCatalog`；Git 分支 / Worktree / 提交图 / hunk 补丁 / 提交详情；会话导出与搜索；文件读写 / 目录树 / 操作校验 / 图片检测；编辑器查找替换与有界历史；侧栏筛选 / 快捷键目录；Time Travel；模型与账户档案 / 凭据引用；扩展配置 / 技能解析 / MCP 协议 / SSE / 资源读取 / Prompt 获取；能力库；Tool Hub / 本地 MCP 网关可执行代理；诊断日志 / 脱敏 / 导出；本地化一致性与面板键；安全回归。
-- **AwaDock.Tests**：385 条通过，真实挂载 `MainView` 的 AwAUI.Headless 交互测试，覆盖工作台布局、侧栏会话拖拽停靠与菜单分屏、侧栏筛选 / 置顶 / 折叠、ACP 配置、权限审批、持久化、Git 操作、会话管理 / 搜索 / 命令面板最近使用与快捷键帮助、文件编辑 / 目录树 / 文件夹操作 / 多标签 / 查找替换 / 撤销重做 / 冲突处理 / 草稿跨重启恢复 / 全部保存、Time Travel、模型与账户安全凭据、扩展与 MCP 探测 / 资源读取 / Prompt 获取、能力库、工具索引、诊断日志与通知、中英文切换与面板本地化、安全回归。
+- **AwaDock.CoreTests**：973 条通过，覆盖布局 / 吸附 / 浮窗 / JSON 持久化；OpenCode / Claude / Codex 事件解析与 `ToolPresenter`；`DiffUtil` / `MarkdownLite` / `GitCatalog` / `DemoCatalog`；Git 分支 / Worktree / 提交图 / hunk 补丁 / 提交详情；会话导出与搜索；文件读写 / 目录树 / 操作校验 / 图片检测；编辑器查找替换与有界历史；侧栏筛选 / 快捷键目录；本地斜杠命令解析与配置匹配；Agent 失败分类与恢复建议；ACP 连接键/LRU/过期策略；Time Travel；模型与账户档案 / 凭据引用；扩展配置 / 技能解析 / MCP 协议 / SSE / 资源读取 / Prompt 获取；能力库；Tool Hub / 本地 MCP 网关可执行代理；诊断日志 / 脱敏 / 导出；本地化一致性与面板键；安全回归。
+- **AwaDock.Tests**：430 条通过，真实挂载 `MainView` 的 AwAUI.Headless 交互测试，覆盖工作台布局、侧栏会话拖拽停靠与菜单分屏、侧栏筛选 / 置顶 / 折叠、ACP 配置、权限审批、持久化、Git 操作、会话管理 / 搜索 / 命令面板最近使用与快捷键帮助、本地斜杠命令 `/model`/`/mode`/`/thinking`/`/session`/`/retry`/`/reconnect` 与参数建议、会话中断恢复横幅 / 重试 / 重连 / 旧宿主降级、文件编辑 / 目录树 / 文件夹操作 / 多标签 / 查找替换 / 撤销重做 / 冲突处理 / 草稿跨重启恢复 / 全部保存、Time Travel、模型与账户安全凭据、扩展与 MCP 探测 / 资源读取 / Prompt 获取、能力库、工具索引、诊断日志与通知、中英文切换与面板本地化、安全回归。
 - 浏览器端与桌面端共用 UI 与状态，核心逻辑不依赖宿主平台，便于 AOT / WASM 双端验证。
 
 ---
@@ -400,7 +421,8 @@ dotnet test AwaDock.slnx --nologo
 - 文件预览支持文本 / Markdown、常见栅格图片，以及 DOCX / XLSX / PPTX 文本、PDF 元数据与文本层、音频 / 视频容器信息；完整排版与音视频解码播放仍需外部应用。
 - Codex 的 `file_change`、Claude 的 `Edit` 等没有内联 Diff 文本时，AwaDock 会从 `old_string/new_string` 或补丁文本合成展示用 Diff；特殊工具的字段映射可能需按 CLI 版本微调。
 - Claude Code / Codex 可用性取决于本机 CLI 登录与配额；端到端实机验证以 OpenCode 为主。
-- 模型账户中心不保存 OAuth 令牌或明文密钥；API Key 仅通过系统凭据保险库保存（桌面端为 Windows 凭据管理器，浏览器 Demo 仅会话内存），非 Windows 或旧宿主明确提示不支持；OAuth / CLI 登录仍沿用本机 CLI 自身凭据；将模型配置应用到真实 ACP 会话依赖会话返回匹配的 `configOptions`。
+- 桌面端 ACP 连接缓存仅在当前进程生命周期内有效（最多 8 条，空闲 15 分钟回收）；应用重启后的外部会话恢复依赖 Agent 的 `session/resume` / `session/load`，若外部会话不存在则会按新会话处理。
+- 模型账户中心不保存 OAuth 令牌或明文密钥；API Key 仅通过系统凭据保险库保存（桌面端为 Windows 凭据管理器，浏览器 Demo 仅会话内存），非 Windows 或旧宿主明确提示不支持；OAuth / CLI 登录仍沿用本机 CLI 自身凭据；将模型配置应用到真实 ACP 会话依赖会话返回匹配的 `configOptions`，`/model` / `/mode` / `/thinking` 同样只对暴露配置项的 ACP 会话生效，旧 JSONL 回退通道不支持会话内切换。
 - 扩展中心只编辑工作区 `opencode.json` 并展示 Skills；AwaDock 不常驻托管 MCP 进程，真实挂载由 CLI 在下次会话 / 重启时读取；MCP 探测支持 tools / resources / prompts 列表与服务器说明，并支持 **读取资源内容（`resources/read`）** 与 **获取提示（`prompts/get`，支持声明参数）**；资源订阅与 OAuth 鉴权尚不支持；远程 MCP 目前支持静态 headers 与环境变量展开，不支持自动重定向。
 - 编辑器脏草稿按「工作区 + 相对路径」跨重启持久化（最多 12 条 / 单条 512 KB / 总计 1 MB），支持「全部保存」与 `Ctrl+Shift+S`；文件 / 目录重命名与删除（删除目录带确认）为直接操作，无回收站 / 撤销；保存与重命名 / 删除 / 关闭互斥。
 - 能力库仅接受 HTTPS 目录与下载地址并强制 SHA-256 校验；不执行任何脚本，只安装 MCP / Skill / Plugin 声明；不提供官方在线仓库，需用户自行配置可信目录 URL。
