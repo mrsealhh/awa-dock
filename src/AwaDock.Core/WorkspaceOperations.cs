@@ -150,6 +150,192 @@ public static class WorkspaceOperations
     public static string ValidateDeletePath(string? workspace, string? relativePath, out string displayPath, out string fullPath) =>
         WorkspaceFiles.ValidateEditablePath(workspace, relativePath, out displayPath, out fullPath);
 
+    /// <summary>展示路径中是否包含被忽略目录（如 .git / bin / obj / node_modules）。</summary>
+    public static bool IsIgnoredPath(string? displayPath)
+    {
+        string path = WorkspaceFiles.ToDisplayPath(displayPath);
+        if (path.Length == 0) return false;
+        foreach (string segment in path.Split('/'))
+        {
+            if (WorkspaceFiles.IsIgnoredDirectory(segment)) return true;
+        }
+        return false;
+    }
+
+    /// <summary>判断路径是否位于指定目录内（含自身）；folder 为空表示工作区根目录，匹配任意路径。</summary>
+    public static bool IsPathWithinOrEqual(string? path, string? folder)
+    {
+        string p = WorkspaceFiles.ToDisplayPath(path);
+        string f = WorkspaceFiles.ToDisplayPath(folder);
+        if (f.Length == 0) return p.Length > 0;
+        if (p.Length == 0) return false;
+        if (string.Equals(p, f, StringComparison.OrdinalIgnoreCase)) return true;
+        return p.Length > f.Length && p.StartsWith(f + "/", StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>把路径前缀从 oldPrefix 替换为 newPrefix（用于目录重命名后批量更新子路径）。</summary>
+    public static string ReplacePathPrefix(string? path, string? oldPrefix, string? newPrefix)
+    {
+        string p = WorkspaceFiles.ToDisplayPath(path);
+        string oldP = WorkspaceFiles.ToDisplayPath(oldPrefix);
+        string newP = WorkspaceFiles.ToDisplayPath(newPrefix);
+        if (oldP.Length == 0) return p;
+        if (string.Equals(p, oldP, StringComparison.OrdinalIgnoreCase)) return newP;
+        if (IsPathWithinOrEqual(p, oldP)) return newP + p[oldP.Length..];
+        return p;
+    }
+
+    /// <summary>返回展示路径的父目录；顶层文件 / 目录返回空字符串（工作区根目录）。</summary>
+    public static string ParentDisplayPath(string? displayPath)
+    {
+        string p = WorkspaceFiles.ToDisplayPath(displayPath);
+        int slash = p.LastIndexOf('/');
+        return slash > 0 ? p[..slash] : string.Empty;
+    }
+
+    /// <summary>
+    /// 校验新建 / 重命名目标目录路径：在新建文件路径校验（穿越 / 保留名 / 非法字符 / ADS / 超长）
+    /// 基础上，拒绝位于被忽略目录内或本身为被忽略目录名。
+    /// </summary>
+    public static string ValidateNewFolderPath(string? workspace, string? relativePath, out string displayPath, out string fullPath)
+    {
+        string error = ValidateNewFilePath(workspace, relativePath, out displayPath, out fullPath);
+        if (error.Length > 0)
+        {
+            fullPath = string.Empty;
+            return error;
+        }
+        if (IsIgnoredPath(displayPath))
+        {
+            fullPath = string.Empty;
+            return "不允许操作被忽略的目录：" + displayPath;
+        }
+        return string.Empty;
+    }
+
+    /// <summary>校验文件夹重命名 / 移动：旧、新路径都必须是合法文件夹路径，且不能移动进自身子目录。</summary>
+    public static string ValidateFolderRenamePath(
+        string? workspace,
+        string? oldPath,
+        string? newPath,
+        out string oldDisplay,
+        out string newDisplay,
+        out string oldFull,
+        out string newFull)
+    {
+        oldDisplay = WorkspaceFiles.ToDisplayPath(oldPath);
+        newDisplay = WorkspaceFiles.ToDisplayPath(newPath);
+        oldFull = string.Empty;
+        newFull = string.Empty;
+        if (string.IsNullOrWhiteSpace(oldPath)) return "文件夹路径不能为空";
+        if (string.IsNullOrWhiteSpace(newPath)) return "文件夹路径不能为空";
+        string oldError = ValidateNewFolderPath(workspace, oldPath, out oldDisplay, out oldFull);
+        if (oldError.Length > 0)
+        {
+            oldFull = string.Empty;
+            return oldError;
+        }
+        string newError = ValidateNewFolderPath(workspace, newPath, out newDisplay, out newFull);
+        if (newError.Length > 0)
+        {
+            newFull = string.Empty;
+            return newError;
+        }
+        if (string.Equals(oldDisplay, newDisplay, StringComparison.OrdinalIgnoreCase))
+        {
+            oldFull = string.Empty;
+            newFull = string.Empty;
+            return "新旧路径相同";
+        }
+        if (IsPathWithinOrEqual(newDisplay, oldDisplay))
+        {
+            oldFull = string.Empty;
+            newFull = string.Empty;
+            return "不能把文件夹移动到自身内部";
+        }
+        return string.Empty;
+    }
+
+    /// <summary>校验删除文件夹路径：只允许工作区内的相对路径，拒绝越界、忽略目录与根目录。</summary>
+    public static string ValidateDeleteFolderPath(string? workspace, string? relativePath, out string displayPath, out string fullPath)
+    {
+        string error = ValidateDeletePath(workspace, relativePath, out displayPath, out fullPath);
+        if (error.Length > 0)
+        {
+            fullPath = string.Empty;
+            return error;
+        }
+        if (IsIgnoredPath(displayPath))
+        {
+            fullPath = string.Empty;
+            return "不允许删除被忽略的目录：" + displayPath;
+        }
+        return string.Empty;
+    }
+
+    /// <summary>
+    /// 校验移动工作区文件到目标目录：文件路径与目标目录都必须在工作区内且不含忽略目录 / 穿越；
+    /// targetFolder 为空表示工作区根目录。
+    /// </summary>
+    public static string ValidateMoveFilePath(
+        string? workspace,
+        string? relativePath,
+        string? targetFolder,
+        out string fileDisplay,
+        out string folderDisplay,
+        out string fileFull,
+        out string destinationFull)
+    {
+        fileDisplay = WorkspaceFiles.ToDisplayPath(relativePath);
+        folderDisplay = WorkspaceFiles.ToDisplayPath(targetFolder);
+        fileFull = string.Empty;
+        destinationFull = string.Empty;
+        if (string.IsNullOrWhiteSpace(relativePath)) return "文件路径不能为空";
+        string fileError = ValidateDeletePath(workspace, relativePath, out fileDisplay, out fileFull);
+        if (fileError.Length > 0)
+        {
+            fileFull = string.Empty;
+            return fileError;
+        }
+        string folderFull;
+        if (folderDisplay.Length == 0)
+        {
+            try
+            {
+                folderFull = Path.GetFullPath(workspace!);
+            }
+            catch
+            {
+                return "无效的文件路径";
+            }
+        }
+        else
+        {
+            string folderError = ValidateNewFolderPath(workspace, folderDisplay, out folderDisplay, out folderFull);
+            if (folderError.Length > 0)
+            {
+                fileFull = string.Empty;
+                return folderError;
+            }
+            // 目标目录与文件当前父目录相同：无意义移动，直接拒绝并保持状态不变。
+            if (string.Equals(ParentDisplayPath(fileDisplay), folderDisplay, StringComparison.OrdinalIgnoreCase))
+            {
+                fileFull = string.Empty;
+                return "文件已经在目标目录中";
+            }
+        }
+        string fileName = fileDisplay.Contains('/') ? fileDisplay[(fileDisplay.LastIndexOf('/') + 1)..] : fileDisplay;
+        string destDisplay = folderDisplay.Length == 0 ? fileName : folderDisplay + "/" + fileName;
+        string? normalizedDest = WorkspaceFiles.NormalizeWorkspacePath(workspace, destDisplay);
+        if (normalizedDest is null)
+        {
+            fileFull = string.Empty;
+            return "无效的文件路径";
+        }
+        destinationFull = normalizedDest;
+        return string.Empty;
+    }
+
     /// <summary>路径本身是否为符号链接 / 目录联接 / 其他重解析点。</summary>
     public static bool IsReparsePoint(string? path)
     {

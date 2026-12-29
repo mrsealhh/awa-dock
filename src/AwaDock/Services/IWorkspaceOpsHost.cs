@@ -78,3 +78,23 @@ public interface IWorkspaceOpsHost
         bool force,
         CancellationToken ct);
 }
+
+/// <summary>
+/// 可选宿主能力：工作区文件夹的新建 / 重命名（移动）/ 递归删除，以及把文件移动到目录。
+/// 与 <see cref="IWorkspaceOpsHost"/> 分开定义，不加入 <see cref="IHostServices"/>，保持既有测试 Fake 宿主兼容；
+/// 未实现该接口的宿主在界面上回退提示不支持。桌面端与演示宿主实现该接口。
+/// </summary>
+public interface IWorkspaceFolderOpsHost
+{
+    /// <summary>在工作区内新建目录（含必要父目录）；目标已存在（文件或目录）时返回失败。</summary>
+    Task<WorkspaceFileOpResult> CreateWorkspaceFolderAsync(string workspace, string relativePath, CancellationToken ct);
+
+    /// <summary>重命名 / 移动工作区目录；拒绝移动到自身子目录、已存在目标、越界、忽略目录与符号链接 / 重解析点。</summary>
+    Task<WorkspaceFileOpResult> RenameWorkspaceFolderAsync(string workspace, string oldPath, string newPath, CancellationToken ct);
+
+    /// <summary>递归删除工作区内的目录及其内容；拒绝符号链接 / 重解析点逃逸、忽略目录与越界路径。</summary>
+    Task<WorkspaceFileOpResult> DeleteWorkspaceFolderAsync(string workspace, string relativePath, CancellationToken ct);
+
+    /// <summary>把工作区文件移动到目标目录（targetFolder 为空表示工作区根目录）；拒绝覆盖已存在目标。</summary>
+    Task<WorkspaceFileOpResult> MoveWorkspaceFileAsync(string workspace, string relativePath, string targetFolder, CancellationToken ct);
+}

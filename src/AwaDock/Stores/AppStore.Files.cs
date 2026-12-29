@@ -74,6 +74,13 @@ public sealed partial class AppStore
     public State<bool> FileOpBusy { get; } = new(false);
     public State<string> FileOpError { get; } = new(string.Empty);
 
+    // 目录树状态（v2.4）：展开集合、当前选中目录与本地创建的目录记录
+    public State<IReadOnlyList<string>> ExpandedFolders { get; } = new(Array.Empty<string>());
+    public State<string> SelectedFolderPath { get; } = new(string.Empty);
+    readonly HashSet<string> _expandedFolderSet = new(StringComparer.OrdinalIgnoreCase);
+    readonly HashSet<string> _knownFolderSet = new(StringComparer.OrdinalIgnoreCase);
+    readonly HashSet<string> _createdFolders = new(StringComparer.OrdinalIgnoreCase);
+
     // 文件编辑状态（当前活动标签镜像）
     public State<bool> IsEditing { get; } = new(false);
     public State<string> EditDraft { get; } = new(string.Empty);
@@ -103,6 +110,209 @@ public sealed partial class AppStore
 
     /// <summary>当前宿主是否支持新建 / 重命名 / 删除（可选能力 <see cref="IWorkspaceOpsHost"/>）。</summary>
     public bool SupportsWorkspaceOps => _host is IWorkspaceOpsHost;
+
+    /// <summary>当前宿主是否支持文件夹级操作（可选能力 <see cref="IWorkspaceFolderOpsHost"/>）。</summary>
+    public bool SupportsWorkspaceFolderOps => _host is IWorkspaceFolderOpsHost;
+
+    // ---------------------------------------------------------------- 目录树状态（v2.4）
+
+    /// <summary>按当前文件列表构建目录树（可带筛选关键字；过滤时命中路径的父目录自动展开）。</summary>
+    public WorkspaceFileTree BuildFileTree(string? filter = null) => WorkspaceFileTree.Build(WorkspaceFiles.Value, filter);
+
+    /// <summary>返回当前目录树的可见行（目录 + 文件），供 FilesPanel 渲染。</summary>
+    public IReadOnlyList<WorkspaceFileTreeRow> GetVisibleFileRows(string? filter = null)
+    {
+        // 读取公开 State，确保渲染阶段订阅展开集合变化并能触发重绘。
+        var expanded = ExpandedFolders.Value;
+        var tree = WorkspaceFileTree.Build(WorkspaceFiles.Value, filter);
+        return tree.GetVisibleRows(expanded);
+    }
+
+    public bool IsFolderExpanded(string? relativePath)
+    {
+        string path = CoreWorkspace.ToDisplayPath(relativePath);
+        return path.Length > 0 && _expandedFolderSet.Contains(path);
+    }
+
+    public void SelectFolder(string? relativePath)
+    {
+        if (_disposed) return;
+        SelectedFolderPath.Value = CoreWorkspace.ToDisplayPath(relativePath);
+    }
+
+    public void ToggleFolderExpanded(string? relativePath)
+    {
+        if (_disposed) return;
+        string path = CoreWorkspace.ToDisplayPath(relativePath);
+        if (path.Length == 0) return;
+        if (_expandedFolderSet.Contains(path))
+        {
+            _expandedFolderSet.Remove(path);
+        }
+        else
+        {
+            _expandedFolderSet.Add(path);
+            _knownFolderSet.Add(path);
+        }
+        PublishExpandedFolders();
+    }
+
+    public void ExpandFolder(string? relativePath)
+    {
+        if (_disposed) return;
+        string path = CoreWorkspace.ToDisplayPath(relativePath);
+        if (path.Length == 0) return;
+        if (!_expandedFolderSet.Add(path)) return;
+        _knownFolderSet.Add(path);
+        PublishExpandedFolders();
+    }
+
+    public void CollapseFolder(string? relativePath)
+    {
+        if (_disposed) return;
+        string path = CoreWorkspace.ToDisplayPath(relativePath);
+        if (path.Length == 0) return;
+        if (!_expandedFolderSet.Remove(path)) return;
+        PublishExpandedFolders();
+    }
+
+    /// <summary>展开当前工作区全部目录。</summary>
+    public void ExpandAllFolders()
+    {
+        if (_disposed) return;
+        foreach (string dir in WorkspaceFileTree.CollectDirectoryPaths(WorkspaceFiles.Value))
+        {
+            _knownFolderSet.Add(dir);
+            _expandedFolderSet.Add(dir);
+        }
+        PublishExpandedFolders();
+    }
+
+    /// <summary>折叠全部目录（只保留顶层目录行；当前选中目录保持不变）。</summary>
+    public void CollapseAllFolders()
+    {
+        if (_disposed) return;
+        if (_expandedFolderSet.Count == 0) return;
+        _expandedFolderSet.Clear();
+        PublishExpandedFolders();
+    }
+
+    void PublishExpandedFolders()
+    {
+        var list = new List<string>(_expandedFolderSet);
+        list.Sort(StringComparer.OrdinalIgnoreCase);
+        ExpandedFolders.Value = list;
+    }
+
+    void ExpandFolderChain(string? relativePath, bool includeSelf)
+    {
+        string path = CoreWorkspace.ToDisplayPath(relativePath);
+        if (path.Length == 0) return;
+        var chain = new List<string>();
+        string current = path;
+        while (current.Length > 0)
+        {
+            chain.Add(current);
+            current = WorkspaceOperations.ParentDisplayPath(current);
+        }
+        // chain[0] 为自身，之后依次为父目录；includeSelf=false 时跳过自身（用于定位文件所在目录）。
+        for (int i = includeSelf ? 0 : 1; i < chain.Count; i++)
+        {
+            _knownFolderSet.Add(chain[i]);
+            _expandedFolderSet.Add(chain[i]);
+        }
+        PublishExpandedFolders();
+    }
+
+    /// <summary>在树中定位文件：展开其所有父目录。</summary>
+    void RevealFileInTree(string? filePath)
+    {
+        string dir = WorkspaceOperations.ParentDisplayPath(filePath);
+        if (dir.Length == 0) return;
+        ExpandFolderChain(dir, includeSelf: true);
+    }
+
+    IReadOnlyList<WorkspaceFileEntry> MergeCreatedFolders(IReadOnlyList<WorkspaceFileEntry> list)
+    {
+        if (_createdFolders.Count == 0) return list;
+        List<WorkspaceFileEntry>? copy = null;
+        foreach (string folder in _createdFolders)
+        {
+            if (folder.Length == 0) continue;
+            bool present = false;
+            var source = copy ?? list;
+            for (int i = 0; i < source.Count; i++)
+            {
+                if (PathEquals(source[i].RelativePath, folder))
+                {
+                    present = true;
+                    break;
+                }
+            }
+            if (present) continue;
+            copy ??= new List<WorkspaceFileEntry>(list);
+            string name = folder.Contains('/') ? folder[(folder.LastIndexOf('/') + 1)..] : folder;
+            copy.Add(new WorkspaceFileEntry(folder, name, true, 0, null));
+        }
+        if (copy is null) return list;
+        copy.Sort(CompareFileEntries);
+        return copy;
+    }
+
+    bool PathExistsInList(string? displayPath)
+    {
+        string path = CoreWorkspace.ToDisplayPath(displayPath);
+        if (path.Length == 0) return false;
+        var list = WorkspaceFiles.Value;
+        for (int i = 0; i < list.Count; i++)
+        {
+            if (PathEquals(list[i].RelativePath, path)) return true;
+            // 文件列表中隐含的目录：存在位于该路径下的条目即表示该目录已存在。
+            if (list[i].RelativePath.Length > path.Length && WorkspaceOperations.IsPathWithinOrEqual(list[i].RelativePath, path)) return true;
+        }
+        foreach (string folder in _createdFolders)
+        {
+            if (PathEquals(folder, path)) return true;
+            if (folder.Length > path.Length && WorkspaceOperations.IsPathWithinOrEqual(folder, path)) return true;
+        }
+        return false;
+    }
+
+    void SyncFolderTreeState(string workspace)
+    {
+        var dirs = new HashSet<string>(WorkspaceFileTree.CollectDirectoryPaths(WorkspaceFiles.Value), StringComparer.OrdinalIgnoreCase);
+        foreach (string folder in _createdFolders) dirs.Add(folder);
+        _expandedFolderSet.RemoveWhere(p => !dirs.Contains(p));
+        _knownFolderSet.RemoveWhere(p => !dirs.Contains(p));
+        foreach (string dir in dirs)
+        {
+            bool isNew = _knownFolderSet.Add(dir);
+            if (isNew) _expandedFolderSet.Add(dir);
+        }
+        string selected = SelectedFolderPath.Value;
+        if (selected.Length > 0 && !dirs.Contains(selected)) SelectedFolderPath.Value = string.Empty;
+        PublishExpandedFolders();
+    }
+
+    void ClearFolderTreeState()
+    {
+        _expandedFolderSet.Clear();
+        _knownFolderSet.Clear();
+        _createdFolders.Clear();
+        SelectedFolderPath.Value = string.Empty;
+        PublishExpandedFolders();
+    }
+
+    void PruneFolderTreeState()
+    {
+        var dirs = new HashSet<string>(WorkspaceFileTree.CollectDirectoryPaths(WorkspaceFiles.Value), StringComparer.OrdinalIgnoreCase);
+        foreach (string folder in _createdFolders) dirs.Add(folder);
+        _expandedFolderSet.RemoveWhere(p => !dirs.Contains(p));
+        _knownFolderSet.RemoveWhere(p => !dirs.Contains(p));
+        string selected = SelectedFolderPath.Value;
+        if (selected.Length > 0 && !dirs.Contains(selected)) SelectedFolderPath.Value = string.Empty;
+        PublishExpandedFolders();
+    }
 
     // ---------------------------------------------------------------- 标签内部辅助
 
@@ -266,6 +476,7 @@ public sealed partial class AppStore
     async Task<string> OpenNewTabAsync(string path, bool startEditing)
     {
         if (_disposed) return string.Empty;
+        SelectedFolderPath.Value = string.Empty;
         RecordRecentFile(path);
         string id = "tab-" + (++_tabSeq).ToString(CultureInfo.InvariantCulture);
         var tab = new OpenFileTab(id, path, null, string.Empty, string.Empty, string.Empty, false, true, false, string.Empty, null);
@@ -337,9 +548,13 @@ public sealed partial class AppStore
                        ?? Array.Empty<WorkspaceFileEntry>();
             }
             if (_disposed || seq != _filesSeq) return;
-            WorkspaceFiles.Value = list;
+            bool workspaceChanged = !string.Equals(_filesLoadedWorkspace, ws, StringComparison.Ordinal);
+            if (workspaceChanged) ClearFolderTreeState();
+            var mergedList = MergeCreatedFolders(list);
+            WorkspaceFiles.Value = mergedList;
             _filesLoaded = true;
             _filesLoadedWorkspace = ws;
+            SyncFolderTreeState(ws);
 
             // 同步标签：列表中已消失的干净标签关闭；仍有未保存草稿的标签保留以免丢失修改。
             var tabs = OpenFileTabs.Value;
@@ -347,7 +562,7 @@ public sealed partial class AppStore
             for (int i = 0; i < tabs.Count; i++)
             {
                 var t = tabs[i];
-                bool exists = list.Any(f => !f.IsDirectory && PathEquals(f.RelativePath, t.RelativePath));
+                bool exists = mergedList.Any(f => !f.IsDirectory && PathEquals(f.RelativePath, t.RelativePath));
                 bool keep = exists || (t.IsEditing && t.IsDirty);
                 if (!keep && kept is null)
                 {
@@ -414,6 +629,7 @@ public sealed partial class AppStore
         if (_disposed) return;
         string path = CoreWorkspace.ToDisplayPath(relativePath);
         if (path.Length == 0) return;
+        SelectedFolderPath.Value = string.Empty;
         RecordRecentFile(path);
         var existing = TabByPath(path);
         if (existing is not null)
@@ -924,7 +1140,7 @@ public sealed partial class AppStore
             FailFileOp(pathError);
             return false;
         }
-        if (WorkspaceFiles.Value.Any(f => !f.IsDirectory && PathEquals(f.RelativePath, display)))
+        if (PathExistsInList(display))
         {
             FailFileOp(FormatT("files.err.exists", display));
             return false;
@@ -950,6 +1166,7 @@ public sealed partial class AppStore
             if (created.Length == 0) created = display;
             long size = result.SizeBytes > 0 ? result.SizeBytes : Encoding.UTF8.GetByteCount(text);
             InsertFileEntry(created, size);
+            RevealFileInTree(created);
             FileOpError.Value = string.Empty;
             ShowToast(FormatT("files.toast.created", created), "ok");
             await OpenNewTabAsync(created, startEditing: true).ConfigureAwait(false);
@@ -990,7 +1207,7 @@ public sealed partial class AppStore
             FailFileOp(T("files.err.saving"));
             return false;
         }
-        if (WorkspaceFiles.Value.Any(f => !f.IsDirectory && PathEquals(f.RelativePath, newDisplay))
+        if (PathExistsInList(newDisplay)
             || OpenFileTabs.Value.Any(t => PathEquals(t.RelativePath, newDisplay)))
         {
             FailFileOp(FormatT("files.err.targetExists", newDisplay));
@@ -1012,6 +1229,7 @@ public sealed partial class AppStore
             if (previous.Length == 0) previous = oldDisplay;
             RenameFileEntry(previous, renamed);
             RenameTabsForPath(previous, renamed);
+            RevealFileInTree(renamed);
             PendingFilePath.Value = string.Empty;
             FileOpError.Value = string.Empty;
             ShowToast(FormatT("files.toast.renamed", renamed), "ok");
@@ -1082,6 +1300,411 @@ public sealed partial class AppStore
             if (!_disposed) FileOpBusy.Value = false;
         }
     }
+
+    // ---------------------------------------------------------------- 文件夹级操作（v2.4 目录树）
+
+    /// <summary>当前宿主不支持文件夹级操作时的统一提示入口。</summary>
+    public void ReportWorkspaceFolderOpsUnsupported()
+    {
+        if (_disposed) return;
+        string message = T("files.err.folderHostUnsupported");
+        FileOpError.Value = message;
+        ShowToast(message, "warn");
+    }
+
+    /// <summary>在当前工作区新建目录（默认父目录由调用方拼好路径）；成功后加入目录树并展开、选中。</summary>
+    public async Task<bool> CreateWorkspaceFolderAsync(string relativePath)
+    {
+        if (_disposed) return false;
+        if (FileOpBusy.Value) return false;
+        FileOpError.Value = string.Empty;
+        if (_host is not IWorkspaceFolderOpsHost ops)
+        {
+            ReportWorkspaceFolderOpsUnsupported();
+            return false;
+        }
+        string ws = Workspace.Value ?? string.Empty;
+        string pathError = WorkspaceOperations.ValidateNewFolderPath(ws, relativePath, out string display, out _);
+        if (pathError.Length > 0)
+        {
+            FailFileOp(pathError);
+            return false;
+        }
+        if (PathExistsInList(display) || OpenFileTabs.Value.Any(t => WorkspaceOperations.IsPathWithinOrEqual(t.RelativePath, display)))
+        {
+            FailFileOp(FormatT("files.err.folderExists", display));
+            return false;
+        }
+        FileOpBusy.Value = true;
+        try
+        {
+            var result = await ops.CreateWorkspaceFolderAsync(ws, display, CancellationToken.None).ConfigureAwait(false);
+            if (_disposed) return false;
+            if (result is null || !result.Ok)
+            {
+                FailFileOp(result is null || string.IsNullOrWhiteSpace(result.Error) ? T("files.err.createFolderFailed") : result.Error);
+                return false;
+            }
+            string created = CoreWorkspace.ToDisplayPath(!string.IsNullOrEmpty(result.RelativePath) ? result.RelativePath : display);
+            if (created.Length == 0) created = display;
+            AddCreatedFolderChain(created);
+            InsertDirectoryEntry(created);
+            ExpandFolderChain(created, includeSelf: true);
+            SelectedFolderPath.Value = created;
+            FileOpError.Value = string.Empty;
+            ShowToast(FormatT("files.toast.folderCreated", created), "ok");
+            return true;
+        }
+        catch (Exception ex)
+        {
+            if (_disposed) return false;
+            FailFileOp(FormatT("files.err.createFolderFailedDetail", string.IsNullOrWhiteSpace(ex.Message) ? T("files.err.unknown") : ex.Message));
+            return false;
+        }
+        finally
+        {
+            if (!_disposed) FileOpBusy.Value = false;
+        }
+    }
+
+    /// <summary>重命名 / 移动工作区目录：同步更新其下所有文件项、打开标签路径、选中目录与展开状态。</summary>
+    public async Task<bool> RenameWorkspaceFolderAsync(string oldPath, string newPath)
+    {
+        if (_disposed) return false;
+        if (FileOpBusy.Value) return false;
+        FileOpError.Value = string.Empty;
+        if (_host is not IWorkspaceFolderOpsHost ops)
+        {
+            ReportWorkspaceFolderOpsUnsupported();
+            return false;
+        }
+        string ws = Workspace.Value ?? string.Empty;
+        string pathError = WorkspaceOperations.ValidateFolderRenamePath(
+            ws, oldPath, newPath, out string oldDisplay, out string newDisplay, out _, out _);
+        if (pathError.Length > 0)
+        {
+            FailFileOp(pathError);
+            return false;
+        }
+        if (OpenFileTabs.Value.Any(t => t.IsSaving && WorkspaceOperations.IsPathWithinOrEqual(t.RelativePath, oldDisplay)))
+        {
+            FailFileOp(T("files.err.saving"));
+            return false;
+        }
+        if (PathExistsInList(newDisplay)
+            || OpenFileTabs.Value.Any(t => WorkspaceOperations.IsPathWithinOrEqual(t.RelativePath, newDisplay)))
+        {
+            FailFileOp(FormatT("files.err.targetExists", newDisplay));
+            return false;
+        }
+        FileOpBusy.Value = true;
+        try
+        {
+            var result = await ops.RenameWorkspaceFolderAsync(ws, oldDisplay, newDisplay, CancellationToken.None).ConfigureAwait(false);
+            if (_disposed) return false;
+            if (result is null || !result.Ok)
+            {
+                FailFileOp(result is null || string.IsNullOrWhiteSpace(result.Error) ? T("files.err.renameFolderFailed") : result.Error);
+                return false;
+            }
+            string renamed = CoreWorkspace.ToDisplayPath(!string.IsNullOrEmpty(result.RelativePath) ? result.RelativePath : newDisplay);
+            if (renamed.Length == 0) renamed = newDisplay;
+            string previous = CoreWorkspace.ToDisplayPath(!string.IsNullOrEmpty(result.OldRelativePath) ? result.OldRelativePath : oldDisplay);
+            if (previous.Length == 0) previous = oldDisplay;
+            RenameEntriesForPrefix(previous, renamed);
+            RemapFolderPrefixSets(previous, renamed);
+            ExpandFolderChain(renamed, includeSelf: true);
+            RenameTabsForPathPrefix(previous, renamed);
+            string selected = SelectedFolderPath.Value;
+            if (selected.Length > 0 && WorkspaceOperations.IsPathWithinOrEqual(selected, previous))
+                SelectedFolderPath.Value = WorkspaceOperations.ReplacePathPrefix(selected, previous, renamed);
+            PendingFilePath.Value = string.Empty;
+            FileOpError.Value = string.Empty;
+            ShowToast(FormatT("files.toast.folderRenamed", renamed), "ok");
+            return true;
+        }
+        catch (Exception ex)
+        {
+            if (_disposed) return false;
+            FailFileOp(FormatT("files.err.renameFolderFailedDetail", string.IsNullOrWhiteSpace(ex.Message) ? T("files.err.unknown") : ex.Message));
+            return false;
+        }
+        finally
+        {
+            if (!_disposed) FileOpBusy.Value = false;
+        }
+    }
+
+    /// <summary>
+    /// 递归删除工作区目录：移除其下所有文件项、关闭引用它们的标签（活动标签被删则切换 / 清空并提示），
+    /// 清理选中目录与展开状态。确认由界面在调用前完成。
+    /// </summary>
+    public async Task<bool> DeleteWorkspaceFolderAsync(string relativePath)
+    {
+        if (_disposed) return false;
+        if (FileOpBusy.Value) return false;
+        FileOpError.Value = string.Empty;
+        if (_host is not IWorkspaceFolderOpsHost ops)
+        {
+            ReportWorkspaceFolderOpsUnsupported();
+            return false;
+        }
+        string ws = Workspace.Value ?? string.Empty;
+        string pathError = WorkspaceOperations.ValidateDeleteFolderPath(ws, relativePath, out string display, out _);
+        if (pathError.Length > 0)
+        {
+            FailFileOp(pathError);
+            return false;
+        }
+        if (OpenFileTabs.Value.Any(t => t.IsSaving && WorkspaceOperations.IsPathWithinOrEqual(t.RelativePath, display)))
+        {
+            FailFileOp(T("files.err.saving"));
+            return false;
+        }
+        FileOpBusy.Value = true;
+        try
+        {
+            var result = await ops.DeleteWorkspaceFolderAsync(ws, display, CancellationToken.None).ConfigureAwait(false);
+            if (_disposed) return false;
+            if (result is null || !result.Ok)
+            {
+                FailFileOp(result is null || string.IsNullOrWhiteSpace(result.Error) ? T("files.err.deleteFolderFailed") : result.Error);
+                return false;
+            }
+            string deleted = CoreWorkspace.ToDisplayPath(!string.IsNullOrEmpty(result.RelativePath) ? result.RelativePath : display);
+            if (deleted.Length == 0) deleted = display;
+            RemoveEntriesForPrefix(deleted);
+            _createdFolders.RemoveWhere(f => WorkspaceOperations.IsPathWithinOrEqual(f, deleted));
+            _expandedFolderSet.RemoveWhere(p => WorkspaceOperations.IsPathWithinOrEqual(p, deleted));
+            _knownFolderSet.RemoveWhere(p => WorkspaceOperations.IsPathWithinOrEqual(p, deleted));
+            if (WorkspaceOperations.IsPathWithinOrEqual(SelectedFolderPath.Value, deleted))
+                SelectedFolderPath.Value = string.Empty;
+            PruneFolderTreeState();
+            int closedTabs = CloseTabsForPrefix(deleted);
+            PendingFilePath.Value = string.Empty;
+            FileOpError.Value = string.Empty;
+            ShowToast(closedTabs > 0
+                ? FormatT("files.toast.folderDeletedTabs", deleted, closedTabs)
+                : FormatT("files.toast.folderDeleted", deleted), "ok");
+            return true;
+        }
+        catch (Exception ex)
+        {
+            if (_disposed) return false;
+            FailFileOp(FormatT("files.err.deleteFolderFailedDetail", string.IsNullOrWhiteSpace(ex.Message) ? T("files.err.unknown") : ex.Message));
+            return false;
+        }
+        finally
+        {
+            if (!_disposed) FileOpBusy.Value = false;
+        }
+    }
+
+    /// <summary>把工作区文件移动到目标目录（targetFolder 为空表示根目录）；保留标签草稿并同步路径。</summary>
+    public async Task<bool> MoveWorkspaceFileAsync(string relativePath, string targetFolder)
+    {
+        if (_disposed) return false;
+        if (FileOpBusy.Value) return false;
+        FileOpError.Value = string.Empty;
+        if (_host is not IWorkspaceFolderOpsHost ops)
+        {
+            ReportWorkspaceFolderOpsUnsupported();
+            return false;
+        }
+        string ws = Workspace.Value ?? string.Empty;
+        string pathError = WorkspaceOperations.ValidateMoveFilePath(
+            ws, relativePath, targetFolder, out string fileDisplay, out string folderDisplay, out _, out _);
+        if (pathError.Length > 0)
+        {
+            FailFileOp(pathError);
+            return false;
+        }
+        string fileName = fileDisplay.Contains('/') ? fileDisplay[(fileDisplay.LastIndexOf('/') + 1)..] : fileDisplay;
+        string destination = folderDisplay.Length == 0 ? fileName : folderDisplay + "/" + fileName;
+        if (OpenFileTabs.Value.Any(t => t.IsSaving && PathEquals(t.RelativePath, fileDisplay)))
+        {
+            FailFileOp(T("files.err.saving"));
+            return false;
+        }
+        if (PathExistsInList(destination) || OpenFileTabs.Value.Any(t => PathEquals(t.RelativePath, destination)))
+        {
+            FailFileOp(FormatT("files.err.targetExists", destination));
+            return false;
+        }
+        FileOpBusy.Value = true;
+        try
+        {
+            var result = await ops.MoveWorkspaceFileAsync(ws, fileDisplay, folderDisplay, CancellationToken.None).ConfigureAwait(false);
+            if (_disposed) return false;
+            if (result is null || !result.Ok)
+            {
+                FailFileOp(result is null || string.IsNullOrWhiteSpace(result.Error) ? T("files.err.moveFileFailed") : result.Error);
+                return false;
+            }
+            string moved = CoreWorkspace.ToDisplayPath(!string.IsNullOrEmpty(result.RelativePath) ? result.RelativePath : destination);
+            if (moved.Length == 0) moved = destination;
+            string previous = CoreWorkspace.ToDisplayPath(!string.IsNullOrEmpty(result.OldRelativePath) ? result.OldRelativePath : fileDisplay);
+            if (previous.Length == 0) previous = fileDisplay;
+            RenameFileEntry(previous, moved);
+            RenameTabsForPath(previous, moved);
+            RevealFileInTree(moved);
+            SelectedFolderPath.Value = folderDisplay;
+            PendingFilePath.Value = string.Empty;
+            FileOpError.Value = string.Empty;
+            ShowToast(FormatT("files.toast.fileMoved", moved), "ok");
+            return true;
+        }
+        catch (Exception ex)
+        {
+            if (_disposed) return false;
+            FailFileOp(FormatT("files.err.moveFileFailedDetail", string.IsNullOrWhiteSpace(ex.Message) ? T("files.err.unknown") : ex.Message));
+            return false;
+        }
+        finally
+        {
+            if (!_disposed) FileOpBusy.Value = false;
+        }
+    }
+
+    void AddCreatedFolderChain(string folder)
+    {
+        string current = CoreWorkspace.ToDisplayPath(folder);
+        while (current.Length > 0)
+        {
+            _createdFolders.Add(current);
+            current = WorkspaceOperations.ParentDisplayPath(current);
+        }
+    }
+
+    void InsertDirectoryEntry(string relativePath)
+    {
+        string path = CoreWorkspace.ToDisplayPath(relativePath);
+        if (path.Length == 0) return;
+        var list = WorkspaceFiles.Value;
+        for (int i = 0; i < list.Count; i++)
+        {
+            if (PathEquals(list[i].RelativePath, path))
+            {
+                if (list[i].IsDirectory) return;
+                return;
+            }
+        }
+        string name = path.Contains('/') ? path[(path.LastIndexOf('/') + 1)..] : path;
+        var copy = new List<WorkspaceFileEntry>(list.Count + 1);
+        copy.AddRange(list);
+        copy.Add(new WorkspaceFileEntry(path, name, true, 0, null));
+        copy.Sort(CompareFileEntries);
+        WorkspaceFiles.Value = copy;
+    }
+
+    void RenameEntriesForPrefix(string oldPrefix, string newPrefix)
+    {
+        var list = WorkspaceFiles.Value;
+        var copy = new List<WorkspaceFileEntry>(list.Count);
+        bool changed = false;
+        for (int i = 0; i < list.Count; i++)
+        {
+            var entry = list[i];
+            if (!WorkspaceOperations.IsPathWithinOrEqual(entry.RelativePath, oldPrefix))
+            {
+                copy.Add(entry);
+                continue;
+            }
+            string nextPath = WorkspaceOperations.ReplacePathPrefix(entry.RelativePath, oldPrefix, newPrefix);
+            string name = nextPath.Contains('/') ? nextPath[(nextPath.LastIndexOf('/') + 1)..] : nextPath;
+            copy.Add(entry with
+            {
+                RelativePath = nextPath,
+                Name = name,
+                Language = entry.IsDirectory ? entry.Language : CoreWorkspace.LanguageFor(nextPath),
+            });
+            changed = true;
+        }
+        if (!changed) return;
+        copy.Sort(CompareFileEntries);
+        WorkspaceFiles.Value = copy;
+    }
+
+    void RemapFolderPrefixSets(string oldPrefix, string newPrefix)
+    {
+        void Remap(HashSet<string> set)
+        {
+            if (set.Count == 0) return;
+            var mapped = new List<string>(set.Count);
+            foreach (string item in set)
+                mapped.Add(WorkspaceOperations.ReplacePathPrefix(item, oldPrefix, newPrefix));
+            set.Clear();
+            foreach (string item in mapped)
+                if (item.Length > 0) set.Add(item);
+        }
+        Remap(_createdFolders);
+        Remap(_knownFolderSet);
+        Remap(_expandedFolderSet);
+        PublishExpandedFolders();
+    }
+
+    void RemoveEntriesForPrefix(string prefix)
+    {
+        var list = WorkspaceFiles.Value;
+        var copy = new List<WorkspaceFileEntry>(list.Count);
+        bool removed = false;
+        for (int i = 0; i < list.Count; i++)
+        {
+            if (WorkspaceOperations.IsPathWithinOrEqual(list[i].RelativePath, prefix))
+            {
+                removed = true;
+                continue;
+            }
+            copy.Add(list[i]);
+        }
+        if (removed) WorkspaceFiles.Value = copy;
+    }
+
+    void RenameTabsForPathPrefix(string oldPrefix, string newPrefix)
+    {
+        var tabs = OpenFileTabs.Value;
+        var copy = new List<OpenFileTab>(tabs.Count);
+        bool changed = false;
+        bool activeChanged = false;
+        for (int i = 0; i < tabs.Count; i++)
+        {
+            var t = tabs[i];
+            if (!WorkspaceOperations.IsPathWithinOrEqual(t.RelativePath, oldPrefix))
+            {
+                copy.Add(t);
+                continue;
+            }
+            changed = true;
+            string nextPath = WorkspaceOperations.ReplacePathPrefix(t.RelativePath, oldPrefix, newPrefix);
+            bool isActive = string.Equals(t.Id, ActiveTabId.Value, StringComparison.Ordinal);
+            if (isActive) activeChanged = true;
+            WorkspaceFileContent? content = t.Content;
+            if (content is not null)
+            {
+                content = content with
+                {
+                    RelativePath = nextPath,
+                    Language = CoreWorkspace.LanguageFor(nextPath),
+                };
+            }
+            copy.Add(t with
+            {
+                RelativePath = nextPath,
+                Content = content,
+                Conflict = null,
+                SaveError = string.Empty,
+            });
+        }
+        if (changed)
+        {
+            OpenFileTabs.Value = copy;
+            if (activeChanged) HydrateActive(reloadImage: true);
+            SyncEditorDrafts(immediate: true);
+        }
+    }
+
+    int CloseTabsForPrefix(string prefix) =>
+        CloseTabsWhere(t => WorkspaceOperations.IsPathWithinOrEqual(t.RelativePath, prefix));
 
     void FailFileOp(string message)
     {
@@ -1200,25 +1823,27 @@ public sealed partial class AppStore
         }
     }
 
-    void CloseTabsForPath(string relativePath)
+    void CloseTabsForPath(string relativePath) => _ = CloseTabsWhere(t => PathEquals(t.RelativePath, relativePath));
+
+    int CloseTabsWhere(Func<OpenFileTab, bool> match)
     {
         var tabs = OpenFileTabs.Value;
         var kept = new List<OpenFileTab>(tabs.Count);
         int removedActiveIndex = -1;
-        bool anyRemoved = false;
+        int removedCount = 0;
         for (int i = 0; i < tabs.Count; i++)
         {
             var t = tabs[i];
-            if (PathEquals(t.RelativePath, relativePath))
+            if (match(t))
             {
-                anyRemoved = true;
+                removedCount++;
                 if (string.Equals(t.Id, ActiveTabId.Value, StringComparison.Ordinal))
                     removedActiveIndex = kept.Count;
                 continue;
             }
             kept.Add(t);
         }
-        if (!anyRemoved) return;
+        if (removedCount == 0) return 0;
         OpenFileTabs.Value = kept;
         if (PendingCloseTabId.Value.Length > 0 && !kept.Any(t => string.Equals(t.Id, PendingCloseTabId.Value, StringComparison.Ordinal)))
             PendingCloseTabId.Value = string.Empty;
@@ -1235,6 +1860,7 @@ public sealed partial class AppStore
             }
         }
         SyncEditorDrafts(immediate: true);
+        return removedCount;
     }
 
     void UpdateFileSizeInList(string relativePath, long size)
@@ -1388,6 +2014,7 @@ public sealed partial class AppStore
         FileOpBusy.Value = false;
         FileOpError.Value = string.Empty;
         IsSavingAll.Value = false;
+        ClearFolderTreeState();
         ClearLegacyFileState();
         ResetWorkspaceSearchState();
         ResetImagePreview();
