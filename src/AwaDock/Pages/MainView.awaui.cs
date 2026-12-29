@@ -15,7 +15,7 @@ public partial class MainView
     public AppStore Store { get; set; } = null!;
 
     readonly Ref<Element> _stageRef = new();
-    readonly State<SnapZone> _snapZone = new(SnapZone.None);
+    readonly State<DragGuide?> _dragGuide = new((DragGuide?)null);
     readonly State<string> _settingsTab = new("appearance");
 
     static readonly (string Key, string LabelKey, string Icon)[] SettingsTabDefs =
@@ -104,6 +104,11 @@ public partial class MainView
         }
         if (isEsc)
         {
+            if (_dragMode != DragMode.None)
+            {
+                CancelActiveDragByEscape();
+                return;
+            }
             if (Store.PaletteOpen.Value)
             {
                 Store.ClosePalette();
@@ -135,8 +140,22 @@ public partial class MainView
     double _grabFx, _grabFy;
     double _origX, _origY, _origW, _origH;
     double _startSplit;
+    string? _dragSplitPath;
+    double _splitRectW = 1, _splitRectH = 1;
     RectF _tileRect;
     double _downAbsX, _downAbsY;
+
+    sealed record DragGuide(
+        string Kind,
+        SnapZone SnapZone,
+        string? TargetId,
+        string? TargetPath,
+        DockDropZone Zone,
+        string Style,
+        string DropStyle,
+        string Label,
+        string Glyph,
+        string CssClass);
 
     // ---------------------------------------------------------------- root / chrome helpers
 
@@ -180,6 +199,9 @@ public partial class MainView
     IReadOnlyList<LayoutItem> LayoutTemplates() =>
         LayoutDefs.Select(d => new LayoutItem(d.Layout, T(d.Key), d.Icon)).ToList();
 
+    string LayoutLabelFor(DockState dock) =>
+        DockEngine.UsesLegacyLayout(dock) ? LayoutLabelFor(dock.Layout) : T("layout.custom");
+
     string LayoutLabelFor(StageLayout layout) => layout switch
     {
         StageLayout.Single => T("layout.single"),
@@ -190,6 +212,36 @@ public partial class MainView
         StageLayout.LeftRightStack => T("layout.left-right-stack"),
         StageLayout.Quad => T("layout.quad"),
         _ => T("layout.default"),
+    };
+
+    string DockZoneLabel(DockDropZone zone) => zone switch
+    {
+        DockDropZone.Left => T("dock.left"),
+        DockDropZone.Right => T("dock.right"),
+        DockDropZone.Top => T("dock.top"),
+        DockDropZone.Bottom => T("dock.bottom"),
+        DockDropZone.Center => T("dock.center"),
+        _ => string.Empty,
+    };
+
+    static string DockZoneKey(DockDropZone zone) => zone switch
+    {
+        DockDropZone.Left => "left",
+        DockDropZone.Right => "right",
+        DockDropZone.Top => "top",
+        DockDropZone.Bottom => "bottom",
+        DockDropZone.Center => "center",
+        _ => "none",
+    };
+
+    static string DockZoneGlyph(DockDropZone zone) => zone switch
+    {
+        DockDropZone.Left => "←",
+        DockDropZone.Right => "→",
+        DockDropZone.Top => "↑",
+        DockDropZone.Bottom => "↓",
+        DockDropZone.Center => "◎",
+        _ => string.Empty,
     };
 
     string SnapZoneLabel(SnapZone zone) => zone switch
@@ -230,19 +282,19 @@ public partial class MainView
 
     // ---------------------------------------------------------------- tiles / tiles list
 
-    sealed record TileRow(string Key, int Slot, RectF Rect, DockWindow? Window);
+    sealed record TileRow(string Key, string Path, RectF Rect, DockWindow? Window);
 
     IReadOnlyList<TileRow> Tiles()
     {
         var dock = Store.Dock.Value;
-        var rects = DockEngine.Slots(dock);
-        var list = new List<TileRow>(rects.Length);
-        for (int i = 0; i < rects.Length; i++)
+        var leaves = DockEngine.TreeLeaves(dock);
+        var list = new List<TileRow>(leaves.Count);
+        foreach (var leaf in leaves)
         {
-            string? id = i < dock.Slots.Length ? dock.Slots[i] : null;
-            var w = id is null ? null : dock.Find(id);
+            var w = leaf.WindowId is null ? null : dock.Find(leaf.WindowId);
             if (w is { Minimized: true }) w = null;
-            list.Add(new TileRow("slot" + i, i, rects[i], w));
+            string key = w is not null ? w.Id : "empty:" + leaf.Path;
+            list.Add(new TileRow(key, leaf.Path, leaf.Rect, w));
         }
         return list;
     }
@@ -297,7 +349,18 @@ public partial class MainView
 
     // ---------------------------------------------------------------- splitters
 
-    sealed record SplitRow(string Key, bool IsColumn, double Fraction, double X, double Y, double W, double H)
+    sealed record SplitRow(
+        string Key,
+        bool IsColumn,
+        double Fraction,
+        double X,
+        double Y,
+        double W,
+        double H,
+        string? Path,
+        DockSplitAxis Axis,
+        double BoundsW,
+        double BoundsH)
     {
         public string Style => IsColumn
             ? $"left:calc({Pct(X)}% - 5px);top:calc({Pct(Y)}% + 4px);width:10px;height:calc({Pct(H)}% - 8px);"
@@ -307,42 +370,121 @@ public partial class MainView
     IReadOnlyList<SplitRow> Splitters()
     {
         var d = Store.Dock.Value;
-        if (d.VisibleWindows().Count() < 2) return Array.Empty<SplitRow>();
-        double c = d.ColSplit, r = d.RowSplit;
-        var list = new List<SplitRow>();
-        switch (d.Layout)
+        if (DockEngine.TreeLeaves(d).Count < 2) return Array.Empty<SplitRow>();
+        if (DockEngine.UsesLegacyLayout(d))
         {
-            case StageLayout.Columns2:
-                list.Add(new SplitRow("col", true, c, c, 0, 0, 1));
-                break;
-            case StageLayout.Rows2:
-                list.Add(new SplitRow("row", false, r, 0, r, 1, 0));
-                break;
-            case StageLayout.LeftStackRight:
-                list.Add(new SplitRow("col", true, c, c, 0, 0, 1));
-                list.Add(new SplitRow("row", false, r, c, r, 1 - c, 0));
-                break;
-            case StageLayout.LeftRightStack:
-                list.Add(new SplitRow("col", true, c, c, 0, 0, 1));
-                list.Add(new SplitRow("row", false, r, 0, r, c, 0));
-                break;
-            case StageLayout.Quad:
-                list.Add(new SplitRow("col", true, c, c, 0, 0, 1));
-                list.Add(new SplitRow("row", false, r, 0, r, 1, 0));
-                break;
+            double c = d.ColSplit, r = d.RowSplit;
+            var legacy = new List<SplitRow>();
+            switch (d.Layout)
+            {
+                case StageLayout.Columns2:
+                    legacy.Add(new SplitRow("col", true, c, c, 0, 0, 1, null, DockSplitAxis.Columns, 1, 1));
+                    break;
+                case StageLayout.Rows2:
+                    legacy.Add(new SplitRow("row", false, r, 0, r, 1, 0, null, DockSplitAxis.Rows, 1, 1));
+                    break;
+                case StageLayout.LeftStackRight:
+                    legacy.Add(new SplitRow("col", true, c, c, 0, 0, 1, null, DockSplitAxis.Columns, 1, 1));
+                    legacy.Add(new SplitRow("row", false, r, c, r, 1 - c, 0, null, DockSplitAxis.Rows, 1 - c, 1));
+                    break;
+                case StageLayout.LeftRightStack:
+                    legacy.Add(new SplitRow("col", true, c, c, 0, 0, 1, null, DockSplitAxis.Columns, 1, 1));
+                    legacy.Add(new SplitRow("row", false, r, 0, r, c, 0, null, DockSplitAxis.Rows, c, 1));
+                    break;
+                case StageLayout.Quad:
+                    legacy.Add(new SplitRow("col", true, c, c, 0, 0, 1, null, DockSplitAxis.Columns, 1, 1));
+                    legacy.Add(new SplitRow("row", false, r, 0, r, 1, 0, null, DockSplitAxis.Rows, 1, 1));
+                    break;
+            }
+            return legacy;
+        }
+        var list = new List<SplitRow>();
+        foreach (var sp in DockEngine.TreeSplits(d))
+        {
+            if (sp.Axis == DockSplitAxis.Columns)
+            {
+                double x = sp.Rect.X + sp.Rect.W * sp.Ratio;
+                list.Add(new SplitRow(sp.Path, true, sp.Ratio, x, sp.Rect.Y, 0, sp.Rect.H, sp.Path, sp.Axis, sp.Rect.W, sp.Rect.H));
+            }
+            else
+            {
+                double y = sp.Rect.Y + sp.Rect.H * sp.Ratio;
+                list.Add(new SplitRow(sp.Path, false, sp.Ratio, sp.Rect.X, y, sp.Rect.W, 0, sp.Path, sp.Axis, sp.Rect.W, sp.Rect.H));
+            }
         }
         return list;
     }
 
-    sealed record SnapPreview(int Kind, string Style, string Label);
+    DragGuide? Guide() => _dragGuide.Value;
 
-    SnapPreview? Preview()
+    DragGuide BuildSnapGuide(SnapZone zone)
     {
-        var zone = _snapZone.Value;
-        if (zone == SnapZone.None || _dragMode != DragMode.MoveWindow) return null;
         var r = DockEngine.ZoneRect(zone, 0.5, 0.5);
-        string style = TileStyle(r);
-        return new SnapPreview(1, style, SnapZoneLabel(zone));
+        return new DragGuide(
+            "snap",
+            zone,
+            null,
+            null,
+            DockDropZone.None,
+            TileStyle(r),
+            string.Empty,
+            SnapZoneLabel(zone),
+            string.Empty,
+            "snap-preview dock-guide dock-guide-snap");
+    }
+
+    DragGuide BuildTargetGuide(DockTarget t)
+    {
+        var leaf = t.LeafRect;
+        var drop = t.PreviewRect;
+        double rx = leaf.W > 1e-6 ? (drop.X - leaf.X) / leaf.W : 0;
+        double ry = leaf.H > 1e-6 ? (drop.Y - leaf.Y) / leaf.H : 0;
+        double rw = leaf.W > 1e-6 ? drop.W / leaf.W : 1;
+        double rh = leaf.H > 1e-6 ? drop.H / leaf.H : 1;
+        string dropStyle = $"left:{Pct(rx)}%;top:{Pct(ry)}%;width:{Pct(rw)}%;height:{Pct(rh)}%;";
+        return new DragGuide(
+            "target",
+            SnapZone.None,
+            string.IsNullOrEmpty(t.WindowId) ? null : t.WindowId,
+            t.LeafPath,
+            t.Zone,
+            TileStyle(leaf),
+            dropStyle,
+            DockZoneLabel(t.Zone),
+            DockZoneGlyph(t.Zone),
+            "snap-preview dock-guide dock-guide-target zone-" + DockZoneKey(t.Zone));
+    }
+
+    void UpdateDragGuide(PointerEvent e)
+    {
+        if (_dragMode != DragMode.MoveWindow || _dragId is null)
+        {
+            ClearDragGuide();
+            return;
+        }
+        DragGuide? next = null;
+        var zone = DockEngine.DetectZone(e.Position.X, e.Position.Y, _stageLeft, _stageTop, _stageWidth, _stageHeight);
+        if (zone != SnapZone.None)
+        {
+            next = BuildSnapGuide(zone);
+        }
+        else
+        {
+            double fx = (e.Position.X - _stageLeft) / _stageWidth;
+            double fy = (e.Position.Y - _stageTop) / _stageHeight;
+            if (fx >= 0 && fx <= 1 && fy >= 0 && fy <= 1)
+            {
+                var target = DockEngine.FindDropTarget(Store.Dock.Value, fx, fy);
+                if (target is not null && target.WindowId != _dragId)
+                    next = BuildTargetGuide(target);
+            }
+        }
+        if (!Equals(_dragGuide.Value, next)) _dragGuide.Value = next;
+    }
+
+    void ClearDragGuide()
+    {
+        if (_dragGuide.Value is not null) _dragGuide.Value = null;
     }
 
     // ---------------------------------------------------------------- window button handlers
@@ -433,6 +575,7 @@ public partial class MainView
         _dragMoved = false;
         _downAbsX = e.Position.X;
         _downAbsY = e.Position.Y;
+        ClearDragGuide();
         if (w.Floating)
         {
             _dragFromTile = false;
@@ -444,8 +587,8 @@ public partial class MainView
         else
         {
             _dragFromTile = true;
-            var rects = DockEngine.Slots(Store.Dock.Value);
-            _tileRect = w.Slot >= 0 && w.Slot < rects.Length ? rects[w.Slot] : new RectF(w.X, w.Y, w.W, w.H);
+            var leaf = DockEngine.TreeLeaves(Store.Dock.Value).FirstOrDefault(l => l.WindowId == id);
+            _tileRect = leaf?.Rect ?? new RectF(w.X, w.Y, w.W, w.H);
             _grabFx = fx - _tileRect.X;
             _grabFy = fy - _tileRect.Y;
         }
@@ -472,17 +615,20 @@ public partial class MainView
         _origH = w.H;
     }
 
-    void OnSplitPointerDown(PointerEvent e, bool column)
+    void OnSplitPointerDown(PointerEvent e, SplitRow split)
     {
         if ((e.Button & PointerButtons.Left) == 0) return;
         e.PreventDefault();
         if (!CaptureStage(e)) return;
         _dragId = null;
-        _dragMode = column ? DragMode.SplitColumn : DragMode.SplitRow;
+        _dragMode = split.IsColumn ? DragMode.SplitColumn : DragMode.SplitRow;
         _dragMoved = true;
+        _dragSplitPath = split.Path;
+        _splitRectW = split.BoundsW > 1e-6 ? split.BoundsW : 1;
+        _splitRectH = split.BoundsH > 1e-6 ? split.BoundsH : 1;
         _startFx = (e.Position.X - _stageLeft) / _stageWidth;
         _startFy = (e.Position.Y - _stageTop) / _stageHeight;
-        _startSplit = column ? Store.Dock.Value.ColSplit : Store.Dock.Value.RowSplit;
+        _startSplit = split.Fraction;
     }
 
     void OnStagePointerMove(PointerEvent e)
@@ -504,7 +650,7 @@ public partial class MainView
                     Store.FloatWindow(_dragId, _tileRect);
                 }
                 Store.MoveWindow(_dragId, fx - _grabFx, fy - _grabFy);
-                _snapZone.Value = DockEngine.DetectZone(e.Position.X, e.Position.Y, _stageLeft, _stageTop, _stageWidth, _stageHeight);
+                UpdateDragGuide(e);
                 break;
             }
             case DragMode.ResizeWindow when _dragId is not null:
@@ -515,11 +661,21 @@ public partial class MainView
                 break;
             }
             case DragMode.SplitColumn:
-                Store.SetSplit(_startSplit + (fx - _startFx), null);
+            {
+                double delta = _dragSplitPath is null ? (fx - _startFx) : (fx - _startFx) / _splitRectW;
+                double next = _startSplit + delta;
+                if (_dragSplitPath is null) Store.SetSplit(next, null);
+                else Store.SetTreeRatio(_dragSplitPath, next);
                 break;
+            }
             case DragMode.SplitRow:
-                Store.SetSplit(null, _startSplit + (fy - _startFy));
+            {
+                double delta = _dragSplitPath is null ? (fy - _startFy) : (fy - _startFy) / _splitRectH;
+                double next = _startSplit + delta;
+                if (_dragSplitPath is null) Store.SetSplit(null, next);
+                else Store.SetTreeRatio(_dragSplitPath, next);
                 break;
+            }
         }
     }
 
@@ -528,17 +684,30 @@ public partial class MainView
         if (_dragMode == DragMode.None) return;
         var mode = _dragMode;
         string? id = _dragId;
-        var zone = _snapZone.Value;
+        var guide = _dragGuide.Value;
         bool moved = _dragMoved;
         ReleaseStage();
         _dragMode = DragMode.None;
         _dragId = null;
-        _snapZone.Value = SnapZone.None;
+        _dragSplitPath = null;
+        ClearDragGuide();
 
         if (mode == DragMode.MoveWindow && id is not null)
         {
-            if (zone != SnapZone.None) Store.SnapWindow(id, zone);
-            else if (moved) Store.PersistLayout();
+            if (guide is { Kind: "snap", SnapZone: not SnapZone.None } snap)
+            {
+                Store.SnapWindow(id, snap.SnapZone);
+            }
+            else if (guide is { Kind: "target", Zone: not DockDropZone.None } target)
+            {
+                if (target.TargetId is not null) Store.DockWindowTo(id, target.TargetId, target.Zone);
+                else if (target.TargetPath is not null) Store.DockWindowToLeaf(id, target.TargetPath, target.Zone);
+                else if (moved) Store.PersistLayout();
+            }
+            else if (moved)
+            {
+                Store.PersistLayout();
+            }
         }
         else if (mode is DragMode.ResizeWindow or DragMode.SplitColumn or DragMode.SplitRow)
         {
@@ -552,7 +721,19 @@ public partial class MainView
         ReleaseStage();
         _dragMode = DragMode.None;
         _dragId = null;
-        _snapZone.Value = SnapZone.None;
+        _dragSplitPath = null;
+        ClearDragGuide();
+        Store.PersistLayout();
+    }
+
+    void CancelActiveDragByEscape()
+    {
+        if (_dragMode == DragMode.None) return;
+        ReleaseStage();
+        _dragMode = DragMode.None;
+        _dragId = null;
+        _dragSplitPath = null;
+        ClearDragGuide();
         Store.PersistLayout();
     }
 

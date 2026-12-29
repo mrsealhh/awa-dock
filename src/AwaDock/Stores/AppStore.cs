@@ -389,6 +389,23 @@ public sealed partial class AppStore : IDisposable
         AfterDockChanged(DockEngine.Snap(Dock.Value, id, zone), true);
     }
 
+    public void DockWindowTo(string id, string targetId, DockDropZone zone)
+    {
+        if (zone == DockDropZone.None || string.IsNullOrEmpty(targetId)) return;
+        AfterDockChanged(DockEngine.DockTo(Dock.Value, id, targetId, zone), true);
+    }
+
+    public void DockWindowToLeaf(string id, string targetPath, DockDropZone zone)
+    {
+        if (zone == DockDropZone.None || string.IsNullOrEmpty(targetPath)) return;
+        AfterDockChanged(DockEngine.DockToPath(Dock.Value, id, targetPath, zone), true);
+    }
+
+    public void SetTreeRatio(string path, double ratio)
+    {
+        Dock.Value = DockEngine.SetTreeRatio(Dock.Value, path, ratio);
+    }
+
     public void ApplyLayout(StageLayout layout)
     {
         AfterDockChanged(DockEngine.ApplyLayout(Dock.Value, layout), true);

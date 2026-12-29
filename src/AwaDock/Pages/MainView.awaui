@@ -264,7 +264,7 @@
                                 <AppIcon Name="layers" Class="ic-xs" /><text>@Store.FormatT("tab.minimized", MinimizedCount())</text>
                             </div>
                         }
-                        <span class="tab-layout-chip" title="@Store.T("tab.layout.title")">@LayoutLabelFor(Store.Dock.Value.Layout)</span>
+                        <span class="tab-layout-chip" title="@Store.T("tab.layout.title")">@LayoutLabelFor(Store.Dock.Value)</span>
                     </div>
                 </div>
 
@@ -388,17 +388,28 @@
 
                         @foreach (var sp in Splitters())
                         {
-                            <div @key="sp.Key" class="@("splitter " + (sp.IsColumn ? "splitter-col" : "splitter-row"))" style="@sp.Style" @onpointerdown="e => OnSplitPointerDown(e, sp.IsColumn)" title="@Store.T("splitter.title")"></div>
+                            <div @key="sp.Key" class="@("splitter " + (sp.IsColumn ? "splitter-col" : "splitter-row"))" style="@sp.Style" @onpointerdown="e => OnSplitPointerDown(e, sp)" title="@Store.T("splitter.title")"></div>
                         }
 
-                        @if (Preview() is { } pv)
+                        @if (Guide() is { } gd)
                         {
-                            <div class="snap-preview" style="@pv.Style">
-                                <div class="snap-preview-inner">
-                                    <AppIcon Name="layout-quad" Class="ic-lg" />
-                                    <text class="snap-preview-label">@pv.Label</text>
-                                    <text class="snap-preview-sub">@Store.T("snap.release")</text>
-                                </div>
+                            <div class="@gd.CssClass" style="@gd.Style">
+                                @if (gd.Kind == "snap")
+                                {
+                                    <div class="snap-preview-inner">
+                                        <AppIcon Name="layout-quad" Class="ic-lg" />
+                                        <text class="snap-preview-label">@gd.Label</text>
+                                        <text class="snap-preview-sub">@Store.T("snap.release")</text>
+                                    </div>
+                                }
+                                else
+                                {
+                                    <div class="dock-guide-frame"></div>
+                                    <div class="dock-guide-drop" style="@gd.DropStyle">
+                                        <span class="dock-guide-glyph">@gd.Glyph</span>
+                                        <text class="snap-preview-label">@gd.Label</text>
+                                    </div>
+                                }
                             </div>
                         }
                     </div>
