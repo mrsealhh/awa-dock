@@ -20,6 +20,10 @@
             <AppIcon Name="file-plus" Class="ic-xs" />
             <text>@Store.T("files.new")</text>
         </div>
+        <div class="@NewFolderButtonClass()" role="button" tabindex="0" title="@Store.T("files.newFolder.title")" aria-label="@Store.T("files.newFolder.aria")" @onclick="StartCreateFolder">
+            <AppIcon Name="folder" Class="ic-xs" />
+            <text>@Store.T("files.newFolder")</text>
+        </div>
         <div class="@RenameButtonClass()" role="button" tabindex="0" title="@Store.T("files.rename.title")" aria-label="@Store.T("files.rename.aria")" @onclick="StartRename">
             <AppIcon Name="pencil" Class="ic-xs" />
             <text>@Store.T("files.rename")</text>
@@ -29,6 +33,12 @@
             <text>@Store.T("files.delete")</text>
         </div>
         <span class="panel-grow"></span>
+        <div class="files-action-btn files-tree-toggle files-collapse-all-btn" role="button" tabindex="0" title="@Store.T("files.tree.collapseAll.title")" aria-label="@Store.T("files.tree.collapseAll")" @onclick="CollapseAllFolders">
+            <AppIcon Name="minus" Class="ic-xs" />
+        </div>
+        <div class="files-action-btn files-tree-toggle files-expand-all-btn" role="button" tabindex="0" title="@Store.T("files.tree.expandAll.title")" aria-label="@Store.T("files.tree.expandAll")" @onclick="ExpandAllFolders">
+            <AppIcon Name="plus" Class="ic-xs" />
+        </div>
         <div class="@SaveAllButtonClass()" role="button" tabindex="0" title="@Store.T("files.saveAll.title")" aria-label="@Store.T("files.saveAll.aria")" @onclick="SaveAll">
             <AppIcon Name="check" Class="ic-xs" />
             <text>@(Store.IsSavingAll.Value ? Store.T("files.savingAll") : Store.T("files.saveAll"))</text>
@@ -90,7 +100,7 @@
             <text class="files-state-text">@Store.T("files.loading")</text>
         </div>
     }
-    else if (VisibleFiles().Count == 0)
+    else if (TreeRows().Count == 0)
     {
         <div class="files-list files-list-state">
             <AppIcon Name="folder-search" Class="ic-sm" />
@@ -99,17 +109,43 @@
     }
     else
     {
-        <div class="files-list" role="list">
-            @foreach (var f in VisibleFiles())
+        <div class="files-list files-tree" role="tree" aria-label="@Store.T("files.tree.aria")">
+            @foreach (var row in TreeRows())
             {
-                <div @key="f.RelativePath" class="@FileRowClass(f)" role="button" tabindex="0" title="@f.RelativePath" aria-label="@Store.FormatT("files.row.preview", f.RelativePath)" @onclick="() => OpenFile(f.RelativePath)">
-                    <span class="files-row-ico"><AppIcon Name="@FileIcon(f)" Class="ic-sm" /></span>
-                    <div class="files-row-copy">
-                        <text class="files-row-name">@f.Name</text>
-                        <text class="files-row-path">@DirOf(f)</text>
+                @if (row.IsDirectory)
+                {
+                    <div @key="@("dir:" + row.RelativePath)" class="@DirRowClass(row)" role="treeitem" tabindex="0" title="@row.RelativePath" aria-label="@Store.FormatT("files.tree.folderAria", row.RelativePath)" aria-expanded="@(row.IsExpanded ? "true" : "false")" style="@IndentStyle(row.Depth)" @onclick="() => ClickFolder(row.RelativePath)">
+                        <span class="files-tree-chevron"><AppIcon Name="@(row.IsExpanded ? "chevron-down" : "chevron-right")" Class="ic-xs" /></span>
+                        <span class="files-row-ico files-dir-ico"><AppIcon Name="@(row.IsExpanded ? "folder-open" : "folder")" Class="ic-sm" /></span>
+                        <div class="files-row-copy">
+                            <text class="files-row-name">@row.Name</text>
+                            <text class="files-row-path">@DirOfPath(row.RelativePath)</text>
+                        </div>
+                        <text class="files-row-size files-dir-count">@Store.FormatT("files.tree.childCount", row.ChildCount)</text>
+                        <div class="files-row-actions">
+                            <span class="files-row-action files-dir-new-file" role="button" tabindex="0" title="@Store.T("files.row.newFile")" aria-label="@Store.T("files.row.newFile")" @onclick="e => StartCreateInFolder(e, row.RelativePath)"><AppIcon Name="file-plus" Class="ic-xs" /></span>
+                            <span class="files-row-action files-dir-new-folder" role="button" tabindex="0" title="@Store.T("files.row.newFolder")" aria-label="@Store.T("files.row.newFolder")" @onclick="e => StartCreateFolderIn(e, row.RelativePath)"><AppIcon Name="folder" Class="ic-xs" /></span>
+                            <span class="files-row-action files-dir-rename" role="button" tabindex="0" title="@Store.T("files.row.renameFolder")" aria-label="@Store.T("files.row.renameFolder")" @onclick="e => StartRenameTarget(e, row.RelativePath, true)"><AppIcon Name="pencil" Class="ic-xs" /></span>
+                            <span class="files-row-action files-dir-delete" role="button" tabindex="0" title="@Store.T("files.row.deleteFolder")" aria-label="@Store.T("files.row.deleteFolder")" @onclick="e => StartDeleteTarget(e, row.RelativePath, true)"><AppIcon Name="trash" Class="ic-xs" /></span>
+                        </div>
                     </div>
-                    <text class="files-row-size">@WorkspaceFiles.FormatSize(f.SizeBytes)</text>
-                </div>
+                }
+                else
+                {
+                    <div @key="@("file:" + row.RelativePath)" class="@FileTreeRowClass(row)" role="treeitem" tabindex="0" title="@row.RelativePath" aria-label="@Store.FormatT("files.row.preview", row.RelativePath)" style="@IndentStyle(row.Depth)" @onclick="() => OpenFile(row.RelativePath)">
+                        <span class="files-tree-chevron files-tree-chevron-spacer"></span>
+                        <span class="files-row-ico"><AppIcon Name="@FileIconFor(row)" Class="ic-sm" /></span>
+                        <div class="files-row-copy">
+                            <text class="files-row-name">@row.Name</text>
+                            <text class="files-row-path">@DirOfPath(row.RelativePath)</text>
+                        </div>
+                        <text class="files-row-size">@WorkspaceFiles.FormatSize(row.SizeBytes)</text>
+                        <div class="files-row-actions">
+                            <span class="files-row-action files-file-rename" role="button" tabindex="0" title="@Store.T("files.row.renameFile")" aria-label="@Store.T("files.row.renameFile")" @onclick="e => StartRenameTarget(e, row.RelativePath, false)"><AppIcon Name="pencil" Class="ic-xs" /></span>
+                            <span class="files-row-action files-file-delete" role="button" tabindex="0" title="@Store.T("files.row.deleteFile")" aria-label="@Store.T("files.row.deleteFile")" @onclick="e => StartDeleteTarget(e, row.RelativePath, false)"><AppIcon Name="trash" Class="ic-xs" /></span>
+                        </div>
+                    </div>
+                }
             }
         </div>
     }
@@ -441,6 +477,8 @@
         return list;
     }
 
+    IReadOnlyList<WorkspaceFileTreeRow> TreeRows() => Store.GetVisibleFileRows(_filter.Value);
+
     int TotalFiles()
     {
         var all = Store.WorkspaceFiles.Value;
@@ -508,25 +546,38 @@
     string ImageCaption(WorkspaceFileContent c) =>
         Store.FormatT("files.image.caption", WorkspaceFiles.ImageContentTypeFor(c.RelativePath), WorkspaceFiles.FormatSize(c.SizeBytes));
 
-    string FileRowClass(WorkspaceFileEntry f)
+    string FileTreeRowClass(WorkspaceFileTreeRow row)
     {
         bool active = Store.SelectedFilePath.Value.Length > 0
-            && string.Equals(Store.SelectedFilePath.Value, f.RelativePath, StringComparison.OrdinalIgnoreCase);
-        return "files-row" + (active ? " is-active" : "");
+            && string.Equals(Store.SelectedFilePath.Value, row.RelativePath, StringComparison.OrdinalIgnoreCase);
+        return "files-row files-tree-row files-file-row" + (active ? " is-active" : "");
     }
 
-    static string FileIcon(WorkspaceFileEntry f)
+    string DirRowClass(WorkspaceFileTreeRow row)
     {
-        string lang = f.Language ?? string.Empty;
+        bool selected = Store.SelectedFolderPath.Value.Length > 0
+            && string.Equals(Store.SelectedFolderPath.Value, row.RelativePath, StringComparison.OrdinalIgnoreCase);
+        return "files-tree-row files-dir-row" + (row.IsExpanded ? " is-expanded" : " is-collapsed") + (selected ? " is-selected" : "");
+    }
+
+    static string IndentStyle(int depth)
+    {
+        int px = 6 + Math.Max(0, depth) * 14;
+        return "padding-left:" + px + "px;";
+    }
+
+    static string FileIconFor(WorkspaceFileTreeRow row)
+    {
+        string lang = row.Language ?? string.Empty;
         if (lang is "C#" or "C# Script" or "TypeScript" or "JavaScript" or "TSX" or "JSX" or "Python" or "Go" or "Rust" or "Java" or "C/C++" or "C++" or "SQL" or "PowerShell" or "Shell" or "CSS" or "SCSS" or "HTML" or "Vue")
             return "code";
         return "file-text";
     }
 
-    string DirOf(WorkspaceFileEntry f)
+    string DirOfPath(string relativePath)
     {
-        int i = f.RelativePath.LastIndexOf('/');
-        return i > 0 ? f.RelativePath[..i] : Store.T("files.dir.root");
+        int i = relativePath.LastIndexOf('/');
+        return i > 0 ? relativePath[..i] : Store.T("files.dir.root");
     }
 
     sealed record LocatedCodeLine(int Number, string Text, bool Target);
@@ -598,75 +649,233 @@
     string NewButtonClass() =>
         "files-action-btn files-new-btn" + (!Store.SupportsWorkspaceOps || Store.FileOpBusy.Value ? " is-disabled" : "");
 
-    string RenameButtonClass() =>
-        "files-action-btn files-rename-btn" + (!Store.SupportsWorkspaceOps || Store.FileOpBusy.Value || Store.SelectedFilePath.Value.Length == 0 ? " is-disabled" : "");
+    string NewFolderButtonClass() =>
+        "files-action-btn files-new-folder-btn" + (!Store.SupportsWorkspaceFolderOps || Store.FileOpBusy.Value ? " is-disabled" : "");
 
-    string DeleteButtonClass() =>
-        "files-action-btn files-delete-btn" + (!Store.SupportsWorkspaceOps || Store.FileOpBusy.Value || Store.SelectedFilePath.Value.Length == 0 ? " is-disabled" : "");
+    string RenameButtonClass()
+    {
+        bool hasFolder = Store.SelectedFolderPath.Value.Length > 0;
+        string file = Store.SelectedFilePath.Value;
+        bool enabled = !Store.FileOpBusy.Value && (hasFolder ? Store.SupportsWorkspaceFolderOps : file.Length > 0 && Store.SupportsWorkspaceOps);
+        return "files-action-btn files-rename-btn" + (enabled ? "" : " is-disabled");
+    }
 
-    string OpIcon() => _op.Value switch { "create" => "file-plus", "rename" => "pencil", _ => "trash" };
+    string DeleteButtonClass()
+    {
+        bool hasFolder = Store.SelectedFolderPath.Value.Length > 0;
+        string file = Store.SelectedFilePath.Value;
+        bool enabled = !Store.FileOpBusy.Value && (hasFolder ? Store.SupportsWorkspaceFolderOps : file.Length > 0 && Store.SupportsWorkspaceOps);
+        return "files-action-btn files-delete-btn" + (enabled ? "" : " is-disabled");
+    }
 
-    string OpTitle() => _op.Value switch { "create" => Store.T("files.op.create"), "rename" => Store.T("files.op.rename"), _ => Store.T("files.op.delete") };
+    string OpIcon() => _op.Value switch
+    {
+        "create" => "file-plus",
+        "create-folder" => "folder",
+        "rename" or "rename-folder" => "pencil",
+        _ => "trash",
+    };
+
+    string OpTitle() => _op.Value switch
+    {
+        "create" => Store.T("files.op.create"),
+        "create-folder" => Store.T("files.op.createFolder"),
+        "rename" => Store.T("files.op.rename"),
+        "rename-folder" => Store.T("files.op.renameFolder"),
+        "delete-folder" => Store.T("files.op.deleteFolder"),
+        _ => Store.T("files.op.delete"),
+    };
 
     string OpDesc() => _op.Value switch
     {
         "create" => Store.T("files.op.create.desc"),
+        "create-folder" => Store.FormatT("files.op.createFolder.desc", _opTarget.Value.Length > 0 ? _opTarget.Value : Store.T("files.dir.root")),
         "rename" => Store.FormatT("files.op.rename.desc", _opTarget.Value),
+        "rename-folder" => Store.FormatT("files.op.renameFolder.desc", _opTarget.Value),
+        "delete-folder" => Store.FormatT("files.op.deleteFolder.desc", _opTarget.Value),
         _ => Store.FormatT("files.op.delete.desc", _opTarget.Value),
     };
 
-    string OpPlaceholder() => _op.Value == "create" ? Store.T("files.op.create.placeholder") : Store.T("files.op.rename.placeholder");
+    string OpPlaceholder() => _op.Value switch
+    {
+        "create" => Store.T("files.op.create.placeholder"),
+        "create-folder" => Store.T("files.op.createFolder.placeholder"),
+        "rename" => Store.T("files.op.rename.placeholder"),
+        "rename-folder" => Store.T("files.op.renameFolder.placeholder"),
+        _ => Store.T("files.op.rename.placeholder"),
+    };
 
-    string ConfirmLabel() => _op.Value switch { "create" => Store.T("files.op.confirm.create"), "rename" => Store.T("files.op.confirm.rename"), _ => Store.T("files.op.confirm.delete") };
+    string ConfirmLabel() => _op.Value switch
+    {
+        "create" or "create-folder" => Store.T("files.op.confirm.create"),
+        "rename" or "rename-folder" => Store.T("files.op.confirm.rename"),
+        _ => Store.T("files.op.confirm.delete"),
+    };
 
     string OpFormClass() => _op.Value switch
     {
         "create" => "files-op-form files-op-create files-new-form",
+        "create-folder" => "files-op-form files-op-create files-op-folder-create files-new-folder-form",
         "rename" => "files-op-form files-op-rename files-rename-form",
+        "rename-folder" => "files-op-form files-op-rename files-op-folder-rename files-rename-folder-form",
+        "delete-folder" => "files-op-form files-op-delete files-op-folder-delete files-delete-folder-confirm",
         _ => "files-op-form files-op-delete files-delete-confirm",
     };
 
-    string OpInputClass() => _op.Value == "create" ? "files-op-input files-new-input" : "files-op-input files-rename-input";
+    string OpInputClass() => _op.Value switch
+    {
+        "create" => "files-op-input files-new-input",
+        "create-folder" => "files-op-input files-new-folder-input",
+        "rename-folder" => "files-op-input files-rename-folder-input",
+        _ => "files-op-input files-rename-input",
+    };
 
     string OpConfirmClass() => _op.Value switch
     {
         "create" => "files-op-submit files-op-create-btn files-new-confirm",
+        "create-folder" => "files-op-submit files-op-create-btn files-op-folder-create-btn files-new-folder-confirm",
         "rename" => "files-op-submit files-op-rename-btn files-rename-confirm",
+        "rename-folder" => "files-op-submit files-op-rename-btn files-op-folder-rename-btn files-rename-folder-confirm",
         _ => "files-op-submit files-op-delete-btn files-delete-confirm-btn files-confirm-discard",
     };
+
+    string DefaultCreateParent()
+    {
+        string folder = Store.SelectedFolderPath.Value;
+        if (folder.Length > 0) return folder;
+        string file = Store.SelectedFilePath.Value;
+        if (file.Length > 0) return WorkspaceOperations.ParentDisplayPath(file);
+        return string.Empty;
+    }
 
     void StartCreate()
     {
         if (!Store.SupportsWorkspaceOps) { Store.ReportWorkspaceOpsUnsupported(); return; }
         if (Store.FileOpBusy.Value) return;
         Store.ClearFileOpError();
-        _opTarget.Value = string.Empty;
-        _opPath.Value = string.Empty;
+        string parent = DefaultCreateParent();
+        _opTarget.Value = parent;
+        _opPath.Value = parent.Length > 0 ? parent + "/" : string.Empty;
         _op.Value = "create";
+    }
+
+    void StartCreateFolder()
+    {
+        if (!Store.SupportsWorkspaceFolderOps) { Store.ReportWorkspaceFolderOpsUnsupported(); return; }
+        if (Store.FileOpBusy.Value) return;
+        Store.ClearFileOpError();
+        string parent = DefaultCreateParent();
+        _opTarget.Value = parent;
+        _opPath.Value = parent.Length > 0 ? parent + "/" : string.Empty;
+        _op.Value = "create-folder";
+    }
+
+    void StartCreateInFolder(PointerEvent e, string folder)
+    {
+        e.StopPropagation();
+        if (!Store.SupportsWorkspaceOps) { Store.ReportWorkspaceOpsUnsupported(); return; }
+        if (Store.FileOpBusy.Value) return;
+        Store.ClearFileOpError();
+        string parent = folder ?? string.Empty;
+        _opTarget.Value = parent;
+        _opPath.Value = parent.Length > 0 ? parent + "/" : string.Empty;
+        _op.Value = "create";
+    }
+
+    void StartCreateFolderIn(PointerEvent e, string folder)
+    {
+        e.StopPropagation();
+        if (!Store.SupportsWorkspaceFolderOps) { Store.ReportWorkspaceFolderOpsUnsupported(); return; }
+        if (Store.FileOpBusy.Value) return;
+        Store.ClearFileOpError();
+        string parent = folder ?? string.Empty;
+        _opTarget.Value = parent;
+        _opPath.Value = parent.Length > 0 ? parent + "/" : string.Empty;
+        _op.Value = "create-folder";
     }
 
     void StartRename()
     {
-        if (!Store.SupportsWorkspaceOps) { Store.ReportWorkspaceOpsUnsupported(); return; }
-        if (Store.FileOpBusy.Value) return;
+        string folder = Store.SelectedFolderPath.Value;
+        if (folder.Length > 0)
+        {
+            StartRenameMode(folder, isFolder: true);
+            return;
+        }
         string selected = Store.SelectedFilePath.Value;
-        if (selected.Length == 0) return;
+        if (selected.Length == 0)
+        {
+            if (!Store.SupportsWorkspaceOps) Store.ReportWorkspaceOpsUnsupported();
+            return;
+        }
+        StartRenameMode(selected, isFolder: false);
+    }
+
+    void StartRenameTarget(PointerEvent e, string path, bool isFolder)
+    {
+        e.StopPropagation();
+        StartRenameMode(path, isFolder);
+    }
+
+    void StartRenameMode(string path, bool isFolder)
+    {
+        if (isFolder)
+        {
+            if (!Store.SupportsWorkspaceFolderOps) { Store.ReportWorkspaceFolderOpsUnsupported(); return; }
+        }
+        else if (!Store.SupportsWorkspaceOps)
+        {
+            Store.ReportWorkspaceOpsUnsupported();
+            return;
+        }
+        if (Store.FileOpBusy.Value) return;
+        if (string.IsNullOrEmpty(path)) return;
         Store.ClearFileOpError();
-        _opTarget.Value = selected;
-        _opPath.Value = selected;
-        _op.Value = "rename";
+        _opTarget.Value = path;
+        _opPath.Value = path;
+        _op.Value = isFolder ? "rename-folder" : "rename";
     }
 
     void StartDelete()
     {
-        if (!Store.SupportsWorkspaceOps) { Store.ReportWorkspaceOpsUnsupported(); return; }
-        if (Store.FileOpBusy.Value) return;
+        string folder = Store.SelectedFolderPath.Value;
+        if (folder.Length > 0)
+        {
+            StartDeleteMode(folder, isFolder: true);
+            return;
+        }
         string selected = Store.SelectedFilePath.Value;
-        if (selected.Length == 0) return;
+        if (selected.Length == 0)
+        {
+            if (!Store.SupportsWorkspaceOps) Store.ReportWorkspaceOpsUnsupported();
+            return;
+        }
+        StartDeleteMode(selected, isFolder: false);
+    }
+
+    void StartDeleteTarget(PointerEvent e, string path, bool isFolder)
+    {
+        e.StopPropagation();
+        StartDeleteMode(path, isFolder);
+    }
+
+    void StartDeleteMode(string path, bool isFolder)
+    {
+        if (isFolder)
+        {
+            if (!Store.SupportsWorkspaceFolderOps) { Store.ReportWorkspaceFolderOpsUnsupported(); return; }
+        }
+        else if (!Store.SupportsWorkspaceOps)
+        {
+            Store.ReportWorkspaceOpsUnsupported();
+            return;
+        }
+        if (Store.FileOpBusy.Value) return;
+        if (string.IsNullOrEmpty(path)) return;
         Store.ClearFileOpError();
-        _opTarget.Value = selected;
+        _opTarget.Value = path;
         _opPath.Value = string.Empty;
-        _op.Value = "delete";
+        _op.Value = isFolder ? "delete-folder" : "delete";
     }
 
     void OnOpInput(InputEvent e) => _opPath.Value = e.Value ?? string.Empty;
@@ -707,8 +916,11 @@
         if (mode.Length == 0) return;
         bool ok = false;
         if (mode == "create") ok = await Store.CreateWorkspaceFileAsync(_opPath.Value);
+        else if (mode == "create-folder") ok = await Store.CreateWorkspaceFolderAsync(_opPath.Value);
         else if (mode == "rename") ok = await Store.RenameWorkspaceFileAsync(_opTarget.Value, _opPath.Value);
+        else if (mode == "rename-folder") ok = await Store.RenameWorkspaceFolderAsync(_opTarget.Value, _opPath.Value);
         else if (mode == "delete") ok = await Store.DeleteWorkspaceFileAsync(_opTarget.Value);
+        else if (mode == "delete-folder") ok = await Store.DeleteWorkspaceFolderAsync(_opTarget.Value);
         if (ok && _op.Value == mode)
         {
             _op.Value = string.Empty;
@@ -777,7 +989,21 @@
 
     // ---------------------------------------------------------------- 列表 / 编辑事件
 
-    void OpenFile(string relativePath) => _ = Store.OpenWorkspaceFileAsync(relativePath);
+    void OpenFile(string relativePath)
+    {
+        Store.SelectFolder(string.Empty);
+        _ = Store.OpenWorkspaceFileAsync(relativePath);
+    }
+
+    void ClickFolder(string relativePath)
+    {
+        Store.SelectFolder(relativePath);
+        Store.ToggleFolderExpanded(relativePath);
+    }
+
+    void CollapseAllFolders() => Store.CollapseAllFolders();
+
+    void ExpandAllFolders() => Store.ExpandAllFolders();
 
     void OnFilter(InputEvent e) => _filter.Value = e.Value ?? string.Empty;
 

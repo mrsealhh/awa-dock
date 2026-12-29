@@ -8,10 +8,13 @@ using AwaDock.Core;
 
 namespace AwaDock.Services;
 
-public sealed partial class DemoHostServices : IWorkspaceOpsHost
+public sealed partial class DemoHostServices : IWorkspaceOpsHost, IWorkspaceFolderOpsHost
 {
     // 被重命名 / 删除的内置演示文件路径：列表与读取时跳过，之后重新创建时按额外文件处理。
     readonly HashSet<string> _demoRemovedBasePaths = new(StringComparer.OrdinalIgnoreCase);
+
+    // 演示宿主没有真实目录：显式记录新建 / 重命名的空目录，文件所在目录由路径前缀推导。
+    readonly HashSet<string> _demoFolders = new(StringComparer.OrdinalIgnoreCase);
 
     bool DemoPathExistsLocked(string display) =>
         DemoAllPaths().Any(p => string.Equals(p, display, StringComparison.OrdinalIgnoreCase));
@@ -179,6 +182,164 @@ public sealed partial class DemoHostServices : IWorkspaceOpsHost
                     _demoExtraPaths.Add(key);
             }
             return Task.FromResult(WorkspaceCheckedWriteResult.Success(resultPath, bytes.Length, WorkspaceFiles.ComputeContentVersion(content)));
+        }
+    }
+
+    // ---------------------------------------------------------------- 文件夹操作（演示内存实现）
+
+    bool DemoFolderExistsLocked(string display)
+    {
+        string folder = WorkspaceFiles.ToDisplayPath(display);
+        if (folder.Length == 0) return true; // 工作区根目录始终存在
+        if (_demoFolders.Contains(folder)) return true;
+        string prefix = folder + "/";
+        foreach (string path in DemoAllPaths())
+        {
+            if (path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) return true;
+        }
+        return false;
+    }
+
+    void RemoveDemoFileLocked(string existing)
+    {
+        string baseKey = DemoBytesPathMatch(existing);
+        if (baseKey.Length > 0 && !_demoRemovedBasePaths.Contains(baseKey))
+        {
+            _demoRemovedBasePaths.Add(baseKey);
+            _demoOverrides.Remove(baseKey);
+        }
+        string canonical = CanonicalDemoExtraPath(existing);
+        _demoOverrides.Remove(canonical);
+        _demoOverrides.Remove(existing);
+        _demoExtraPaths.RemoveAll(p => string.Equals(p, existing, StringComparison.OrdinalIgnoreCase));
+    }
+
+    void AddDemoFileLocked(string display, byte[] bytes)
+    {
+        _demoOverrides[display] = bytes;
+        if (!_demoExtraPaths.Contains(display, StringComparer.OrdinalIgnoreCase))
+            _demoExtraPaths.Add(display);
+    }
+
+    public Task<WorkspaceFileOpResult> CreateWorkspaceFolderAsync(string workspace, string relativePath, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        string root = string.IsNullOrWhiteSpace(workspace) ? DefaultWorkspace : workspace;
+        string pathError = WorkspaceOperations.ValidateNewFolderPath(root, relativePath, out string display, out _);
+        if (pathError.Length > 0)
+            return Task.FromResult(new WorkspaceFileOpResult(false, display, display, pathError));
+
+        lock (_demoFileGate)
+        {
+            if (DemoPathExistsLocked(display))
+                return Task.FromResult(new WorkspaceFileOpResult(false, display, display, "目标已存在：" + display));
+            if (DemoFolderExistsLocked(display))
+                return Task.FromResult(new WorkspaceFileOpResult(false, display, display, "目标已存在：" + display));
+            _demoFolders.Add(display);
+            return Task.FromResult(new WorkspaceFileOpResult(true, display, string.Empty, string.Empty));
+        }
+    }
+
+    public Task<WorkspaceFileOpResult> RenameWorkspaceFolderAsync(string workspace, string oldPath, string newPath, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        string root = string.IsNullOrWhiteSpace(workspace) ? DefaultWorkspace : workspace;
+        string pathError = WorkspaceOperations.ValidateFolderRenamePath(
+            root, oldPath, newPath, out string oldDisplay, out string newDisplay, out _, out _);
+        if (pathError.Length > 0)
+            return Task.FromResult(new WorkspaceFileOpResult(false, newDisplay, oldDisplay, pathError));
+
+        lock (_demoFileGate)
+        {
+            if (DemoPathExistsLocked(oldDisplay))
+                return Task.FromResult(new WorkspaceFileOpResult(false, newDisplay, oldDisplay, "只能重命名文件夹，不支持文件"));
+            if (!DemoFolderExistsLocked(oldDisplay))
+                return Task.FromResult(new WorkspaceFileOpResult(false, newDisplay, oldDisplay, "文件夹不存在或已被移除：" + oldDisplay));
+            if (DemoPathExistsLocked(newDisplay) || DemoFolderExistsLocked(newDisplay))
+                return Task.FromResult(new WorkspaceFileOpResult(false, newDisplay, oldDisplay, "目标已存在：" + newDisplay));
+
+            var movedFiles = new List<(string NewPath, byte[] Bytes)>();
+            foreach (string path in DemoAllPaths())
+            {
+                if (!WorkspaceOperations.IsPathWithinOrEqual(path, oldDisplay)) continue;
+                byte[] bytes = ReadDemoBytesForOpLocked(path, out _, out bool exists);
+                if (!exists) continue;
+                movedFiles.Add((WorkspaceOperations.ReplacePathPrefix(path, oldDisplay, newDisplay), bytes));
+            }
+            foreach (string path in DemoAllPaths())
+            {
+                if (!WorkspaceOperations.IsPathWithinOrEqual(path, oldDisplay)) continue;
+                RemoveDemoFileLocked(path);
+            }
+            foreach (var moved in movedFiles)
+                AddDemoFileLocked(moved.NewPath, moved.Bytes);
+
+            var movedFolders = new List<string>();
+            foreach (string folder in _demoFolders)
+            {
+                if (WorkspaceOperations.IsPathWithinOrEqual(folder, oldDisplay))
+                    movedFolders.Add(WorkspaceOperations.ReplacePathPrefix(folder, oldDisplay, newDisplay));
+            }
+            _demoFolders.RemoveWhere(f => WorkspaceOperations.IsPathWithinOrEqual(f, oldDisplay));
+            foreach (string folder in movedFolders) _demoFolders.Add(folder);
+            if (movedFolders.Count == 0 && movedFiles.Count == 0) _demoFolders.Add(newDisplay);
+            return Task.FromResult(new WorkspaceFileOpResult(true, newDisplay, oldDisplay, string.Empty));
+        }
+    }
+
+    public Task<WorkspaceFileOpResult> DeleteWorkspaceFolderAsync(string workspace, string relativePath, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        string root = string.IsNullOrWhiteSpace(workspace) ? DefaultWorkspace : workspace;
+        string pathError = WorkspaceOperations.ValidateDeleteFolderPath(root, relativePath, out string display, out _);
+        if (pathError.Length > 0)
+            return Task.FromResult(new WorkspaceFileOpResult(false, display, display, pathError));
+
+        lock (_demoFileGate)
+        {
+            if (DemoPathExistsLocked(display))
+                return Task.FromResult(new WorkspaceFileOpResult(false, display, display, "只能删除文件夹，不支持文件"));
+            if (!DemoFolderExistsLocked(display))
+                return Task.FromResult(new WorkspaceFileOpResult(false, display, display, "文件夹不存在或已被移除：" + display));
+            var targets = new List<string>();
+            foreach (string path in DemoAllPaths())
+            {
+                if (WorkspaceOperations.IsPathWithinOrEqual(path, display)) targets.Add(path);
+            }
+            foreach (string path in targets) RemoveDemoFileLocked(path);
+            _demoFolders.RemoveWhere(f => WorkspaceOperations.IsPathWithinOrEqual(f, display));
+            return Task.FromResult(new WorkspaceFileOpResult(true, display, display, string.Empty));
+        }
+    }
+
+    public Task<WorkspaceFileOpResult> MoveWorkspaceFileAsync(string workspace, string relativePath, string targetFolder, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        string root = string.IsNullOrWhiteSpace(workspace) ? DefaultWorkspace : workspace;
+        string pathError = WorkspaceOperations.ValidateMoveFilePath(
+            root, relativePath, targetFolder, out string fileDisplay, out string folderDisplay, out _, out _);
+        if (pathError.Length > 0)
+            return Task.FromResult(new WorkspaceFileOpResult(false, fileDisplay, fileDisplay, pathError));
+
+        lock (_demoFileGate)
+        {
+            string? existing = DemoAllPaths().FirstOrDefault(p => string.Equals(p, fileDisplay, StringComparison.OrdinalIgnoreCase));
+            if (existing is null)
+                return Task.FromResult(new WorkspaceFileOpResult(false, fileDisplay, fileDisplay, "文件不存在或已被移除：" + fileDisplay));
+            if (folderDisplay.Length > 0 && !DemoFolderExistsLocked(folderDisplay))
+                return Task.FromResult(new WorkspaceFileOpResult(false, fileDisplay, fileDisplay, "目标文件夹不存在：" + folderDisplay));
+            string fileName = existing.Contains('/') ? existing[(existing.LastIndexOf('/') + 1)..] : existing;
+            string destination = folderDisplay.Length == 0 ? fileName : folderDisplay + "/" + fileName;
+            if (string.Equals(existing, destination, StringComparison.OrdinalIgnoreCase))
+                return Task.FromResult(new WorkspaceFileOpResult(false, destination, existing, "文件已经在目标目录中"));
+            if (DemoPathExistsLocked(destination) || DemoFolderExistsLocked(destination))
+                return Task.FromResult(new WorkspaceFileOpResult(false, destination, existing, "目标文件已存在：" + destination));
+            byte[] bytes = ReadDemoBytesForOpLocked(existing, out _, out bool exists);
+            if (!exists)
+                return Task.FromResult(new WorkspaceFileOpResult(false, destination, existing, "文件不存在或已被移除：" + existing));
+            RemoveDemoFileLocked(existing);
+            AddDemoFileLocked(destination, bytes);
+            return Task.FromResult(new WorkspaceFileOpResult(true, destination, existing, string.Empty));
         }
     }
 }

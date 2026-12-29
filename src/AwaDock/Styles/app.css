@@ -12589,3 +12589,104 @@ html, body { background: #111112; }
 .stage.is-session-dragging {
     cursor: grabbing;
 }
+
+/* v2.4 file tree: 目录树行、缩进、展开箭头、子项数量与行内文件夹操作 */
+.dock-root .files-list.files-tree {
+  gap: 1px;
+}
+.dock-root .files-tree-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  box-sizing: border-box;
+  padding-top: 5px;
+  padding-bottom: 5px;
+  padding-right: 6px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  cursor: pointer;
+}
+.dock-root .files-tree-row:hover {
+  background: var(--panel-2);
+}
+.dock-root .files-dir-row {
+  color: var(--ink-2);
+}
+.dock-root .files-dir-row.is-selected {
+  background: var(--accent-soft);
+  border-color: var(--accent-line);
+}
+.dock-root .files-dir-row.is-selected .files-row-name {
+  color: var(--accent);
+  font-weight: 600;
+}
+.dock-root .files-tree-chevron {
+  width: 14px;
+  height: 18px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  color: var(--muted);
+}
+.dock-root .files-tree-chevron-spacer {
+  visibility: hidden;
+}
+.dock-root .files-tree-row:hover .files-tree-chevron {
+  color: var(--ink);
+}
+.dock-root .files-dir-ico {
+  background: var(--panel-2);
+  color: var(--accent);
+}
+.dock-root .files-row-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex: 0 0 auto;
+  opacity: 0.55;
+  transition: opacity 0.12s ease;
+}
+.dock-root .files-tree-row:hover .files-row-actions,
+.dock-root .files-tree-row:focus-within .files-row-actions {
+  opacity: 1;
+}
+.dock-root .files-row-action {
+  width: 20px;
+  height: 20px;
+  border-radius: 5px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--muted);
+  cursor: pointer;
+  transition: background 0.12s ease, color 0.12s ease;
+}
+.dock-root .files-row-action:hover {
+  background: var(--panel-3);
+  color: var(--ink);
+}
+.dock-root .files-row-action.files-dir-delete:hover,
+.dock-root .files-row-action.files-file-delete:hover {
+  background: var(--err-bg);
+  color: var(--err);
+}
+.dock-root .files-tree-toggle {
+  padding: 0 7px;
+}
+.dock-root .files-dir-count {
+  white-space: nowrap;
+}
+.dock-root .files-op-folder-create,
+.dock-root .files-op-folder-rename,
+.dock-root .files-op-folder-delete {
+  border-color: var(--line);
+}
+.dock-root .files-op-folder-create .files-op-ico {
+  background: var(--panel-2);
+  color: var(--accent);
+}
+.dock-root.dark .files-dir-row.is-selected {
+  background: var(--accent-soft);
+}
