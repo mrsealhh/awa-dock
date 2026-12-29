@@ -129,6 +129,18 @@ public partial class MainView
             Store.TogglePalette(PaletteMode.Commands);
             return;
         }
+        if (primary && isP && !shift)
+        {
+            Store.TogglePalette(PaletteMode.Files);
+            return;
+        }
+        bool isBacktick = e.PhysicalKey == PhysicalKey.Backquote || e.Key == "`" || e.Key == "~";
+        if (primary && isBacktick && !shift)
+        {
+            e.PreventDefault();
+            Store.FocusTerminal();
+            return;
+        }
         if (primary && isS && shift)
         {
             if (Store.HasDirtyFileTabs && !Store.IsSavingAll.Value && !Store.IsSaving.Value)

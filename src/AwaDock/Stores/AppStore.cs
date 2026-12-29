@@ -144,6 +144,8 @@ public sealed partial class AppStore : IDisposable
                 ActiveBackendId.Value = installed.Id;
         }
 
+        TerminalCwd.Value = Workspace.Value;
+
         // 首次启动（无偏好）时，桌面端默认使用真实 ACP Agent；浏览器端仍默认离线演示。
         if (prefs is null && CanRunProcesses && ActiveBackendId.Value == AgentEventParser.BackendDemo &&
             Backends.Value.Any(b => b.Id == AgentEventParser.BackendOpenCode && b.Installed))
@@ -237,6 +239,7 @@ public sealed partial class AppStore : IDisposable
     public void Dispose()
     {
         if (_disposed) return;
+        DisposeTerminalSession();
         CancelUpdateTasks();
         FlushEditorDrafts();
         CancelMcpDetailCts();
@@ -901,7 +904,7 @@ public sealed partial class AppStore : IDisposable
         return string.IsNullOrEmpty(name) ? path : name;
     }
 
-    public void ClearTerminal() => Terminal.Value = Array.Empty<TermLine>();
+    public void ClearTerminal() => ClearTerminalOutput();
 
     void AppendTerm(string kind, string text)
     {

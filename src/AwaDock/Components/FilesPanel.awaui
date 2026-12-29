@@ -201,6 +201,18 @@
                     <span class="files-chip files-chip-muted">@WorkspaceFiles.FormatSize(content.SizeBytes)</span>
                 </div>
             </div>
+            @if (Store.FileLocation.Value is { } loc && loc.Line > 0 && string.Equals(loc.Path, content.RelativePath, StringComparison.OrdinalIgnoreCase))
+            {
+                <div class="files-locate-banner">
+                    <span class="files-locate-copy">
+                        <AppIcon Name="search" Class="ic-xs" />
+                        <text class="files-locate-text">@Store.FormatT("files.locate.banner", loc.Line)</text>
+                    </span>
+                    <div class="files-locate-clear" role="button" tabindex="0" title="@Store.T("files.locate.clear")" aria-label="@Store.T("files.locate.clear")" @onclick="Store.ClearFileLocation">
+                        <text>@Store.T("files.locate.clear")</text>
+                    </div>
+                </div>
+            }
             @if (Store.FileConflict.Value is { } conflict)
             {
                 <div class="files-conflict" role="alert">
@@ -358,7 +370,20 @@
                 else
                 {
                     <div class="files-code-wrap">
-                        <text class="files-code">@content.Text</text>
+                        @if (LocatedLines(content) is { } located)
+                        {
+                            @foreach (var row in located)
+                            {
+                                <div @key="row.Number" class="@("files-code-line" + (row.Target ? " is-target" : ""))">
+                                    <span class="files-code-ln"><text>@row.Number</text></span>
+                                    <text class="files-code">@row.Text</text>
+                                </div>
+                            }
+                        }
+                        else
+                        {
+                            <text class="files-code">@content.Text</text>
+                        }
                     </div>
                 }
             }
@@ -502,6 +527,24 @@
     {
         int i = f.RelativePath.LastIndexOf('/');
         return i > 0 ? f.RelativePath[..i] : Store.T("files.dir.root");
+    }
+
+    sealed record LocatedCodeLine(int Number, string Text, bool Target);
+
+    IReadOnlyList<LocatedCodeLine>? LocatedLines(WorkspaceFileContent content)
+    {
+        var loc = Store.FileLocation.Value;
+        if (loc is null || loc.Line <= 0) return null;
+        if (!string.Equals(loc.Path, content.RelativePath, StringComparison.OrdinalIgnoreCase)) return null;
+        if (content.IsBinary || content.IsTruncated || content.Error.Length > 0) return null;
+        string text = content.Text ?? string.Empty;
+        if (text.Length == 0) return null;
+        var lines = text.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
+        if (lines.Length > 1500) return null;
+        var list = new List<LocatedCodeLine>(lines.Length);
+        for (int i = 0; i < lines.Length; i++)
+            list.Add(new LocatedCodeLine(i + 1, lines[i], i + 1 == loc.Line));
+        return list;
     }
 
     static bool IsMarkdown(WorkspaceFileContent c)

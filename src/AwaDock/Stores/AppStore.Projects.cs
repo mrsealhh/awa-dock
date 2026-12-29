@@ -655,6 +655,7 @@ public sealed partial class AppStore
         RestoreDockForWorkspace(key, PreferredSessionForWorkspace(key));
         SavePrefs();
         if (_disposed) return;
+        ResetTerminalForWorkspace(path);
         _ = RefreshGitAsync();
         ResetWorkspaceFiles();
         ResetWorkspaceExtensions();

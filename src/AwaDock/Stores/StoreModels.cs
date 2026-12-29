@@ -20,7 +20,25 @@ public enum PaletteMode
 {
     Commands,
     Search,
+    Files,
 }
+
+/// <summary>终端会话连接状态（交互式持久 Shell 与一次性命令兼容路径共用 UI）。</summary>
+public enum TerminalConnectionState
+{
+    Disconnected,
+    Starting,
+    Ready,
+    Busy,
+    Exited,
+    Unsupported,
+}
+
+/// <summary>命令面板快速打开中的一条文件候选。</summary>
+public sealed record QuickOpenItem(string Path, string Name, string Dir, bool Recent, bool Open, int Score);
+
+/// <summary>文件预览定位目标（由内容搜索 / 快速打开写入，FilesPanel 用于高亮目标行）。</summary>
+public sealed record FileLocationTarget(string Path, int Line, int Column);
 
 /// <summary>命令面板里的一条命令（执行逻辑在 AppStore.ExecutePaletteCommand 中按 Id 分发）。</summary>
 public sealed record PaletteCommand(

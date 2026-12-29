@@ -266,6 +266,7 @@ public sealed partial class AppStore
     async Task<string> OpenNewTabAsync(string path, bool startEditing)
     {
         if (_disposed) return string.Empty;
+        RecordRecentFile(path);
         string id = "tab-" + (++_tabSeq).ToString(CultureInfo.InvariantCulture);
         var tab = new OpenFileTab(id, path, null, string.Empty, string.Empty, string.Empty, false, true, false, string.Empty, null);
         var list = new List<OpenFileTab>(OpenFileTabs.Value.Count + 1);
@@ -413,6 +414,7 @@ public sealed partial class AppStore
         if (_disposed) return;
         string path = CoreWorkspace.ToDisplayPath(relativePath);
         if (path.Length == 0) return;
+        RecordRecentFile(path);
         var existing = TabByPath(path);
         if (existing is not null)
         {
@@ -1387,6 +1389,7 @@ public sealed partial class AppStore
         FileOpError.Value = string.Empty;
         IsSavingAll.Value = false;
         ClearLegacyFileState();
+        ResetWorkspaceSearchState();
         ResetImagePreview();
         ResetDocumentPreview();
         _editorTabsWorkspace = Workspace.Value ?? string.Empty;
