@@ -49,6 +49,8 @@ public sealed partial class AppStore : IDisposable
 
     public State<bool> Dark { get; } = new(false);
     public State<DockState> Dock { get; } = new(DockState.Empty);
+    public State<bool> CanUndoLayout { get; } = new(false);
+    public State<bool> CanRedoLayout { get; } = new(false);
     public State<string> ActiveChatId { get; } = new(string.Empty);
     public State<IReadOnlyList<ChatSession>> Sessions { get; } = new(Array.Empty<ChatSession>());
     public State<IReadOnlyList<BackendInfo>> Backends { get; } = new(Array.Empty<BackendInfo>());
@@ -73,6 +75,10 @@ public sealed partial class AppStore : IDisposable
     int _itemSeq;
     int _closedSeq;
     int _toastSeq;
+    readonly DockHistory _layoutHistory = new(DockHistory.DefaultCapacity);
+    DockState? _layoutInteractionBase;
+    int _layoutInteractionDepth;
+    bool _suppressLayoutHistory;
     readonly object _termLock = new();
     bool _disposed;
     bool _gitRefreshing;
@@ -193,7 +199,8 @@ public sealed partial class AppStore : IDisposable
         PersistDockLayoutsOnly();
         PersistActiveSessionsOnly();
         InitializeOnboardingState(prefs, hadExistingUserPrefs);
-
+        _layoutHistory.Clear();
+        RefreshLayoutHistoryState();
         InitializeEditorDrafts(prefs);
         _ = RefreshGitAsync();
         ScheduleStartupUpdateCheck();
@@ -348,20 +355,127 @@ public sealed partial class AppStore : IDisposable
 
     // ---------------------------------------------------------------- workbench window ops
 
-    void AfterDockChanged(DockState next, bool persist)
+    static bool SameDockState(DockState a, DockState b)
+    {
+        if (ReferenceEquals(a, b)) return true;
+        return string.Equals(DockJson.Serialize(a), DockJson.Serialize(b), StringComparison.Ordinal);
+    }
+
+    void RefreshLayoutHistoryState()
+    {
+        bool canUndo = _layoutHistory.CanUndo;
+        bool canRedo = _layoutHistory.CanRedo;
+        if (CanUndoLayout.Value != canUndo) CanUndoLayout.Value = canUndo;
+        if (CanRedoLayout.Value != canRedo) CanRedoLayout.Value = canRedo;
+    }
+
+    void ApplyDockState(DockState next, bool persist)
     {
         Dock.Value = next;
         if (next.Active is { Kind: WindowKind.Chat } w && Session(w.RefId) is not null)
             ActiveChatId.Value = w.RefId;
-        if (persist) SavePrefs();
+        if (persist && _layoutInteractionDepth == 0) SavePrefs();
     }
+
+    void RecordLayoutHistory(DockState before, DockState next)
+    {
+        if (_suppressLayoutHistory || _layoutInteractionDepth > 0) return;
+        if (SameDockState(before, next)) return;
+        _layoutHistory.Record(before);
+        RefreshLayoutHistoryState();
+    }
+
+    void AfterDockChanged(DockState next, bool persist, bool recordHistory = true)
+    {
+        var before = Dock.Value;
+        if (recordHistory) RecordLayoutHistory(before, next);
+        ApplyDockState(next, persist);
+    }
+
+    /// <summary>开始一次连续拖动 / 调整交互：期间不逐步记录历史，结束时合并为一步。</summary>
+    public void BeginLayoutInteraction()
+    {
+        if (_layoutInteractionDepth == 0) _layoutInteractionBase = Dock.Value;
+        _layoutInteractionDepth++;
+    }
+
+    /// <summary>结束连续交互并提交一步布局历史；返回布局是否发生变化。</summary>
+    public bool EndLayoutInteraction()
+    {
+        if (_layoutInteractionDepth == 0) return false;
+        _layoutInteractionDepth--;
+        if (_layoutInteractionDepth > 0) return false;
+        var baseState = _layoutInteractionBase;
+        _layoutInteractionBase = null;
+        var current = Dock.Value;
+        if (baseState is null || SameDockState(baseState, current)) return false;
+        if (!_suppressLayoutHistory)
+        {
+            _layoutHistory.Record(baseState);
+            RefreshLayoutHistoryState();
+        }
+        SavePrefs();
+        return true;
+    }
+
+    /// <summary>取消连续交互并回滚到交互开始前的布局（Esc / 指针取消 / 非法落点）。</summary>
+    public void CancelLayoutInteraction()
+    {
+        if (_layoutInteractionDepth == 0) return;
+        _layoutInteractionDepth = 0;
+        var baseState = _layoutInteractionBase;
+        _layoutInteractionBase = null;
+        if (baseState is not null) ApplyDockState(baseState, true);
+        else SavePrefs();
+    }
+
+    DockState SanitizeLayoutSnapshot(DockState snapshot)
+    {
+        try
+        {
+            return DockEngine.Prune(snapshot, w => w.Kind != WindowKind.Chat || Session(w.RefId) is { Archived.Value: false });
+        }
+        catch
+        {
+            return snapshot;
+        }
+    }
+
+    public bool UndoLayout()
+    {
+        if (_layoutInteractionDepth > 0) return false;
+        var current = Dock.Value;
+        if (!_layoutHistory.TryUndo(current, out var previous)) return false;
+        ApplyDockState(SanitizeLayoutSnapshot(previous), true);
+        RefreshLayoutHistoryState();
+        return true;
+    }
+
+    public bool RedoLayout()
+    {
+        if (_layoutInteractionDepth > 0) return false;
+        var current = Dock.Value;
+        if (!_layoutHistory.TryRedo(current, out var next)) return false;
+        ApplyDockState(SanitizeLayoutSnapshot(next), true);
+        RefreshLayoutHistoryState();
+        return true;
+    }
+
+    public bool IsPaletteCommandEnabled(string id) => id switch
+    {
+        "layout.undo" => CanUndoLayout.Value,
+        "layout.redo" => CanRedoLayout.Value,
+        _ => true,
+    };
 
     public void OpenChat(string sessionId)
     {
         var s = Session(sessionId);
         if (s is null) return;
+        var existing = Dock.Value.Find(s.WindowId);
+        bool layoutChange = existing is null || existing.Minimized;
         var next = DockEngine.Open(Dock.Value, s.WindowId, WindowKind.Chat, s.Title.Value, s.Accent, s.Id);
-        Dock.Value = next;
+        AfterDockChanged(next, false, layoutChange);
         ActiveChatId.Value = s.Id;
         SavePrefs();
     }
@@ -369,25 +483,23 @@ public sealed partial class AppStore : IDisposable
     public void FocusWindow(string id)
     {
         var current = Dock.Value;
-        if (current.Find(id) is null) return;
+        var win = current.Find(id);
+        if (win is null) return;
         var next = DockEngine.Focus(current, id);
-        AfterDockChanged(next, true);
+        bool layoutChange = win.Minimized && next.Find(id) is { Minimized: false };
+        AfterDockChanged(next, true, layoutChange);
     }
 
     public void CloseWindow(string id)
     {
         var next = DockEngine.Close(Dock.Value, id);
-        if (next.Active is { Kind: WindowKind.Chat } w && Session(w.RefId) is not null) ActiveChatId.Value = w.RefId;
-        Dock.Value = next;
-        SavePrefs();
+        AfterDockChanged(next, true, true);
     }
 
     public void MinimizeWindow(string id)
     {
         var next = DockEngine.ToggleMinimize(Dock.Value, id);
-        if (next.Active is { Kind: WindowKind.Chat } w && Session(w.RefId) is not null) ActiveChatId.Value = w.RefId;
-        Dock.Value = next;
-        SavePrefs();
+        AfterDockChanged(next, true, true);
     }
 
     public void MaximizeWindow(string id)
@@ -397,61 +509,109 @@ public sealed partial class AppStore : IDisposable
             // 已经是单窗最大化：还原为左右并排不方便，保持不动。
             return;
         }
-        AfterDockChanged(DockEngine.ToggleMaximize(Dock.Value, id), true);
+        AfterDockChanged(DockEngine.ToggleMaximize(Dock.Value, id), true, true);
     }
 
-    public void SnapWindow(string id, SnapZone zone)
+    public bool SnapWindow(string id, SnapZone zone)
     {
-        if (zone == SnapZone.None) return;
-        AfterDockChanged(DockEngine.Snap(Dock.Value, id, zone), true);
+        if (zone == SnapZone.None) return false;
+        var before = Dock.Value;
+        var next = DockEngine.Snap(before, id, zone);
+        if (SameDockState(before, next)) return false;
+        AfterDockChanged(next, true, true);
+        return true;
     }
 
-    public void DockWindowTo(string id, string targetId, DockDropZone zone)
+    public bool DockWindowTo(string id, string targetId, DockDropZone zone)
     {
-        if (zone == DockDropZone.None || string.IsNullOrEmpty(targetId)) return;
-        AfterDockChanged(DockEngine.DockTo(Dock.Value, id, targetId, zone), true);
+        if (zone == DockDropZone.None || string.IsNullOrEmpty(targetId)) return false;
+        var before = Dock.Value;
+        var next = DockEngine.DockTo(before, id, targetId, zone);
+        if (SameDockState(before, next)) return false;
+        AfterDockChanged(next, true, true);
+        return true;
     }
 
-    public void DockWindowToLeaf(string id, string targetPath, DockDropZone zone)
+    public bool DockWindowToLeaf(string id, string targetPath, DockDropZone zone)
     {
-        if (zone == DockDropZone.None || string.IsNullOrEmpty(targetPath)) return;
-        AfterDockChanged(DockEngine.DockToPath(Dock.Value, id, targetPath, zone), true);
+        if (zone == DockDropZone.None || string.IsNullOrEmpty(targetPath)) return false;
+        var before = Dock.Value;
+        var next = DockEngine.DockToPath(before, id, targetPath, zone);
+        if (SameDockState(before, next)) return false;
+        AfterDockChanged(next, true, true);
+        return true;
     }
 
     public void SetTreeRatio(string path, double ratio)
     {
-        Dock.Value = DockEngine.SetTreeRatio(Dock.Value, path, ratio);
+        var before = Dock.Value;
+        var next = DockEngine.SetTreeRatio(before, path, ratio);
+        if (ReferenceEquals(before, next)) return;
+        if (_layoutInteractionDepth == 0 && SameDockState(before, next)) return;
+        AfterDockChanged(next, true, true);
     }
 
     public void ApplyLayout(StageLayout layout)
     {
-        AfterDockChanged(DockEngine.ApplyLayout(Dock.Value, layout), true);
+        var before = Dock.Value;
+        var next = DockEngine.ApplyLayout(before, layout);
+        if (SameDockState(before, next)) return;
+        AfterDockChanged(next, true, true);
     }
 
     public void ArrangeAll()
     {
-        AfterDockChanged(DockEngine.ArrangeAll(Dock.Value), true);
+        var before = Dock.Value;
+        var next = DockEngine.ArrangeAll(before);
+        if (SameDockState(before, next)) return;
+        AfterDockChanged(next, true, true);
         ShowToast("已整理为「" + DockEngine.LayoutLabel(Dock.Value.Layout) + "」", "ok");
     }
 
     public void SetSplit(double? col, double? row)
     {
-        Dock.Value = DockEngine.SetSplit(Dock.Value, col, row);
+        var before = Dock.Value;
+        var next = DockEngine.SetSplit(before, col, row);
+        if (ReferenceEquals(before, next)) return;
+        if (_layoutInteractionDepth == 0 && SameDockState(before, next)) return;
+        AfterDockChanged(next, true, true);
+    }
+
+    public void ResetSplitter(string? path, bool isColumn)
+    {
+        if (path is null)
+        {
+            if (isColumn) SetSplit(0.5, null);
+            else SetSplit(null, 0.5);
+        }
+        else
+        {
+            SetTreeRatio(path, 0.5);
+        }
     }
 
     public void FloatWindow(string id, RectF? rect = null)
     {
-        Dock.Value = DockEngine.Float(Dock.Value, id, rect);
+        var before = Dock.Value;
+        var next = DockEngine.Float(before, id, rect);
+        if (SameDockState(before, next)) return;
+        AfterDockChanged(next, true, true);
     }
 
     public void MoveWindow(string id, double x, double y)
     {
-        Dock.Value = DockEngine.MoveFloating(Dock.Value, id, x, y);
+        var before = Dock.Value;
+        var next = DockEngine.MoveFloating(before, id, x, y);
+        if (ReferenceEquals(before, next)) return;
+        ApplyDockState(next, false);
     }
 
     public void ResizeWindow(string id, double w, double h)
     {
-        Dock.Value = DockEngine.ResizeFloating(Dock.Value, id, w, h);
+        var before = Dock.Value;
+        var next = DockEngine.ResizeFloating(before, id, w, h);
+        if (ReferenceEquals(before, next)) return;
+        ApplyDockState(next, false);
     }
 
     public void FocusTool(string tool)
@@ -508,31 +668,34 @@ public sealed partial class AppStore : IDisposable
             FocusWindow(id);
             return;
         }
-        Dock.Value = DockEngine.OpenTool(Dock.Value, kind, title, accent);
+        var next = DockEngine.OpenTool(Dock.Value, kind, title, accent);
+        AfterDockChanged(next, false, true);
         SavePrefs();
     }
 
     public void ResetLayout()
     {
+        DockState next;
         if (Session("demo-auth") is not null && Session("demo-worktree") is not null)
         {
-            Dock.Value = DockEngine.CreateDemoLayout("demo-auth", "demo-worktree");
+            next = DockEngine.CreateDemoLayout("demo-auth", "demo-worktree");
             ActiveChatId.Value = "demo-auth";
         }
         else if (Session(ActiveChatId.Value) is { } active)
         {
-            Dock.Value = DockEngine.Open(DockState.Empty, active.WindowId, WindowKind.Chat, active.Title.Value, active.Accent, active.Id);
+            next = DockEngine.Open(DockState.Empty, active.WindowId, WindowKind.Chat, active.Title.Value, active.Accent, active.Id);
         }
         else if (Sessions.Value.FirstOrDefault(s => !s.Archived.Value) is { } first)
         {
             ActiveChatId.Value = first.Id;
-            Dock.Value = DockEngine.Open(DockState.Empty, first.WindowId, WindowKind.Chat, first.Title.Value, first.Accent, first.Id);
+            next = DockEngine.Open(DockState.Empty, first.WindowId, WindowKind.Chat, first.Title.Value, first.Accent, first.Id);
         }
         else
         {
             ActiveChatId.Value = string.Empty;
-            Dock.Value = DockState.Empty;
+            next = DockState.Empty;
         }
+        AfterDockChanged(next, false, true);
         RightOpen.Value = true;
         RightTool.Value = "changes";
         BottomOpen.Value = false;
@@ -544,6 +707,10 @@ public sealed partial class AppStore : IDisposable
 
     public void ApplyStartArgs(string[] args)
     {
+        bool previousSuppress = _suppressLayoutHistory;
+        _suppressLayoutHistory = true;
+        try
+        {
         for (int i = 0; i < args.Length; i++)
         {
             string a = args[i];
@@ -590,6 +757,13 @@ public sealed partial class AppStore : IDisposable
                 case "--settings": Dialog.Value = "settings"; break;
                 case "--help": Dialog.Value = "help"; break;
             }
+        }
+        }
+        finally
+        {
+            _suppressLayoutHistory = previousSuppress;
+            _layoutHistory.Clear();
+            RefreshLayoutHistoryState();
         }
     }
 

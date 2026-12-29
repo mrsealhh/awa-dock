@@ -53,6 +53,16 @@
                     <AppIcon Name="arrange" Class="ic-sm" />
                     <text>@Store.T("layout.arrange")</text>
                 </div>
+                <span class="layout-sep"></span>
+                <div class="@LayoutHistBtnClass(Store.CanUndoLayout.Value, "undo")" role="button" tabindex="0" title="@Store.T("layout.undo.title")" aria-label="@Store.T("layout.undo")" aria-disabled="@(Store.CanUndoLayout.Value ? "false" : "true")" @onclick="OnUndoLayout">
+                    <AppIcon Name="undo" Class="ic-sm" />
+                </div>
+                <div class="@LayoutHistBtnClass(Store.CanRedoLayout.Value, "redo")" role="button" tabindex="0" title="@Store.T("layout.redo.title")" aria-label="@Store.T("layout.redo")" aria-disabled="@(Store.CanRedoLayout.Value ? "false" : "true")" @onclick="OnRedoLayout">
+                    <AppIcon Name="redo" Class="ic-sm" />
+                </div>
+                <div class="layout-hist-btn layout-hist-reset" role="button" tabindex="0" title="@Store.T("layout.reset.title")" aria-label="@Store.T("layout.reset")" @onclick="OnResetLayout">
+                    <AppIcon Name="refresh" Class="ic-sm" />
+                </div>
             </div>
 
             <div class="titlebar-actions">
@@ -275,7 +285,7 @@
                 </div>
 
                 <div class="stage-row">
-                    <div class="stage" @ref="_stageRef" @onpointermove="OnStagePointerMove" @onpointerup="OnStagePointerUp" @onpointercancel="OnStagePointerCancel">
+                    <div class="@StageClass()" @ref="_stageRef" @onpointermove="OnStagePointerMove" @onpointerup="OnStagePointerUp" @onpointercancel="OnStagePointerCancel">
                         <div class="stage-bg"></div>
 
                         @if (VisibleCount() == 0)
@@ -394,12 +404,12 @@
 
                         @foreach (var sp in Splitters())
                         {
-                            <div @key="sp.Key" class="@("splitter " + (sp.IsColumn ? "splitter-col" : "splitter-row"))" style="@sp.Style" @onpointerdown="e => OnSplitPointerDown(e, sp)" title="@Store.T("splitter.title")"></div>
+                            <div @key="sp.Key" class="@SplitterClass(sp)" style="@sp.Style" role="separator" aria-orientation="@(sp.IsColumn ? "vertical" : "horizontal")" @onpointerdown="e => OnSplitPointerDown(e, sp)" title="@Store.T("splitter.title")"></div>
                         }
 
                         @if (Guide() is { } gd)
                         {
-                            <div class="@gd.CssClass" style="@gd.Style">
+                            <div class="@gd.CssClass" style="@gd.Style" role="status" aria-live="polite" aria-label="@GuideAriaLabel(gd)">
                                 @if (gd.Kind == "snap")
                                 {
                                     <div class="snap-preview-inner">
@@ -812,6 +822,9 @@
                             <div class="shortcut-row"><span class="kbd">@Store.T("shortcuts.dragTitlebar")</span><text>@Store.T("shortcuts.dragTitlebar.hint")</text></div>
                             <div class="shortcut-row"><span class="kbd">@Store.T("shortcuts.edge")</span><text>@Store.T("shortcuts.edge.hint")</text></div>
                             <div class="shortcut-row"><span class="kbd">@Store.T("shortcuts.splitter")</span><text>@Store.T("shortcuts.splitter.hint")</text></div>
+                            <div class="shortcut-row"><span class="kbd">@Store.T("shortcuts.splitterReset")</span><text>@Store.T("shortcuts.splitterReset.hint")</text></div>
+                            <div class="shortcut-row"><span class="kbd">@Store.T("shortcuts.undo")</span><text>@Store.T("shortcuts.undo.hint")</text></div>
+                            <div class="shortcut-row"><span class="kbd">@Store.T("shortcuts.cancelDrag")</span><text>@Store.T("shortcuts.cancelDrag.hint")</text></div>
                             <div class="shortcut-row"><span class="kbd">@Store.T("shortcuts.tabClose")</span><text>@Store.T("shortcuts.tabClose.hint")</text></div>
                         </div>
                     </div>

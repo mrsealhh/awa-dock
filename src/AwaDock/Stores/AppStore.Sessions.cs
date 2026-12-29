@@ -426,6 +426,8 @@ public sealed partial class AppStore
 
         new("theme.toggle", "切换主题（浅色 / 深色）", "在浅色晴空与深色午夜之间切换", "外观", "sun", "theme dark light zhuti shense qianse"),
         new("layout.reset", "恢复默认布局", "回到左右并排双会话 + 右侧改动面板", "外观", "refresh", "reset layout default huifu moren buju"),
+        new("layout.undo", "撤销布局", "回到上一步布局（Ctrl+Z）", "布局", "undo", "undo layout history ctrl z chexiao buju"),
+        new("layout.redo", "重做布局", "恢复刚撤销的布局（Ctrl+Shift+Z / Ctrl+Y）", "布局", "redo", "redo layout history ctrl shift z y chongzuo buju"),
 
         new("layout.single", "切换布局：单窗", "把可见窗口放入单个分区", "布局", "layout-single", "layout single danchuang buju"),
         new("layout.cols2", "切换布局：左右分屏", "两列并排", "布局", "layout-cols2", "layout columns2 split zuoyou pingmu buju"),
@@ -495,6 +497,7 @@ public sealed partial class AppStore
     public bool ExecutePaletteCommand(string id)
     {
         if (string.IsNullOrWhiteSpace(id)) return false;
+        if (!IsPaletteCommandEnabled(id)) return false;
         ClosePalette();
         switch (id)
         {
@@ -526,6 +529,10 @@ public sealed partial class AppStore
             case "layout.reset":
                 ResetLayout();
                 return true;
+            case "layout.undo":
+                return UndoLayout();
+            case "layout.redo":
+                return RedoLayout();
             case "layout.single":
                 ApplyLayout(StageLayout.Single);
                 return true;

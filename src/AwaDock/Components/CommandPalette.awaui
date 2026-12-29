@@ -59,7 +59,7 @@
                         <div class="palette-section-label"><text>@Store.T("palette.section.quick")</text></div>
                         @foreach (var cmd in Store.QuickPaletteCommands())
                         {
-                            <div @key="cmd.Id" class="@CmdClass(cmd, true)" role="button" tabindex="0" title="@Store.LocalizeCommandHint(cmd)" @onclick="() => Store.ExecutePaletteCommand(cmd.Id)">
+                            <div @key="cmd.Id" class="@CmdClass(cmd, true)" role="button" tabindex="0" aria-disabled="@CmdAriaDisabled(cmd)" title="@Store.LocalizeCommandHint(cmd)" @onclick="() => Store.ExecutePaletteCommand(cmd.Id)">
                                 <span class="palette-row-ico"><AppIcon Name="@cmd.Icon" Class="ic-sm" /></span>
                                 <div class="palette-row-copy">
                                     <div class="palette-row-head">
@@ -120,7 +120,7 @@
                     {
                         @foreach (var cmd in commands)
                         {
-                            <div @key="cmd.Id" class="@CmdClass(cmd, false)" role="button" tabindex="0" title="@Store.LocalizeCommandHint(cmd)" @onclick="() => Store.ExecutePaletteCommand(cmd.Id)">
+                            <div @key="cmd.Id" class="@CmdClass(cmd, false)" role="button" tabindex="0" aria-disabled="@CmdAriaDisabled(cmd)" title="@Store.LocalizeCommandHint(cmd)" @onclick="() => Store.ExecutePaletteCommand(cmd.Id)">
                                 <span class="palette-row-ico"><AppIcon Name="@cmd.Icon" Class="ic-sm" /></span>
                                 <div class="palette-row-copy">
                                     <div class="palette-row-head">
@@ -185,8 +185,13 @@
     string CmdClass(PaletteCommand cmd, bool quick)
     {
         string slug = cmd.Id.Replace('.', '-').Replace(' ', '-');
-        return "palette-row palette-command-row cmd-" + slug + (quick ? " palette-quick-row" : "");
+        bool enabled = Store.IsPaletteCommandEnabled(cmd.Id);
+        return "palette-row palette-command-row cmd-" + slug +
+            (quick ? " palette-quick-row" : "") +
+            (enabled ? "" : " is-disabled");
     }
+
+    string CmdAriaDisabled(PaletteCommand cmd) => Store.IsPaletteCommandEnabled(cmd.Id) ? "false" : "true";
 
     string HitClass(SessionSearchHit hit)
     {
