@@ -272,21 +272,47 @@
                 </div>
             </div>
         }
-        @if (CommandSuggestions() is { Count: > 0 } cmds)
+        @if (SlashSuggestionRows() is { Count: > 0 } rows)
         {
             <div class="cmd-suggest">
                 <div class="cmd-suggest-head">
-                    <text class="cmd-suggest-title">@Store.T("chat.cmd.slash")</text>
-                    <span class="cmd-suggest-count"><text>@Store.FormatT("chat.cmd.count", cmds.Count)</text></span>
+                    <text class="cmd-suggest-title">@SuggestionTitle()</text>
+                    <span class="cmd-suggest-count"><text>@Store.FormatT("chat.cmd.count", rows.Count)</text></span>
                 </div>
                 <div class="cmd-suggest-list">
-                    @foreach (var cmd in cmds)
+                    @foreach (var row in rows)
                     {
-                        <div @key="cmd.Name" class="cmd-suggest-item" role="button" tabindex="0" @onclick="() => UseCommand(cmd.Name)">
-                            <text class="cmd-suggest-name">/@cmd.Name</text>
-                            @if (!string.IsNullOrWhiteSpace(cmd.Description))
+                        <div @key="row.Key" class="@SuggestionRowClass(row)" role="button" tabindex="0" @onclick="() => UseSuggestionRow(row)">
+                            @if (row.IsParam)
                             {
-                                <text class="cmd-suggest-desc">@cmd.Description</text>
+                                <span class="cmd-suggest-index"><text>@row.IndexLabel</text></span>
+                                <div class="cmd-suggest-param-copy">
+                                    <text class="cmd-suggest-name">@row.Label</text>
+                                    @if (row.Description.Length > 0)
+                                    {
+                                        <text class="cmd-suggest-desc">@row.Description</text>
+                                    }
+                                </div>
+                                @if (row.Current)
+                                {
+                                    <span class="cmd-suggest-current"><AppIcon Name="check" Class="ic-xs" /><text>@Store.T("chat.cmd.current")</text></span>
+                                }
+                                @if (row.Badge.Length > 0)
+                                {
+                                    <span class="cmd-suggest-badge is-builtin"><text>@row.Badge</text></span>
+                                }
+                            }
+                            else
+                            {
+                                <text class="cmd-suggest-name">@row.Label</text>
+                                @if (!string.IsNullOrWhiteSpace(row.Description))
+                                {
+                                    <text class="cmd-suggest-desc">@row.Description</text>
+                                }
+                                @if (row.Badge.Length > 0)
+                                {
+                                    <span class="@("cmd-suggest-badge " + (row.BuiltIn ? "is-builtin" : "is-agent"))"><text>@row.Badge</text></span>
+                                }
                             }
                         </div>
                     }
@@ -302,12 +328,9 @@
                     <text class="composer-backend-model">@Session.Model.Value</text>
                     <AppIcon Name="chevron-down" Class="ic-xs" />
                 </div>
-                @if (Session.Commands.Value.Count > 0)
-                {
-                    <div class="@("composer-slash-btn" + (SlashActive() ? " is-on" : ""))" role="button" tabindex="0" title="@Store.T("chat.slash.insert.title")" @onclick="OpenCommands">
-                        <text>/</text>
-                    </div>
-                }
+                <div class="@("composer-slash-btn" + (SlashActive() ? " is-on" : ""))" role="button" tabindex="0" title="@Store.T("chat.slash.insert.title")" @onclick="OpenCommands">
+                    <text>/</text>
+                </div>
                 <span class="composer-grow"></span>
                 <text class="composer-hint">@Store.T("chat.hint")</text>
                 @if (Session.Status.Value == SessionStatus.Running)
@@ -335,6 +358,8 @@
 
     readonly State<string> _draft = new(string.Empty);
     readonly State<string> _openConfigId = new(string.Empty);
+    readonly State<int> _suggestMove = new(-1);
+    readonly State<bool> _suggestClosed = new(false);
     readonly Ref<Element> _scrollRef = new();
     IDisposable? _itemsSub;
     int _seenCount = -1;
@@ -515,44 +540,218 @@
         _ = Store.SetAcpConfigOptionAsync(Session, opt.Id, value);
     }
 
+    sealed record SlashSuggestionRow(
+        int Order,
+        string Key,
+        bool IsParam,
+        string Label,
+        string IndexLabel,
+        string Description,
+        string Badge,
+        bool BuiltIn,
+        bool Current,
+        string InsertText,
+        string SendText,
+        bool FillOnly);
+
+    static int FirstWhitespace(string text, int from)
+    {
+        for (int i = from; i < text.Length; i++)
+        {
+            if (char.IsWhiteSpace(text[i])) return i;
+        }
+        return -1;
+    }
+
     bool SlashActive()
     {
         string d = _draft.Value ?? string.Empty;
-        if (!d.StartsWith('/')) return false;
-        string rest = d.Length > 1 ? d[1..] : string.Empty;
-        return rest.IndexOfAny([' ', '\t', '\n', '\r']) < 0;
+        if (!d.StartsWith('/') || _suggestClosed.Value) return false;
+        return FirstWhitespace(d, 1) < 0 || SlashSuggestionRows().Count > 0;
     }
 
-    IReadOnlyList<AcpAvailableCommand> CommandSuggestions()
+    IReadOnlyList<SlashSuggestionRow> SlashSuggestionRows()
     {
-        if (!SlashActive()) return Array.Empty<AcpAvailableCommand>();
-        var all = Session.Commands.Value;
-        if (all.Count == 0) return Array.Empty<AcpAvailableCommand>();
+        if (_suggestClosed.Value) return Array.Empty<SlashSuggestionRow>();
         string d = _draft.Value ?? string.Empty;
-        string prefix = d.Length > 1 ? d[1..].Trim() : string.Empty;
-        var list = new List<AcpAvailableCommand>(8);
-        foreach (var cmd in all)
+        if (!d.StartsWith('/')) return Array.Empty<SlashSuggestionRow>();
+        int ws = FirstWhitespace(d, 1);
+        if (ws >= 0) return ParamSuggestions(d, ws);
+        string prefix = d.Length > 1 ? d[1..] : string.Empty;
+        if (prefix.IndexOf('/') >= 0 || prefix.IndexOf('\\') >= 0) return Array.Empty<SlashSuggestionRow>();
+
+        var rows = new List<SlashSuggestionRow>(12);
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var def in SlashCommands.All)
         {
-            if (prefix.Length > 0 && !cmd.Name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) continue;
-            list.Add(cmd);
-            if (list.Count >= 8) break;
+            seen.Add(def.Name);
+            if (prefix.Length > 0 && !def.Name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) continue;
+            string args = def.ArgsHint.Length > 0 ? Store.T(def.ArgsKey) : string.Empty;
+            string summary = Store.T(def.SummaryKey);
+            string desc = args.Length > 0 ? args + " · " + summary : summary;
+            string insert = "/" + def.Name + " ";
+            rows.Add(new SlashSuggestionRow(rows.Count, "cmd:local:" + def.Name, false, "/" + def.Name,
+                string.Empty, desc, Store.T("chat.cmd.badge.builtin"), true, false, insert, insert, false));
         }
-        return list;
+        int agentAdded = 0;
+        int agentIndex = 0;
+        foreach (var cmd in Session.Commands.Value)
+        {
+            if (cmd is null || string.IsNullOrWhiteSpace(cmd.Name)) continue;
+            string name = cmd.Name.Trim();
+            if (!seen.Add(name)) continue;
+            if (prefix.Length > 0 && !name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) continue;
+            string insert = "/" + name + " ";
+            rows.Add(new SlashSuggestionRow(rows.Count,
+                "cmd:agent:" + agentIndex.ToString(CultureInfo.InvariantCulture) + ":" + name, false,
+                "/" + name, string.Empty, cmd.Description ?? string.Empty, Store.T("chat.cmd.badge.agent"), false, false,
+                insert, insert, false));
+            agentAdded++;
+            agentIndex++;
+            if (agentAdded >= 12 || rows.Count >= 24) break;
+        }
+        return rows;
+    }
+
+    IReadOnlyList<SlashSuggestionRow> ParamSuggestions(string d, int ws)
+    {
+        string cmd = ws > 1 ? d[1..ws].ToLowerInvariant() : string.Empty;
+        if (cmd is not ("model" or "mode" or "thinking" or "session")) return Array.Empty<SlashSuggestionRow>();
+        string rawArg = d[(ws + 1)..];
+        if (rawArg.IndexOf('\n') >= 0 || rawArg.IndexOf('\r') >= 0) return Array.Empty<SlashSuggestionRow>();
+        if (cmd == "session") return SessionParamSuggestions(rawArg);
+
+        var kind = cmd switch
+        {
+            "model" => AcpConfigOptionKind.Model,
+            "mode" => AcpConfigOptionKind.Mode,
+            _ => AcpConfigOptionKind.Thinking,
+        };
+        var opt = SlashConfigOptions.Find(Session.ConfigOptions.Value, kind);
+        if (opt is null || opt.Options is null || opt.Options.Count == 0) return Array.Empty<SlashSuggestionRow>();
+
+        string query = rawArg.Trim();
+        var rows = new List<SlashSuggestionRow>();
+        for (int i = 0; i < opt.Options.Count; i++)
+        {
+            var v = opt.Options[i];
+            if (v is null) continue;
+            string value = v.Value ?? string.Empty;
+            string name = string.IsNullOrWhiteSpace(v.Name) ? value : v.Name;
+            string desc = v.Description ?? string.Empty;
+            string indexText = (i + 1).ToString(CultureInfo.InvariantCulture);
+            if (query.Length > 0 && !MatchesParam(value, name, desc, indexText, query)) continue;
+            bool current = string.Equals(value, opt.CurrentValue, StringComparison.OrdinalIgnoreCase);
+            var parts = new List<string>();
+            if (!string.Equals(name, value, StringComparison.Ordinal)) parts.Add(value);
+            if (desc.Length > 0) parts.Add(desc);
+            string description = string.Join(" · ", parts);
+            string send = "/" + cmd + " " + value;
+            rows.Add(new SlashSuggestionRow(rows.Count, "param:" + cmd + ":" + i.ToString(CultureInfo.InvariantCulture),
+                true, name, indexText + ".", description, string.Empty, true, current, send, send, false));
+        }
+        return rows;
+    }
+
+    IReadOnlyList<SlashSuggestionRow> SessionParamSuggestions(string rawArg)
+    {
+        for (int i = 0; i < rawArg.Length; i++)
+        {
+            if (char.IsWhiteSpace(rawArg[i])) return Array.Empty<SlashSuggestionRow>();
+        }
+        string query = rawArg.Trim();
+        var rows = new List<SlashSuggestionRow>();
+        foreach (var sub in SlashCommands.SessionSubcommands)
+        {
+            if (query.Length > 0 && !sub.Name.StartsWith(query, StringComparison.OrdinalIgnoreCase)) continue;
+            bool needsArgs = sub.AcceptsArguments;
+            string send = "/session " + sub.Name + (needsArgs ? " " : string.Empty);
+            rows.Add(new SlashSuggestionRow(rows.Count, "param:session:" + sub.Name, true, sub.Name, string.Empty,
+                Store.T(sub.SummaryKey), string.Empty, true, false, send, send, needsArgs));
+        }
+        return rows;
+    }
+
+    static bool MatchesParam(string value, string name, string description, string indexText, string query) =>
+        value.IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0 ||
+        name.IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0 ||
+        description.IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0 ||
+        indexText.Equals(query, StringComparison.OrdinalIgnoreCase);
+
+    string SuggestionTitle()
+    {
+        string d = _draft.Value ?? string.Empty;
+        if (d.StartsWith('/'))
+        {
+            int ws = FirstWhitespace(d, 1);
+            if (ws > 0)
+            {
+                string cmd = d[1..ws].ToLowerInvariant();
+                if (cmd is "model" or "mode" or "thinking" or "session")
+                {
+                    string label = cmd switch
+                    {
+                        "model" => Store.T("chat.cfg.model"),
+                        "mode" => Store.T("chat.cfg.mode"),
+                        "thinking" => Store.T("chat.cfg.thought"),
+                        _ => Store.T("chat.cmd.subcommands"),
+                    };
+                    return Store.FormatT("chat.cmd.args.title", label);
+                }
+            }
+        }
+        return Store.T("chat.cmd.slash");
+    }
+
+    string SuggestionRowClass(SlashSuggestionRow row)
+    {
+        string cls = "cmd-suggest-item";
+        if (row.IsParam) cls += " cmd-suggest-param";
+        if (row.Current) cls += " is-current";
+        if (row.Order == _suggestMove.Value) cls += " is-selected";
+        return cls;
     }
 
     void OpenCommands()
     {
-        if (Session.Commands.Value.Count == 0) return;
         _openConfigId.Value = string.Empty;
+        _suggestClosed.Value = false;
+        _suggestMove.Value = -1;
         string d = _draft.Value ?? string.Empty;
         if (d.Trim().Length == 0) _draft.Value = "/";
         else if (!d.StartsWith('/')) _draft.Value = "/" + d;
     }
 
-    void UseCommand(string name)
+    void UseSuggestionRow(SlashSuggestionRow row)
     {
-        _draft.Value = "/" + name + " ";
         _openConfigId.Value = string.Empty;
+        _suggestMove.Value = -1;
+        if (row.FillOnly)
+        {
+            _draft.Value = row.SendText;
+            _suggestClosed.Value = false;
+            return;
+        }
+        if (row.IsParam)
+        {
+            _draft.Value = row.SendText;
+            SendDraft();
+            return;
+        }
+        _draft.Value = row.InsertText;
+        _suggestClosed.Value = false;
+    }
+
+    bool MoveSuggestion(int delta)
+    {
+        var rows = SlashSuggestionRows();
+        if (rows.Count == 0) return false;
+        int cur = _suggestMove.Value;
+        int next = cur < 0
+            ? (delta > 0 ? 0 : rows.Count - 1)
+            : (cur + delta + rows.Count) % rows.Count;
+        _suggestMove.Value = next;
+        return true;
     }
 
     void OnDraftInput(InputEvent e)
@@ -565,26 +764,63 @@
         }
         string next = e.Value ?? string.Empty;
         _draft.Value = next;
+        _suggestClosed.Value = false;
+        _suggestMove.Value = -1;
         if (next.StartsWith('/')) _openConfigId.Value = string.Empty;
     }
 
     void OnKeyDown(KeyEvent e)
     {
+        if (e.IsComposing) return;
+        if (e.Key is "Escape" or "Esc")
+        {
+            if (!_suggestClosed.Value && SlashSuggestionRows().Count > 0)
+            {
+                _suggestClosed.Value = true;
+                _suggestMove.Value = -1;
+                e.PreventDefault();
+            }
+            return;
+        }
+        if (e.Key == "ArrowDown" || e.PhysicalKey == PhysicalKey.ArrowDown)
+        {
+            if (MoveSuggestion(1)) e.PreventDefault();
+            return;
+        }
+        if (e.Key == "ArrowUp" || e.PhysicalKey == PhysicalKey.ArrowUp)
+        {
+            if (MoveSuggestion(-1)) e.PreventDefault();
+            return;
+        }
         if (e.Key != "Enter") return;
         if ((e.Modifiers & KeyModifiers.Shift) != 0) return;
         if ((e.Modifiers & KeyModifiers.Control) != 0) return;
-        if (e.IsComposing) return;
+        if (_suggestMove.Value >= 0)
+        {
+            var rows = SlashSuggestionRows();
+            if (rows.Count > 0)
+            {
+                e.PreventDefault();
+                int idx = Math.Clamp(_suggestMove.Value, 0, rows.Count - 1);
+                _suggestMove.Value = -1;
+                UseSuggestionRow(rows[idx]);
+                return;
+            }
+        }
         SendDraft();
     }
 
     void SendDraft()
     {
-        if (Session.Status.Value == SessionStatus.Running) return;
         string text = _draft.Value.Trim();
         if (text.Length == 0) return;
+        var parsed = SlashCommands.Parse(text);
+        if (Session.Status.Value == SessionStatus.Running && !parsed.IsLocal) return;
         _justSent = true;
         _draft.Value = string.Empty;
         _openConfigId.Value = string.Empty;
+        _suggestClosed.Value = false;
+        _suggestMove.Value = -1;
         Store.Send(Session, text);
         _seenCount = -1;
         Root?.RequestAfterLayout(() =>

@@ -87,7 +87,15 @@ public sealed partial class AppStore
     public void Send(ChatSession s, string raw)
     {
         string text = (raw ?? string.Empty).Trim();
-        if (text.Length == 0 || s.Status.Value == SessionStatus.Running) return;
+        if (text.Length == 0) return;
+        // 本地斜杠命令必须在 Running 拦截与用户气泡/标题/回合逻辑之前处理，运行中是否允许由命令定义决定。
+        var slash = SlashCommands.Parse(text);
+        if (slash.IsLocal)
+        {
+            _ = ExecuteLocalSlashCommandAsync(s, slash);
+            return;
+        }
+        if (s.Status.Value == SessionStatus.Running) return;
         if (s.Title.Value is "新会话" or "")
         {
             string title = MakeTitle(text);
