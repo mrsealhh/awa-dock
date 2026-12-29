@@ -15,13 +15,25 @@ namespace AwaDock.Desktop.Services;
 /// 桌面端宿主：真正启动本机 Agent CLI（opencode / claude / codex）与 PowerShell 命令，
 /// 逐行解析 JSONL / stream-json 事件，通过回调实时回流到共享 UI 核心。
 /// </summary>
-public sealed partial class DesktopHostServices : IHostServices
+public sealed partial class DesktopHostServices : IHostServices, IAcpConnectionControlHost, IDisposable
 {
     public string HostName => "Desktop";
     public bool CanRunProcesses => true;
     public string DefaultWorkspace => Environment.CurrentDirectory;
 
     readonly UpdateService _updates = new();
+    readonly AcpConnectionManager _acpConnections = new();
+    int _acpExitHookRegistered;
+
+    public DesktopHostServices()
+    {
+        // 退出时尽力终止本进程拉起的 ACP Agent，避免遗留孤儿进程；每个宿主实例只注册一次。
+        if (Interlocked.Exchange(ref _acpExitHookRegistered, 1) == 0)
+        {
+            try { AppDomain.CurrentDomain.ProcessExit += OnDesktopProcessExit; } catch { }
+        }
+    }
+
     public bool SupportsAutoUpdate => true;
 
     public Task<UpdateCheckResult> CheckForUpdatesAsync(string currentVersion, CancellationToken ct) =>
@@ -36,6 +48,7 @@ public sealed partial class DesktopHostServices : IHostServices
     public void ExitForRestart()
     {
         // 优先让更新助手在旧进程退出后接管；先刷新偏好并正常退出。
+        DisposeAcpConnections();
         _updates.ExitForRestart();
     }
 
@@ -125,66 +138,6 @@ public sealed partial class DesktopHostServices : IHostServices
             AgentEventParser.BackendCodex => IsOnPath("codex-acp"),
             _ => false,
         };
-    }
-
-    async Task RunAcpTurnAsync(AgentRunRequest request, Action<AgentEvent> onEvent, CancellationToken ct)
-    {
-        string cwd = Directory.Exists(request.Workspace) ? Path.GetFullPath(request.Workspace) : Environment.CurrentDirectory;
-        await using var client = AcpProcessClient.Start(request.BackendId, cwd, onEvent, request.PermissionHandler);
-        var info = await client.InitializeAsync(ct).ConfigureAwait(false);
-        var setup = await client.OpenSessionAsync(info, request.ExternalSessionId, ct).ConfigureAwait(false);
-        client.AttachSession(setup.SessionId);
-        string model = setup.ModelDisplay;
-        if (model.Length == 0 && string.IsNullOrWhiteSpace(request.ExternalSessionId))
-            model = info.DisplayName + (info.AgentVersion.Length > 0 ? " " + info.AgentVersion : string.Empty);
-        onEvent(new AgentEvent(AgentEventKind.SessionInit, ExternalSessionId: setup.SessionId, Model: model, ConfigOptions: setup.ConfigOptions));
-        var outcome = await client.PromptAsync(setup.SessionId, request.Prompt, ct).ConfigureAwait(false);
-        // OpenCode 的子 Agent 可能在 prompt 响应之后继续输出并回流结果：等它们安静下来再结束本轮。
-        await client.WaitForQuiescenceAsync(ct).ConfigureAwait(false);
-        onEvent(new AgentEvent(AgentEventKind.Done,
-            Text: outcome.IsError ? "Agent 拒绝继续（" + outcome.StopReason + "）" : string.Empty,
-            IsError: outcome.IsError));
-    }
-
-    /// <summary>
-    /// 切换已有 ACP 会话的配置项：短暂拉起同一后端进程并恢复会话，发送 session/set_config_option，
-    /// 返回 Agent 下发的完整 configOptions 后立即关闭进程。
-    /// </summary>
-    public async Task<AcpConfigChangeResult> SetAcpConfigOptionAsync(string backendId, string workspace, string sessionId, string configId, string value, CancellationToken ct)
-    {
-        if (string.IsNullOrWhiteSpace(sessionId))
-            return new AcpConfigChangeResult(false, Array.Empty<AcpConfigOption>(), "会话尚未建立，请先发送一条消息");
-        if (!UseAcp(backendId))
-            return new AcpConfigChangeResult(false, Array.Empty<AcpConfigOption>(), "当前后端不支持 ACP 会话配置");
-        string cwd = Directory.Exists(workspace) ? Path.GetFullPath(workspace) : Environment.CurrentDirectory;
-        try
-        {
-            await using var client = AcpProcessClient.Start(backendId, cwd, _ => { });
-            var info = await client.InitializeAsync(ct).ConfigureAwait(false);
-            var setup = await client.ResumeSessionAsync(info, sessionId, ct).ConfigureAwait(false);
-            if (setup is null)
-                return new AcpConfigChangeResult(false, Array.Empty<AcpConfigOption>(), "无法恢复会话，请重新发送一条消息后再试");
-            var result = await client.SetConfigOptionAsync(setup.SessionId, configId, value, ct).ConfigureAwait(false);
-            if (result.Ok && result.ConfigOptions.Count == 0 && setup.ConfigOptions.Count > 0)
-            {
-                // 某些 Agent 不在 set_config_option 结果里回传配置列表：本地按恢复时的列表补齐当前值。
-                var patched = new List<AcpConfigOption>(setup.ConfigOptions.Count);
-                foreach (var opt in setup.ConfigOptions)
-                {
-                    patched.Add(string.Equals(opt.Id, configId, StringComparison.Ordinal) ? opt with { CurrentValue = value } : opt);
-                }
-                return new AcpConfigChangeResult(true, patched, string.Empty);
-            }
-            return result;
-        }
-        catch (OperationCanceledException)
-        {
-            return new AcpConfigChangeResult(false, Array.Empty<AcpConfigOption>(), "已取消切换配置");
-        }
-        catch (Exception ex)
-        {
-            return new AcpConfigChangeResult(false, Array.Empty<AcpConfigOption>(), "切换配置失败：" + ex.Message);
-        }
     }
 
     public async Task RunAgentAsync(AgentRunRequest request, Action<AgentEvent> onEvent, CancellationToken ct)

@@ -48,7 +48,7 @@ public sealed class AcpProcessClient : IAsyncDisposable
     readonly StreamWriter _stdin;
     readonly StreamReader _stdout;
     readonly StreamReader _stderr;
-    readonly Action<AgentEvent> _onEvent;
+    volatile Action<AgentEvent> _onEvent;
     readonly string _workspace;
     readonly string _rootPath;
     readonly object _writeLock = new();
@@ -60,9 +60,10 @@ public sealed class AcpProcessClient : IAsyncDisposable
     const long MaxReadTextFileBytes = 4 * 1024 * 1024;
     readonly Task _readLoop;
     readonly Task _stderrLoop;
-    readonly Func<AgentPermissionRequest, CancellationToken, Task<AgentPermissionDecision>>? _permissionHandler;
+    volatile Func<AgentPermissionRequest, CancellationToken, Task<AgentPermissionDecision>>? _permissionHandler;
     readonly CancellationTokenSource _lifetime = new();
     volatile AcpSessionMapper? _mapper;
+    AcpInitializeInfo? _initializeInfo;
     string _rootSessionId = string.Empty;
     bool _supportsChildUpdates;
     int _nextId;
@@ -70,6 +71,8 @@ public sealed class AcpProcessClient : IAsyncDisposable
     CancellationToken _turnToken;
     volatile bool _suppressUpdates;
     int _disposed;
+    int _broken;
+    int _readLoopEnded;
 
     AcpProcessClient(
         Process process,
@@ -87,6 +90,43 @@ public sealed class AcpProcessClient : IAsyncDisposable
         _stderr = process.StandardError;
         _readLoop = Task.Run(ReadLoopAsync);
         _stderrLoop = Task.Run(StderrLoopAsync);
+    }
+
+    /// <summary>连接是否仍可继续收发：未释放、读写未失败、读取循环未结束且进程仍在运行。</summary>
+    public bool IsAlive
+    {
+        get
+        {
+            if (Volatile.Read(ref _disposed) != 0) return false;
+            if (Volatile.Read(ref _broken) != 0) return false;
+            if (Volatile.Read(ref _readLoopEnded) != 0) return false;
+            try
+            {
+                return !_process.HasExited;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+    }
+
+    /// <summary>是否已完成 initialize 握手（缓存的连接复用时应跳过重复 initialize）。</summary>
+    public bool IsInitialized => Volatile.Read(ref _initializeInfo) is not null;
+
+    /// <summary>最近一次 initialize 协商结果；未初始化时为 null。</summary>
+    public AcpInitializeInfo? InitializeInfo => Volatile.Read(ref _initializeInfo);
+
+    /// <summary>stderr 尾部摘要（截断），仅用于错误说明，不回显提示词。</summary>
+    public string StderrSummary => StderrTail();
+
+    /// <summary>绑定当前回合的事件与权限回调；复用连接时每个新回合需重新绑定。</summary>
+    public void BindTurnCallbacks(
+        Action<AgentEvent> onEvent,
+        Func<AgentPermissionRequest, CancellationToken, Task<AgentPermissionDecision>>? permissionHandler)
+    {
+        _onEvent = onEvent ?? (_ => { });
+        _permissionHandler = permissionHandler;
     }
 
     public static AcpProcessClient Start(
@@ -180,12 +220,38 @@ public sealed class AcpProcessClient : IAsyncDisposable
     async Task SendRawAsync(string json)
     {
         if (Volatile.Read(ref _disposed) != 0) throw new ObjectDisposedException(nameof(AcpProcessClient));
-        lock (_writeLock)
+        if (Volatile.Read(ref _broken) != 0) throw new InvalidOperationException("ACP 连接已断开。");
+        try
         {
-            _stdin.WriteLine(json);
-            _stdin.Flush();
+            lock (_writeLock)
+            {
+                _stdin.WriteLine(json);
+                _stdin.Flush();
+            }
+        }
+        catch (Exception ex) when (ex is IOException or ObjectDisposedException or InvalidOperationException)
+        {
+            Volatile.Write(ref _broken, 1);
+            throw new InvalidOperationException("ACP 连接已断开，无法发送请求。", ex);
         }
         await Task.CompletedTask;
+    }
+
+    void SendCancelBestEffort(string sessionId)
+    {
+        if (Volatile.Read(ref _disposed) != 0 || Volatile.Read(ref _broken) != 0) return;
+        try
+        {
+            lock (_writeLock)
+            {
+                _stdin.WriteLine(AcpProtocol.CancelNotification(sessionId));
+                _stdin.Flush();
+            }
+        }
+        catch
+        {
+            Volatile.Write(ref _broken, 1);
+        }
     }
 
     async Task<RpcReply> RequestAsync(string method, Func<int, string> build, CancellationToken ct, int timeoutSeconds = 30)
@@ -206,6 +272,8 @@ public sealed class AcpProcessClient : IAsyncDisposable
 
     public async Task<AcpInitializeInfo> InitializeAsync(CancellationToken ct)
     {
+        var cached = Volatile.Read(ref _initializeInfo);
+        if (cached is not null) return cached;
         var reply = await RequestAsync("initialize",
             id => AcpProtocol.InitializeRequest(id, "awadock", "AwaDock", "2.5.0"), ct, 30).ConfigureAwait(false);
         ThrowIfError("initialize", reply);
@@ -213,6 +281,7 @@ public sealed class AcpProcessClient : IAsyncDisposable
         if (info.ProtocolVersion != 0 && info.ProtocolVersion != AcpProtocol.ProtocolVersion)
             throw new InvalidOperationException($"Agent 返回了不支持的 ACP 协议版本 {info.ProtocolVersion}（客户端支持 {AcpProtocol.ProtocolVersion}）。");
         _supportsChildUpdates = info.SupportsSubagents;
+        Volatile.Write(ref _initializeInfo, info);
         return info;
     }
 
@@ -314,25 +383,27 @@ public sealed class AcpProcessClient : IAsyncDisposable
         }
     }
 
-    /// <summary>发送一轮 prompt，结束（end_turn 等）时返回；取消时发送 session/cancel 并最终抛 OperationCanceledException。</summary>
+    /// <summary>
+    /// 发送一轮 prompt，结束（end_turn 等）时返回；取消时发送 session/cancel 并在宽限期内等待 Agent 正常收尾，
+    /// 只有超过宽限仍未结束时才强制终止进程并最终抛 OperationCanceledException。
+    /// </summary>
     public async Task<AcpPromptOutcome> PromptAsync(string sessionId, string text, CancellationToken ct)
     {
+        if (ct.IsCancellationRequested)
+            throw new OperationCanceledException("已停止本轮生成。", ct);
         int id = NextId();
         var tcs = new TaskCompletionSource<RpcReply>(TaskCreationOptions.RunContinuationsAsynchronously);
         _pending[id] = tcs;
         _turnToken = ct;
+        int cancelSent = 0;
+        using var reg = ct.Register(() =>
+        {
+            if (Interlocked.Exchange(ref cancelSent, 1) == 0)
+                SendCancelBestEffort(sessionId);
+        });
         try
         {
             await SendRawAsync(AcpProtocol.PromptRequest(id, sessionId, text)).ConfigureAwait(false);
-            using var reg = ct.Register(() =>
-            {
-                try { _ = SendRawAsync(AcpProtocol.CancelNotification(sessionId)); } catch { }
-                _ = Task.Run(async () =>
-                {
-                    await Task.Delay(3000).ConfigureAwait(false);
-                    if (!tcs.Task.IsCompleted) Kill();
-                });
-            });
             RpcReply reply;
             try
             {
@@ -340,9 +411,29 @@ public sealed class AcpProcessClient : IAsyncDisposable
             }
             catch (OperationCanceledException)
             {
-                // 给 Agent 一点时间回送 cancelled / 收尾更新；超时由上面的定时器回收进程。
-                try { await tcs.Task.WaitAsync(TimeSpan.FromMilliseconds(2600)).ConfigureAwait(false); } catch { }
-                throw;
+                if (Interlocked.Exchange(ref cancelSent, 1) == 0)
+                    SendCancelBestEffort(sessionId);
+                // 宽限期内若 Agent 正常回送 cancelled / result，则保留连接；只有超时才强制终止，避免僵尸进程。
+                bool settled = false;
+                try
+                {
+                    await tcs.Task.WaitAsync(AcpConnectionPolicy.CancelGracePeriod).ConfigureAwait(false);
+                    settled = true;
+                }
+                catch (TimeoutException)
+                {
+                }
+                catch (Exception)
+                {
+                    // 进程退出 / 读取循环结束导致 pending 失败：无需再 kill，由上层淘汰连接。
+                    settled = true;
+                }
+                if (!settled)
+                {
+                    Kill();
+                    throw new OperationCanceledException("已停止本轮生成：Agent 未在宽限期内结束，连接已重置。", ct);
+                }
+                throw new OperationCanceledException("Agent 已取消本轮生成。", ct);
             }
             Touch();
             ThrowIfError("session/prompt", reply);
@@ -440,6 +531,7 @@ public sealed class AcpProcessClient : IAsyncDisposable
         }
         finally
         {
+            Volatile.Write(ref _readLoopEnded, 1);
             string stderr = StderrTail();
             string reason = stderr.Length > 0 ? "ACP 进程已结束：" + stderr : "ACP 进程已结束（stdout 关闭）。";
             FailPending(new InvalidOperationException(reason));
@@ -791,24 +883,54 @@ public sealed class AcpProcessClient : IAsyncDisposable
 
     void Kill()
     {
+        Volatile.Write(ref _broken, 1);
         try { if (!_process.HasExited) _process.Kill(entireProcessTree: true); } catch { }
     }
 
     public async ValueTask DisposeAsync()
     {
         if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
+        Volatile.Write(ref _broken, 1);
         try { _lifetime.Cancel(); } catch { }
         try { _stdin.Close(); } catch { }
         try
         {
             if (!_process.HasExited)
-                await _process.WaitForExitAsync().WaitAsync(TimeSpan.FromMilliseconds(600)).ConfigureAwait(false);
+                await _process.WaitForExitAsync().WaitAsync(AcpConnectionPolicy.GracefulShutdownTimeout).ConfigureAwait(false);
+        }
+        catch
+        {
+        }
+        try
+        {
+            if (!_process.HasExited)
+            {
+                Kill();
+                try { await _process.WaitForExitAsync().WaitAsync(TimeSpan.FromMilliseconds(300)).ConfigureAwait(false); } catch { }
+            }
         }
         catch
         {
             Kill();
         }
-        try { if (!_process.HasExited) Kill(); } catch { }
+        try { await Task.WhenAny(Task.WhenAll(_readLoop, _stderrLoop), Task.Delay(200)).ConfigureAwait(false); } catch { }
+        try { _stdin.Dispose(); } catch { }
+        try { _stdout.Dispose(); } catch { }
+        try { _stderr.Dispose(); } catch { }
+        try { _process.Dispose(); } catch { }
+    }
+
+    /// <summary>同步尽力终止进程与标准流，用于进程退出 / 宿主释放等不能等待异步清理的路径。</summary>
+    public void Terminate()
+    {
+        if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
+        Volatile.Write(ref _broken, 1);
+        try { _lifetime.Cancel(); } catch { }
+        try { _stdin.Close(); } catch { }
+        try { if (!_process.HasExited) _process.Kill(entireProcessTree: true); } catch { }
+        try { _stdin.Dispose(); } catch { }
+        try { _stdout.Dispose(); } catch { }
+        try { _stderr.Dispose(); } catch { }
         try { _process.Dispose(); } catch { }
     }
 }
