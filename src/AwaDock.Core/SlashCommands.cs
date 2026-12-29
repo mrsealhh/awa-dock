@@ -47,6 +47,10 @@ public static class SlashCommands
             ["new", "create", "reset", "xinjian", "新建"], AllowWhileRunning: true),
         new("stop", string.Empty, "slash.cmd.stop.summary",
             ["stop", "cancel", "abort", "tingzhi", "停止"], AllowWhileRunning: true),
+        new("retry", string.Empty, "slash.cmd.retry.summary",
+            ["retry", "again", "resend", "chongshi", "重试"], AllowWhileRunning: false),
+        new("reconnect", string.Empty, "slash.cmd.reconnect.summary",
+            ["reconnect", "resume", "connection", "chonglian", "重连", "重新连接"], AllowWhileRunning: false),
         new("help", string.Empty, "slash.cmd.help.summary",
             ["help", "commands", "shortcuts", "bangzhu", "帮助"], AllowWhileRunning: true),
     ];

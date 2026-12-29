@@ -83,9 +83,9 @@ public sealed class SlashCommandsTests
     public void Catalog_ContainsAllBuiltIns_WithLocalizedKeysAndRunningRules()
     {
         var names = SlashCommands.All.Select(d => d.Name).ToArray();
-        Assert.Equal(["model", "mode", "thinking", "session", "new", "stop", "help"], names);
-        Assert.DoesNotContain("retry", names);
-        Assert.DoesNotContain("reconnect", names);
+        Assert.Equal(["model", "mode", "thinking", "session", "new", "stop", "retry", "reconnect", "help"], names);
+        Assert.Contains("retry", names);
+        Assert.Contains("reconnect", names);
 
         foreach (var def in SlashCommands.All)
         {
@@ -107,6 +107,8 @@ public sealed class SlashCommandsTests
         Assert.True(SlashCommands.Find("session")!.AllowWhileRunning);
         Assert.True(SlashCommands.Find("new")!.AllowWhileRunning);
         Assert.True(SlashCommands.Find("stop")!.AllowWhileRunning);
+        Assert.False(SlashCommands.Find("retry")!.AllowWhileRunning);
+        Assert.False(SlashCommands.Find("reconnect")!.AllowWhileRunning);
         Assert.True(SlashCommands.Find("help")!.AllowWhileRunning);
         Assert.Equal(["info", "rename", "archive", "export"], SlashCommands.SessionSubcommands.Select(s => s.Name));
         Assert.Contains("moxing", SlashCommands.Find("model")!.Keywords);

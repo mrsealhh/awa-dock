@@ -544,6 +544,40 @@ public sealed class SlashCommandTests
     }
 
     [Fact]
+    public void Retry_ReusesLastPromptWithoutAddingUserBubble_AndEmptyShowsNotice()
+    {
+        var (store, s, host) = MakeOpencodeSession();
+        store.Send(s, "/retry");
+        WaitUntil(() => LastNotice(s).Contains("无法重试"));
+        Assert.Equal(0, host.RunCalls);
+        Assert.DoesNotContain(s.Items.Value, i => i.Kind == ItemKind.User);
+
+        s.LastPrompt = "fix the flaky test";
+        s.Status.Value = SessionStatus.Error;
+        store.Send(s, "/retry");
+        WaitUntil(() => host.RunCalls == 1 && LastNotice(s).Contains("正在重试"));
+        Assert.Equal("fix the flaky test", host.LastRun!.Prompt);
+        Assert.DoesNotContain(s.Items.Value, i => i.Kind == ItemKind.User && i.Text == "fix the flaky test");
+        WaitUntil(() => s.Status.Value != SessionStatus.Running);
+    }
+
+    [Fact]
+    public void Reconnect_LegacyHostFallsBackWithNotice_AndRunningIsBlocked()
+    {
+        var (store, s, host) = MakeOpencodeSession();
+        store.Send(s, "/reconnect");
+        WaitUntil(() => LastNotice(s).Contains("下一次发送时将自动重连"));
+        Assert.Equal(0, host.RunCalls);
+
+        s.Status.Value = SessionStatus.Running;
+        int before = s.Items.Value.Count;
+        store.Send(s, "/reconnect");
+        WaitUntil(() => s.Items.Value.Count > before);
+        Assert.Contains("请等待本轮完成", LastNotice(s));
+        Assert.Equal(0, host.RunCalls);
+    }
+
+    [Fact]
     public void UnknownSlashAndNormalText_StillGoToAgent()
     {
         var (store, s, host) = MakeOpencodeSession(withConfig: false);

@@ -61,6 +61,16 @@ public sealed partial class AppStore
                 case "stop":
                     ExecuteStopSlash(s);
                     break;
+                case "retry":
+                    if (await RetryLastTurnAsync(s).ConfigureAwait(true))
+                        AppendSlashNotice(s, T("slash.retry.started"));
+                    else
+                        AppendSlashNotice(s, T("slash.retry.failed"));
+                    break;
+                case "reconnect":
+                    if (!await ReconnectSessionAsync(s).ConfigureAwait(true))
+                        AppendSlashNotice(s, T("slash.reconnect.failed"));
+                    break;
                 case "help":
                     AppendSlashNotice(s, BuildHelpText());
                     break;
