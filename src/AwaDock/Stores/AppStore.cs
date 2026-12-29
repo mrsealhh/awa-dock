@@ -76,6 +76,7 @@ public sealed partial class AppStore : IDisposable
     readonly object _termLock = new();
     bool _disposed;
     bool _gitRefreshing;
+    bool _gitRefreshPending;
 
     public AppStore()
     {
@@ -145,6 +146,9 @@ public sealed partial class AppStore : IDisposable
         if (prefs is not null)
             RestoreSessionsFromJson(prefs.GetString(SessionsPreferenceKey, string.Empty) ?? string.Empty);
 
+        // 加载项目注册表；首次启动（或旧版本升级）时自动登记当前工作区与已有会话的工作区。
+        InitializeProjects();
+
         // 恢复用户布局；演示宿主保留完整工作台首屏，真实宿主只在有会话时打开活动会话。
         DockState? restored = prefs is null ? null : DockJson.Deserialize(prefs.GetString(PrefDock, string.Empty));
         if (restored is not null)
@@ -195,6 +199,7 @@ public sealed partial class AppStore : IDisposable
             _prefs.SetString(PrefBackend, ActiveBackendId.Value);
             _prefs.SetString(PrefWorkspace, Workspace.Value);
             _prefs.SetString(PrefActiveChat, ActiveChatId.Value);
+            PersistProjects();
             SaveUpdatePreferences(_prefs);
         }
         catch
@@ -541,10 +546,7 @@ public sealed partial class AppStore : IDisposable
                     break;
                 case "--fresh": break;
                 case "--workspace" or "--project" when val is not null:
-                    Workspace.Value = val;
-                    _ = RefreshGitAsync();
-                    ResetWorkspaceFiles();
-                    ResetWorkspaceExtensions();
+                    OpenProjectFromStartArgs(val);
                     break;
                 case "--active" when val is not null && Session(val) is not null:
                     OpenChat(val);
@@ -623,39 +625,13 @@ public sealed partial class AppStore : IDisposable
             : "CLI 默认模型";
     }
 
-    public async Task PickWorkspaceAsync()
-    {
-        if (_host is null || !_host.CanRunProcesses)
-        {
-            ShowToast("当前在线预览不支持选择文件夹；桌面端可选择本机任意项目目录", "info");
-            return;
-        }
-        try
-        {
-            string? folder = await _host.PickFolderAsync();
-            if (string.IsNullOrWhiteSpace(folder)) return;
-            Workspace.Value = folder;
-            SavePrefs();
-            ShowToast("工作区已切换到 " + folder, "ok");
-            _ = RefreshGitAsync();
-            ResetWorkspaceFiles();
-            ResetWorkspaceExtensions();
-        }
-        catch (Exception ex)
-        {
-            ShowToast("选择文件夹失败：" + ex.Message, "warn");
-        }
-    }
+    public Task PickWorkspaceAsync() => AddProjectAsync();
 
     public void UseDefaultWorkspace()
     {
         string ws = _host?.DefaultWorkspace ?? Environment.CurrentDirectory;
         if (string.IsNullOrWhiteSpace(ws)) ws = Environment.CurrentDirectory;
-        Workspace.Value = ws;
-        SavePrefs();
-        _ = RefreshGitAsync();
-        ResetWorkspaceFiles();
-        ResetWorkspaceExtensions();
+        OpenProjectFromStartArgs(ws);
         ShowToast("工作区已重置为 " + ws, "ok");
     }
 
@@ -666,31 +642,42 @@ public sealed partial class AppStore : IDisposable
 
     async Task RefreshGitAsync()
     {
-        if (_gitRefreshing) return;
+        if (_gitRefreshing)
+        {
+            _gitRefreshPending = true;
+            return;
+        }
         _gitRefreshing = true;
+        string ws = Workspace.Value;
         try
         {
             GitLoading.Value = true;
-            string ws = Workspace.Value;
             if (_host is null || !_host.CanRunProcesses)
             {
                 // 无进程能力宿主（浏览器离线预览 / 无头测试）展示只读演示仓库；真实桌面宿主始终走下面的 git 探测。
                 Git.Value = GitCatalog.Demo(ws);
+                SyncProjectBranch(ws, Git.Value.IsRepo ? Git.Value.Branch : string.Empty);
                 return;
             }
             string raw = await _host.RunShellAsync(GitCatalog.BuildProbeCommand(), ws, null, CancellationToken.None);
             string name = System.IO.Path.GetFileName(ws.TrimEnd('\\', '/'));
             if (string.IsNullOrEmpty(name)) name = ws;
             Git.Value = GitCatalog.Parse(raw, name, ws);
+            SyncProjectBranch(ws, Git.Value.IsRepo ? Git.Value.Branch : string.Empty);
         }
         catch (Exception ex)
         {
-            Git.Value = new GitSnapshot(ProjectNameOf(Workspace.Value), Workspace.Value, false, false, ex.Message, "", "", 0, 0, Array.Empty<GitFile>(), 0, 0, "", Array.Empty<GitCommit>());
+            Git.Value = new GitSnapshot(ProjectNameOf(ws), ws, false, false, ex.Message, "", "", 0, 0, Array.Empty<GitFile>(), 0, 0, "", Array.Empty<GitCommit>());
         }
         finally
         {
             GitLoading.Value = false;
             _gitRefreshing = false;
+            if (_gitRefreshPending)
+            {
+                _gitRefreshPending = false;
+                if (!_disposed) _ = RefreshGitAsync();
+            }
         }
     }
 
