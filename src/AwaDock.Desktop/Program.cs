@@ -44,7 +44,7 @@ public static class Program
         int ci = Array.IndexOf(args, "--cancel-ms");
         if (ci >= 0 && ci + 1 < args.Length) int.TryParse(args[ci + 1], out cancelMs);
         var lines = new System.Collections.Generic.List<string>();
-        var host = new DesktopHostServices();
+        using var host = new DesktopHostServices();
         using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(twice ? 180 : 90));
         if (cancelMs > 0) cts.CancelAfter(cancelMs);
         string externalId = string.Empty;
