@@ -27,7 +27,7 @@
 > **Windows 便携版（NativeAOT 单文件，约 22 MB，免安装）**：<https://github.com/mrsealhh/awa-dock/releases/latest/download/AwaDock.exe><br/>
 > **在线演示（浏览器 WebAssembly 离线演示，免安装）**：<https://mrsealhh.github.io/awa-dock/><br/>
 > **Agent Hub 深色演示直达**：<https://mrsealhh.github.io/awa-dock/?dark=1&tool=agents&fresh=1><br/>
-> 当前版本：**v2.1.0** · [更新记录](CHANGELOG.md)
+> 当前版本：**v2.2.0** · [更新记录](CHANGELOG.md)
 
 ![AwaDock 桌面端 · 浅色主界面](docs/assets/screenshot-light-main.png)
 
@@ -39,7 +39,7 @@ AwaDock 面向同时使用多个 AI 编程 Agent 的开发者。它不替代 Age
 
 | 常见问题 | AwaDock 的做法 |
 | --- | --- |
-| 同时跑两三个 AI 任务，只能在多个终端窗口间来回切换 | **窗口化工作台**：每场会话一个窗口，支持单窗、左右/上下分屏、三列、左一右二、左二右一、四宫格共 7 种布局；窗口可拖出为浮窗并吸附到边缘或四角 |
+| 同时跑两三个 AI 任务，只能在多个终端窗口间来回切换 | **窗口化工作台**：每场会话一个窗口，支持任意嵌套分割树停靠（拖到目标窗口上/下/左/右/中出现实时停靠引导并自动分割）、7 种布局模板、浮窗与边缘吸附、分屏比例拖动 |
 | 终端输出一闪而过，工具结果和 Diff 难以回看 | **结构化对话流**：思考过程、Markdown 回答、工具卡片、Unified Diff、Token 用量与子 Agent 会话统一渲染，并实时流式更新 |
 | 各家 Agent 事件格式不同，缺少统一视图 | **真实 ACP 客户端**：默认直连本机 `opencode acp`，检测到 Claude Code / Codex 的 ACP 适配器时自动切换，否则使用内置 JSONL 解析回退 |
 | 担心代码、密钥或对话被上传到第三方服务 | **本地优先**：桌面端只通过本机 CLI 执行，凭据沿用各 CLI 自身登录态；AwaDock 不保存任何密钥、不上传代码；浏览器端是离线演示 |
@@ -53,8 +53,9 @@ AwaDock 面向同时使用多个 AI 编程 Agent 的开发者。它不替代 Age
 
 ### 窗口化工作台
 
+- **任意分割树停靠**：拖动已停靠或浮动窗口经过目标窗口时，实时显示上 / 下 / 左 / 右 / 中五方向停靠引导与半透明落点预览；松手直接按落点分割（支持横向 / 纵向任意嵌套、每层比例调整），无需先选模板。
 - 7 种主舞台布局模板，顶栏一键套用；按可见窗口数一键「整理」出最佳布局。
-- 会话窗口可拖动、缩放、最小化、弹出为浮窗；拖到左/右边缘吸附半屏，拖到顶部最大化，拖到四角 72px 区域吸附四分之一屏。
+- 会话窗口可拖动、缩放、最小化、弹出为浮窗；拖到左/右边缘吸附半屏，拖到顶部最大化，拖到四角 72px 区域吸附四分之一屏；分割树与旧模板布局均持久化恢复。
 - 拖动已平铺窗口的标题栏即可脱离分屏变成浮窗；分界线可拖动调节比例（22%–78%）。
 - 标签栏列出全部已打开窗口（含最小化窗口）；关闭窗口视图不会删除会话，可从侧栏重新打开。
 - 右侧 Changes / Git / Files / Extensions / Tools / Agent Hub / Token 用量面板与当前焦点会话联动，也可弹出为浮窗参与布局。
@@ -126,6 +127,11 @@ AwaDock 面向同时使用多个 AI 编程 Agent 的开发者。它不替代 Age
 - **工作区接入**：一键把固定工具写入工作区 `.awadock/toolhub/manifest.json`、`tool-search-spec.json` 与 `.opencode/skills/awa-tool-search/SKILL.md`（原子写入、路径 / 重解析点校验、失败回滚、状态检测 / 需要更新提示、一键移除），让本地 Agent 可发现固定工具并按 `tool_search` 指引按需加载。
 - **本地 MCP 工具网关**：`AwaDock.exe tool-gateway --workspace <path>` 以 MCP stdio（JSON-RPC 2.0）只暴露一个 `tool_search` 元工具，Agent 通过 `tools/call` 按需检索固定工具；面板提供启动命令、可合并进 `opencode.json` 的 `mcp.awadock-tool-gateway` 配置说明与复制按钮。
 
+### 多项目整合
+
+- 标题栏项目切换器与 `ProjectHub`：固定 / 最近项目、当前标识、缺失目录提示、添加本地文件夹、内联重命名、移除项目（不删除文件与会话）、打开项目文件夹与一键切回最近项目。
+- `ProjectRegistry` 持久化 `awadock.projects.v1`；打开项目自动切换工作区并刷新 Git / 文件 / 扩展 / 能力库缓存，恢复该项目上次会话或新建会话；侧栏按项目分组展示所有项目会话，支持按项目新建会话。
+
 ### 会话管理、搜索与命令面板
 
 - 会话重命名、删除、归档 / 取消归档、Markdown 与 JSON 导出；导出内容为 AOT 安全实现。
@@ -143,8 +149,8 @@ AwaDock 面向同时使用多个 AI 编程 Agent 的开发者。它不替代 Age
 
 ### 主题、国际化与无障碍
 
-- 「浅色晴空 / 深色午夜」双主题：清透白面与低眩光石墨，系统蓝强调，无渐变、无装饰性光晕。
-- 简体中文 / English 双语切换：AOT 安全词条表共 1023 条，中英全量对齐并通过占位符一致性测试；默认 zh-CN，设置页切换即时生效并持久化到 `awadock.lang.v1`。
+- 「浅色晴空 / 深色午夜」双主题：清透白面与低眩光石墨，系统蓝强调；统一 radius / spacing / motion Token、明暗对比度修正、窗口 acc-* 激活态、细滚动条、hover / active / focus-visible 反馈与 `prefers-reduced-motion` / `prefers-contrast` 降级。
+- 简体中文 / English 双语切换：AOT 安全词条表共 1089 条，中英全量对齐并通过占位符一致性测试；默认 zh-CN，设置页切换即时生效并持久化到 `awadock.lang.v1`。
 - 外壳、设置、命令面板、会话对话框与主要业务面板均已接入本地化；部分 Core 生成文案仍以中文为主（见「已知限制」）。
 - 可点击区域提供 `role="button"`、`tabindex`、`aria-label` / `title`；补齐 `:focus-visible` 与 `prefers-reduced-motion` 降级。
 
@@ -180,7 +186,7 @@ cd awa-dock
 # 2. 运行桌面端（Debug，默认带 F12 DevTools）
 dotnet run --project src\AwaDock.Desktop\AwaDock.Desktop.csproj
 
-# 3. 运行全部测试（667 条核心 + 266 条无头 UI 集成 = 933 条）
+# 3. 运行全部测试（783 条核心 + 305 条无头 UI 集成 = 1088 条）
 dotnet test AwaDock.slnx
 
 # 4. 发布 NativeAOT 单文件（Windows x64，输出 artifacts\AwaDock.exe 与 SHA256SUMS.txt）
@@ -280,7 +286,7 @@ AwaDock 使用 **纯 C# + AwAUI 0.3.8** 从零实现，不套 WebView，不使�
 ```
 ┌──────────────────────────── AwaDock.Core（纯 C#，无 UI / 无第三方依赖）────────────────────────────┐
 │ DockEngine / DockState / DockJson     MarkdownLite     DiffUtil     GitCatalog / GitCommands / GitPatch │
-│ AgentEventParser（OpenCode / Claude / Codex）   ToolPresenter   DemoCatalog   Localization（1023 条） │
+│ AgentEventParser（OpenCode / Claude / Codex）   ToolPresenter   DemoCatalog   Localization（1089 条） │
 │ SessionExport / SessionSearch   TimeTravel   WorkspaceFiles / Operations   ModelProfiles              │
 │ ExtensionsCatalog / McpProtocol / CapabilityLibrary   ToolHub   DiagnosticsLog   UpdateLogic          │
 └───────────────────────────────────────────────────────────────────────────────────────────────────────┘
@@ -313,9 +319,9 @@ awa-dock/
 │  ├─ AwaDock.Desktop/    桌面宿主：NativeAOT、本机 CLI / ACP 客户端、文件与 Git、通知与更新 partial
 │  └─ AwaDock.Browser/    WebAssembly 宿主：Program + wwwroot（index.html / main.js / 字体 / 图标）
 ├─ tests/
-│  ├─ AwaDock.CoreTests/  667 条核心测试：布局 / 解析 / Markdown / Diff / Git / 文件 / Time Travel /
+│  ├─ AwaDock.CoreTests/  783 条核心测试：布局 / 解析 / Markdown / Diff / Git / 文件 / Time Travel /
 │  │                      模型档案 / 扩展 / MCP / 能力库 / Tool Hub / 诊断 / 本地化 / 安全回归
-│  └─ AwaDock.Tests/      266 条 AwAUI.Headless 集成测试（真实挂载 MainView，模拟点击与输入）
+│  └─ AwaDock.Tests/      305 条 AwAUI.Headless 集成测试（真实挂载 MainView，模拟点击与输入）
 ├─ scripts/               release-desktop.ps1（NativeAOT）· deploy-browser.ps1
 ├─ tools/                 make_icon.py · screenshot-desktop.ps1 · ui-drag-test.ps1
 ├─ docs/assets/           界面截图与图标
@@ -329,7 +335,7 @@ awa-dock/
 - **设计令牌**：`AwAUI.Shadcn` / `AwAUI.Tailwind` 注册主题，`Styles/app.css` 定义全量组件样式与设计令牌，不依赖外部 CSS 运行时。
 - **细粒度响应式**：`State<T>` / `State<T>.Update` 承载布局、会话条目流、用量、Git、终端输出与偏好；`Reactive.Effect` 驱动自动滚动；`Ref<Element>` + `GetBoundingClientRect` 完成指针坐标到归一化布局的换算。
 - **原生交互**：`@onpointerdown/@onpointermove/@onpointerup/@onpointercancel`、指针捕获、`KeyEvent`、`InputEvent`；平台差异仅在宿主层通过 `Platform.Preferences`、`Platform.Files.PickFolderAsync`、`Platform.Launcher.LaunchUriAsync` 等注入。
-- **无头测试**：`UIRoot.Mount(MainView)` + `Input.DispatchClick` 覆盖 266 个真实交互场景；`AwAUI.DevTools` 仅在 Debug 引用，AOT Release 自动裁剪。
+- **无头测试**：`UIRoot.Mount(MainView)` + `Input.DispatchClick` 覆盖 305 个真实交互场景；`AwAUI.DevTools` 仅在 Debug 引用，AOT Release 自动裁剪。
 
 ---
 

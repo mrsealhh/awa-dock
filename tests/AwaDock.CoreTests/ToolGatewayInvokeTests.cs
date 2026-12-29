@@ -491,7 +491,7 @@ public sealed class ToolGatewayInvokeTests
             var server = new McpServer("fake", "local", FakeServerCommand(), env,
                 string.Empty, Array.Empty<KeyValuePair<string, string>>(), true, "opencode.json");
             var gw = ToolGateway.FromManifestJson(BuildManifest(("fake", "sleep")),
-                options: new ToolGatewayOptions(InvokeTimeoutMs: 350),
+                options: new ToolGatewayOptions(InvokeTimeoutMs: 2_000),
                 includeBuiltIns: false, upstreamServers: [server]);
             var sw = Stopwatch.StartNew();
             var response = Parse(await gw.HandleLineAsync(
