@@ -12690,3 +12690,136 @@ html, body { background: #111112; }
 .dock-root.dark .files-dir-row.is-selected {
   background: var(--accent-soft);
 }
+
+/* v2.5 sidebar ux: session filter, pinned sessions, collapsible project groups */
+.dock-root .side-filter {
+  flex: 0 0 auto;
+  padding: 0 10px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.dock-root .side-filter-box {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 7px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel);
+  transition: border-color 120ms ease, box-shadow 120ms ease;
+}
+.dock-root .side-filter-box:focus-within {
+  border-color: var(--accent-ring);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+.dock-root .side-filter-ico {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  color: var(--faint);
+}
+.dock-root .side-filter-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 100%;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 500;
+}
+.dock-root .side-filter-input::placeholder {
+  color: var(--faint);
+  font-weight: 500;
+}
+.dock-root .side-filter-clear {
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  color: var(--muted);
+  cursor: pointer;
+}
+.dock-root .side-filter-clear:hover {
+  background: var(--panel-3);
+  color: var(--ink);
+}
+.dock-root .side-filter-meta {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding: 0 2px;
+}
+.dock-root .side-filter-count {
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.dock-root .side-filter-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 22px 14px;
+  text-align: center;
+}
+.dock-root .side-filter-empty-clear {
+  margin-top: 4px;
+}
+.dock-root .proj-collapse-btn {
+  width: 18px;
+  height: 22px;
+  margin-left: -2px;
+  border-radius: 5px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  color: var(--muted);
+  cursor: pointer;
+}
+.dock-root .proj-collapse-btn:hover {
+  background: var(--panel-3);
+  color: var(--ink);
+}
+.dock-root .proj-count-badge {
+  flex: 0 0 auto;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 9.5px;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--muted);
+  background: var(--panel-2);
+}
+.dock-root .sess-pin-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  color: var(--amber);
+  line-height: 1;
+}
+.dock-root .sess-pin-badge .ic-xs {
+  width: 11px;
+  height: 11px;
+}
+.dock-root .sess-row.is-pinned .sess-title {
+  color: var(--ink);
+}
+.dock-root .sess-menu-item.menu-pin .ic-xs {
+  color: var(--amber);
+}

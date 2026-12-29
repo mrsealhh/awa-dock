@@ -122,6 +122,7 @@ public sealed partial class AppStore
 
         var remaining = Sessions.Value.Where(x => x.Id != id).ToList();
         Sessions.Value = remaining;
+        RemoveSessionPin(id);
 
         if (Dock.Value.Find(s.WindowId) is not null)
         {

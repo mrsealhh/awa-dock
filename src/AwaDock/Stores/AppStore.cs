@@ -158,6 +158,9 @@ public sealed partial class AppStore : IDisposable
         // 加载项目注册表；首次启动（或旧版本升级）时自动登记当前工作区与已有会话的工作区。
         InitializeProjects();
 
+        // 加载侧栏易用性偏好（筛选 / 置顶 / 项目折叠），在会话与项目恢复之后清理悬空置顶。
+        InitializeSidebar();
+
         // 按项目恢复 Dock 布局（awadock.dock.v2），并把旧版全局布局迁移到当前项目。
         string dockWorkspaceKey = ProjectRegistry.NormalizePath(Workspace.Value);
         _dockLayoutWorkspace = dockWorkspaceKey;
@@ -226,6 +229,7 @@ public sealed partial class AppStore : IDisposable
             _prefs.SetString(PrefWorkspace, Workspace.Value);
             _prefs.SetString(PrefActiveChat, ActiveChatId.Value);
             PersistProjects();
+            PersistSidebarPrefs();
             SaveUpdatePreferences(_prefs);
         }
         catch
