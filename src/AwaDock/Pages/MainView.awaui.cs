@@ -757,6 +757,12 @@ public partial class MainView
         Store.TogglePinProject(p.Id);
     }
 
+    void OnProjectRelocate(PointerEvent e, ProjectEntry p)
+    {
+        e.StopPropagation();
+        _ = Store.RelocateProjectAsync(p.Id);
+    }
+
     void OnProjectNewSession(PointerEvent e, ProjectSessionGroup g)
     {
         e.StopPropagation();

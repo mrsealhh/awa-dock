@@ -143,6 +143,12 @@
                                     <span class="proj-branch"><AppIcon Name="git-branch" Class="ic-xs" /><text>@g.Branch</text></span>
                                 }
                                 <div class="proj-head-actions">
+                                    @if (g.IsMissing && g.Project is { } missingProj)
+                                    {
+                                        <div class="proj-head-btn proj-relocate-btn" role="button" tabindex="0" title="@Store.T("sidebar.project.relocate.title")" aria-label="@Store.T("sidebar.project.relocate.title")" @onclick="e => OnProjectRelocate(e, missingProj)">
+                                            <AppIcon Name="folder-search" Class="ic-xs" />
+                                        </div>
+                                    }
                                     @if (g.Project is { } proj)
                                     {
                                         <div class="@ProjectPinClass(proj)" role="button" tabindex="0" title="@(proj.Pinned ? Store.T("sidebar.project.unpin.title") : Store.T("sidebar.project.pin.title"))" @onclick="e => OnProjectPin(e, proj)">
@@ -603,6 +609,10 @@
                             </div>
                             <div class="mini-btn" role="button" tabindex="0" @onclick="() => Store.PickWorkspaceAsync()"><AppIcon Name="folder" Class="ic-xs" /><text>@Store.T("settings.workspace.pick")</text></div>
                         </div>
+                        <div class="modal-row-actions onboarding-reopen-row">
+                            <div class="mini-btn onboarding-reopen-btn" role="button" tabindex="0" title="@Store.T("onboarding.reopen.title")" @onclick="Store.OpenOnboarding"><AppIcon Name="bulb" Class="ic-xs" /><text>@Store.T("onboarding.reopen")</text></div>
+                            <text class="modal-hint">@Store.T("onboarding.reopen.title")</text>
+                        </div>
                         <div class="modal-backend-list">
                             @foreach (var b in Store.Backends.Value)
                             {
@@ -834,6 +844,9 @@
             </div>
         </div>
     }
+
+    @* ───────────── 首次启动 / 上手引导 ───────────── *@
+    <OnboardingGuide Store="Store" />
 
     @* ───────────── 项目切换器 / 项目中心 ───────────── *@
     <ProjectHub Store="Store" />

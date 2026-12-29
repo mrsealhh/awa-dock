@@ -115,6 +115,7 @@ public sealed partial class AppStore
 
         Stop(s);
         CancelPendingPermissions(s);
+        ForgetActiveSession(id);
         // 不在此处 Dispose CTS：运行中的回合仍持有其 Token，由 RunTurnAsync finally 发现
         // ReferenceEquals(s.Cts, cts) 后统一取消/释放，避免 ObjectDisposedException。
         if (s.Status.Value == SessionStatus.Running) s.Status.Value = SessionStatus.Idle;
@@ -212,6 +213,7 @@ public sealed partial class AppStore
         int idx = SessionIndex(id);
         bool wasActive = ActiveChatId.Value == id || Dock.Value.ActiveId == s.WindowId;
         s.Archived.Value = true;
+        ForgetActiveSession(id);
 
         if (Dock.Value.Find(s.WindowId) is not null)
         {

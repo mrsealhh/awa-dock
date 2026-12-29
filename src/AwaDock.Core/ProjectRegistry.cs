@@ -180,6 +180,32 @@ public sealed class ProjectRegistry
         return new ProjectRegistry(copy);
     }
 
+    /// <summary>
+    /// 把项目重新定位到新的本机目录（保持 Id / 名称 / 颜色 / 固定状态），路径规范化后更新；
+    /// 若目标路径已被另一个项目登记，则把当前项目去重移除、保留已存在的目标项目。
+    /// 空白路径或找不到项目时返回原注册表。
+    /// </summary>
+    public ProjectRegistry Relocate(string? id, string? newPath)
+    {
+        int idx = IndexOfId(id);
+        if (idx < 0) return this;
+        string norm = NormalizePath(newPath);
+        if (norm.Length == 0) return this;
+        var existing = _projects[idx];
+        if (PathsEqual(existing.Path, norm)) return this;
+        int dup = IndexOfPath(norm);
+        if (dup >= 0)
+        {
+            var kept = new List<ProjectEntry>(_projects.Length - 1);
+            for (int i = 0; i < _projects.Length; i++)
+                if (i != idx) kept.Add(_projects[i]);
+            return new ProjectRegistry(kept.ToArray());
+        }
+        var copy = (ProjectEntry[])_projects.Clone();
+        copy[idx] = existing with { Path = norm, Branch = string.Empty };
+        return new ProjectRegistry(copy);
+    }
+
     public ProjectRegistry Touch(string? id, DateTimeOffset? now = null)
     {
         int idx = IndexOfId(id);

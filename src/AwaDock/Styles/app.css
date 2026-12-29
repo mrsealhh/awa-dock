@@ -11652,3 +11652,341 @@ html, body { background: #111112; }
         animation: none !important;
     }
 }
+
+/* v2.3 onboarding projects: first-run guide, project repair actions */
+.dock-root .onboarding-layer {
+    position: absolute;
+    inset: 0;
+    z-index: 120;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 28px;
+}
+
+.dock-root .onboarding-backdrop {
+    position: absolute;
+    inset: 0;
+    background: rgba(8, 12, 24, 0.5);
+}
+
+.dock-root.dark .onboarding-backdrop {
+    background: rgba(0, 0, 0, 0.64);
+}
+
+.dock-root .onboarding-card {
+    position: relative;
+    z-index: 1;
+    width: 100%;
+    max-width: 640px;
+    max-height: 100%;
+    display: flex;
+    flex-direction: column;
+    border-radius: 18px;
+    background: var(--panel);
+    border: 1px solid var(--line-2);
+    box-shadow: var(--shadow-2);
+    overflow: hidden;
+}
+
+.dock-root .onboarding-head {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 16px 16px 14px;
+    border-bottom: 1px solid var(--line);
+    background: var(--surface);
+}
+
+.dock-root .onboarding-mark {
+    width: 38px;
+    height: 38px;
+    border-radius: 11px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 auto;
+    color: #fff;
+    background: linear-gradient(145deg, #5a8bff, #6f6bf5);
+    box-shadow: 0 8px 16px -10px rgba(79, 120, 247, 0.9);
+}
+
+.dock-root .onboarding-head-copy {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+    flex: 1;
+}
+
+.dock-root .onboarding-title {
+    font-size: 16px;
+    font-weight: 800;
+    color: var(--ink);
+    letter-spacing: -0.01em;
+}
+
+.dock-root .onboarding-sub {
+    font-size: 11px;
+    color: var(--muted);
+}
+
+.dock-root .onboarding-body {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 14px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.dock-root .onboarding-offline {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    padding: 10px 12px;
+    border-radius: 10px;
+    border: 1px solid var(--line);
+    background: var(--panel-2);
+    color: var(--muted);
+    font-size: 11px;
+    line-height: 1.5;
+}
+
+.dock-root .onboarding-offline-ico {
+    display: flex;
+    color: var(--accent-btn);
+    margin-top: 1px;
+    flex: 0 0 auto;
+}
+
+.dock-root .onboarding-offline-text {
+    flex: 1;
+    min-width: 0;
+}
+
+.dock-root .onboarding-steps {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.dock-root .onboarding-step {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    padding: 12px;
+    border-radius: 12px;
+    border: 1px solid var(--line);
+    background: var(--panel-2);
+}
+
+.dock-root .onboarding-step-head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.dock-root .onboarding-step-num {
+    width: 26px;
+    height: 26px;
+    border-radius: 999px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 auto;
+    font-size: 12px;
+    font-weight: 800;
+    color: var(--accent-btn);
+    background: var(--accent-soft);
+    border: 1px solid var(--accent-ring);
+}
+
+.dock-root .onboarding-step-copy {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    min-width: 0;
+}
+
+.dock-root .onboarding-step-kicker {
+    font-size: 9.5px;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: var(--faint);
+}
+
+.dock-root .onboarding-step-title {
+    font-size: 12.5px;
+    font-weight: 700;
+    color: var(--ink);
+}
+
+.dock-root .onboarding-step-desc {
+    font-size: 11px;
+    line-height: 1.5;
+    color: var(--muted);
+    padding-left: 36px;
+}
+
+.dock-root .onboarding-workspace {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-left: 36px;
+    padding: 6px 8px;
+    border-radius: 8px;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    color: var(--muted);
+    font-size: 10.5px;
+    min-width: 0;
+}
+
+.dock-root .onboarding-workspace-path {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.dock-root .onboarding-cli-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-left: 36px;
+}
+
+.dock-root .onboarding-cli {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    padding: 8px;
+    border-radius: 9px;
+    background: var(--panel);
+    border: 1px solid var(--line);
+}
+
+.dock-root .onboarding-cli-state {
+    display: flex;
+    margin-top: 1px;
+    flex: 0 0 auto;
+    color: var(--muted);
+}
+
+.dock-root .onboarding-cli.is-installed .onboarding-cli-state {
+    color: var(--ok);
+}
+
+.dock-root .onboarding-cli.is-missing .onboarding-cli-state {
+    color: var(--warn);
+}
+
+.dock-root .onboarding-cli-copy {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+    flex: 1;
+}
+
+.dock-root .onboarding-cli-name-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+}
+
+.dock-root .onboarding-cli-name {
+    font-size: 11.5px;
+    font-weight: 700;
+    color: var(--ink);
+}
+
+.dock-root .onboarding-cli-badge {
+    font-size: 9px;
+    font-weight: 700;
+    line-height: 1;
+    padding: 2px 5px;
+    border-radius: 999px;
+    white-space: nowrap;
+}
+
+.dock-root .onboarding-cli-badge.is-on {
+    color: var(--ok);
+    background: var(--ok-bg);
+}
+
+.dock-root .onboarding-cli-badge.is-off {
+    color: var(--warn);
+    background: var(--warn-bg);
+}
+
+.dock-root .onboarding-cli-version {
+    font-size: 9.5px;
+    color: var(--faint);
+}
+
+.dock-root .onboarding-cli-hint {
+    font-size: 10px;
+    line-height: 1.45;
+    color: var(--muted);
+    word-break: break-word;
+}
+
+.dock-root .onboarding-start-btn {
+    align-self: flex-start;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    margin-left: 36px;
+    padding: 6px 10px;
+    border-radius: 8px;
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--accent-btn);
+    background: var(--accent-soft);
+    border: 1px solid var(--accent-ring);
+    cursor: pointer;
+}
+
+.dock-root .onboarding-start-btn:hover {
+    filter: brightness(1.03);
+}
+
+.dock-root .onboarding-foot {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 12px 16px;
+    border-top: 1px solid var(--line);
+    background: var(--surface);
+}
+
+.dock-root .onboarding-foot-grow {
+    flex: 1;
+}
+
+.dock-root .onboarding-skip-btn {
+    white-space: nowrap;
+}
+
+.dock-root .proj-relocate-btn {
+    color: var(--warn);
+}
+
+.dock-root .proj-relocate-btn:hover {
+    color: var(--warn);
+    background: var(--warn-bg);
+}
+
+.dock-root .onboarding-reopen-row {
+    margin-top: 10px;
+}
+
+.dock-root .onboarding-reopen-btn {
+    white-space: nowrap;
+}

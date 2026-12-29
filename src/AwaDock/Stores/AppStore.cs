@@ -91,6 +91,7 @@ public sealed partial class AppStore : IDisposable
         _host = host;
         HostName = host.HostName;
         CanRunProcesses = host.CanRunProcesses;
+        bool hadExistingUserPrefs = prefs is not null && HasExistingUserPreferences(prefs);
         InitializeDiagnosticsDefaults(prefs);
         InitUpdatePreferences(prefs);
         Backends.Value = host.DetectBackends();
@@ -149,13 +150,14 @@ public sealed partial class AppStore : IDisposable
         // 加载项目注册表；首次启动（或旧版本升级）时自动登记当前工作区与已有会话的工作区。
         InitializeProjects();
 
+        // 按项目恢复 Dock 布局（awadock.dock.v2），并把旧版全局布局迁移到当前项目。
+        string dockWorkspaceKey = ProjectRegistry.NormalizePath(Workspace.Value);
+        _dockLayoutWorkspace = dockWorkspaceKey;
+        LoadProjectDockLayouts(prefs, dockWorkspaceKey);
+        LoadProjectActiveSessions(prefs);
+
         // 恢复用户布局；演示宿主保留完整工作台首屏，真实宿主只在有会话时打开活动会话。
-        DockState? restored = prefs is null ? null : DockJson.Deserialize(prefs.GetString(PrefDock, string.Empty));
-        if (restored is not null)
-        {
-            restored = DockEngine.Prune(restored, w => w.Kind != WindowKind.Chat || Session(w.RefId) is { Archived.Value: false });
-            if (restored.Windows.Length == 0) restored = null;
-        }
+        DockState? restored = DeserializeStoredDockLayout(dockWorkspaceKey);
         if (restored is null)
         {
             if (Session("demo-auth") is not null && Session("demo-worktree") is not null)
@@ -165,7 +167,15 @@ public sealed partial class AppStore : IDisposable
         }
         Dock.Value = restored ?? DockState.Empty;
         string activeChat = prefs?.GetString(PrefActiveChat, string.Empty) ?? string.Empty;
-        if (Session(activeChat) is not null) ActiveChatId.Value = activeChat;
+        var prefActive = Session(activeChat);
+        var savedActive = SavedActiveSessionForWorkspace(dockWorkspaceKey);
+        if (prefActive is not null && !prefActive.Archived.Value &&
+            (dockWorkspaceKey.Length == 0 || ProjectRegistry.PathsEqual(prefActive.Workspace.Value, dockWorkspaceKey)))
+            ActiveChatId.Value = prefActive.Id;
+        else if (savedActive is not null)
+            ActiveChatId.Value = savedActive.Id;
+        else if (prefActive is not null)
+            ActiveChatId.Value = prefActive.Id;
         else if (Dock.Value.Active is { Kind: WindowKind.Chat } aw && Session(aw.RefId) is not null) ActiveChatId.Value = aw.RefId;
         else if (Sessions.Value.Count > 0) ActiveChatId.Value = Sessions.Value[0].Id;
         else ActiveChatId.Value = string.Empty;
@@ -179,6 +189,11 @@ public sealed partial class AppStore : IDisposable
         if (Dock.Value.VisibleWindows().All(w => w.Kind != WindowKind.Chat || Session(w.RefId) is null) && Session(ActiveChatId.Value) is not null)
             OpenChat(ActiveChatId.Value);
 
+        CaptureCurrentProjectState();
+        PersistDockLayoutsOnly();
+        PersistActiveSessionsOnly();
+        InitializeOnboardingState(prefs, hadExistingUserPrefs);
+
         InitializeEditorDrafts(prefs);
         _ = RefreshGitAsync();
         ScheduleStartupUpdateCheck();
@@ -189,8 +204,10 @@ public sealed partial class AppStore : IDisposable
         if (_prefs is null) return;
         try
         {
+            CaptureCurrentProjectState();
+            PersistDockLayoutsOnly();
+            PersistActiveSessionsOnly();
             _prefs.SetBool(PrefDark, Dark.Value);
-            _prefs.SetString(PrefDock, DockJson.Serialize(Dock.Value));
             _prefs.SetBool(PrefRightOpen, RightOpen.Value);
             _prefs.SetString(PrefRightTool, RightTool.Value);
             _prefs.SetBool(PrefBottomOpen, BottomOpen.Value);
@@ -561,7 +578,8 @@ public sealed partial class AppStore : IDisposable
                 case "--scene" when val is not null:
                     ApplyScene(val);
                     break;
-                case "--fresh": break;
+                case "--fresh": ResetOnboarding(CanShowOnboardingGuide); break;
+                case "--skip-onboarding": SkipOnboarding(); break;
                 case "--workspace" or "--project" when val is not null:
                     OpenProjectFromStartArgs(val);
                     break;
