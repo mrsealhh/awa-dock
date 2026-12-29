@@ -16,6 +16,15 @@ public enum SessionStatus
     Error,
 }
 
+/// <summary>会话与本地 Agent（ACP）进程的连接状态，用于恢复提示与状态区展示。</summary>
+public enum SessionConnectionState
+{
+    Disconnected,
+    Connecting,
+    Connected,
+    Error,
+}
+
 public enum PaletteMode
 {
     Commands,
@@ -61,6 +70,9 @@ public sealed class ChatSession
     public State<string> BackendLabel { get; } = new("Demo");
     public State<string> Model { get; } = new("离线脚本");
     public State<SessionStatus> Status { get; } = new(SessionStatus.Idle);
+    public State<SessionConnectionState> Connection { get; } = new(SessionConnectionState.Disconnected);
+    public State<bool> Interrupted { get; } = new(false);
+    public State<string> RecoveryNotice { get; } = new(string.Empty);
     public State<IReadOnlyList<ChatItem>> Items { get; } = new(Array.Empty<ChatItem>());
     public State<SessionUsage> Usage { get; } = new(default(SessionUsage));
     public State<string> Workspace { get; } = new(string.Empty);
@@ -71,6 +83,8 @@ public sealed class ChatSession
     public State<IReadOnlyList<AcpConfigOption>> ConfigOptions { get; } = new(Array.Empty<AcpConfigOption>());
     public State<IReadOnlyList<AcpAvailableCommand>> Commands { get; } = new(Array.Empty<AcpAvailableCommand>());
     public string ExternalSessionId { get; set; } = string.Empty;
+    /// <summary>最近一次用户提示（用于失败 / 中断后的重试；仅本地持久化，不写入日志或诊断包）。</summary>
+    public string LastPrompt { get; set; } = string.Empty;
     public int Turn { get; set; }
     public CancellationTokenSource? Cts { get; set; }
     public string WindowId => "chat:" + Id;

@@ -13318,3 +13318,138 @@ html, body { background: #111112; }
   background: var(--accent-soft);
   color: var(--accent);
 }
+
+/* v2.6 session recovery: connection status pill, interruption state, recovery banner and actions */
+.dock-root .chat-conn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 600;
+  flex: 0 0 auto;
+  color: var(--muted);
+  background: var(--panel-2);
+}
+.dock-root .chat-conn.cc-connected {
+  color: var(--ok);
+  background: var(--ok-bg);
+}
+.dock-root .chat-conn.cc-connecting {
+  color: var(--run);
+  background: var(--run-bg);
+}
+.dock-root .chat-conn.cc-error {
+  color: var(--err);
+  background: var(--err-bg);
+}
+.dock-root .chat-conn-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentColor;
+  flex: 0 0 auto;
+}
+.dock-root .chat-conn-dot.conn-connecting {
+  animation: pulse 1.2s ease-in-out infinite;
+}
+.dock-root .chat-status.cs-interrupted {
+  color: var(--warn);
+  background: var(--warn-bg);
+}
+.dock-root .session-recovery-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  margin: 0 12px 8px;
+  padding: 9px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--panel-2);
+  color: var(--ink);
+  flex: 0 0 auto;
+}
+.dock-root .session-recovery-banner.is-warn {
+  border-color: var(--warn);
+  background: var(--warn-bg);
+}
+.dock-root .session-recovery-banner.is-error {
+  border-color: var(--err);
+  background: var(--err-bg);
+}
+.dock-root .recovery-banner-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 7px;
+  flex: 0 0 auto;
+  color: var(--warn);
+  background: var(--panel);
+}
+.dock-root .session-recovery-banner.is-error .recovery-banner-icon {
+  color: var(--err);
+}
+.dock-root .recovery-banner-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.dock-root .recovery-banner-title {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--ink);
+  line-height: 1.4;
+}
+.dock-root .recovery-banner-text {
+  font-size: 11px;
+  color: var(--ink-2);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.dock-root .recovery-banner-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+  flex: 0 0 auto;
+}
+.dock-root .recovery-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 9px;
+  border-radius: 7px;
+  border: 1px solid var(--line-2);
+  background: var(--panel);
+  color: var(--ink-2);
+  font-size: 10.5px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  user-select: none;
+}
+.dock-root .recovery-action:hover {
+  background: var(--panel-2);
+  color: var(--ink);
+}
+.dock-root .recovery-action.recovery-retry {
+  border-color: var(--accent-line, var(--line-2));
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+.dock-root .recovery-action.is-disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+  pointer-events: none;
+}
+.dock-root .recovery-action.recovery-dismiss {
+  background: transparent;
+}

@@ -428,6 +428,8 @@ public sealed partial class AppStore
         new("session.export", "导出当前会话", "导出为 Markdown 或 JSON 并复制", "会话", "arrow-up-right", "export markdown json daochu"),
         new("session.archive", "归档当前会话", "从侧栏隐藏，可随时取消归档", "会话", "layers", "archive gui dang guidang"),
         new("session.delete", "删除当前会话", "停止运行并删除会话（需确认）", "会话", "trash", "delete remove shanchu"),
+        new("session.retry", "重试上轮请求", "重新发送上轮提示词并继续会话", "会话", "refresh", "retry last turn request chongshi shanglu qingqiu"),
+        new("session.reconnect", "重新连接当前会话", "重新连接 ACP 会话并检查连接状态", "会话", "activity", "reconnect connection resume relink chonglian jieshu"),
         new("session.archived-toggle", "显示 / 隐藏已归档会话", "切换侧栏归档分组", "会话", "clock", "archived gui dang guidang"),
 
         new("theme.toggle", "切换主题（浅色 / 深色）", "在浅色晴空与深色午夜之间切换", "外观", "sun", "theme dark light zhuti shense qianse"),
@@ -556,6 +558,22 @@ public sealed partial class AppStore
             case "session.delete":
                 if (ActiveChat is { } ds) { OpenDeleteDialog(ds.Id); return true; }
                 ShowToast("当前没有可删除的会话", "info");
+                return false;
+            case "session.retry":
+                if (ActiveChat is { } retrySession)
+                {
+                    _ = RetryLastTurnAsync(retrySession);
+                    return true;
+                }
+                ShowToast(T("chat.recovery.retry.empty"), "info");
+                return false;
+            case "session.reconnect":
+                if (ActiveChat is { } reconnectSession)
+                {
+                    _ = ReconnectSessionAsync(reconnectSession);
+                    return true;
+                }
+                ShowToast(T("chat.recovery.reconnect.demo"), "info");
                 return false;
             case "session.archived-toggle":
                 ToggleShowArchived();

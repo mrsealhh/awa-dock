@@ -1,5 +1,6 @@
 using System;
 using System.Diagnostics;
+using System.Linq;
 using System.Threading;
 using AwAUI.Platform;
 using AwaDock.Core;
@@ -59,8 +60,13 @@ public sealed class SessionPersistenceTests
         Assert.Equal("ses_acp_123", r.ExternalSessionId);
         Assert.Equal(3, r.Turn);
         Assert.Equal(s.Usage.Value, r.Usage.Value);
-        Assert.Equal(s.Items.Value, r.Items.Value);
+        // 旧状态为 Running：恢复后转为 Idle、标记中断并追加一条本地中断说明，不丢历史消息。
+        Assert.Equal(s.Items.Value, r.Items.Value.Take(s.Items.Value.Count).ToArray());
+        Assert.Equal(s.Items.Value.Count + 1, r.Items.Value.Count);
+        Assert.Equal(ItemKind.Notice, r.Items.Value[^1].Kind);
         Assert.Equal(SessionStatus.Idle, r.Status.Value);
+        Assert.True(r.Interrupted.Value);
+        Assert.False(string.IsNullOrWhiteSpace(r.RecoveryNotice.Value));
         Assert.Null(r.Cts);
 
         // 恢复后 id 计数必须越过已有 sN / iN，避免新建会话或条目撞 id。

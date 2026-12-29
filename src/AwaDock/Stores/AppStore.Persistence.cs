@@ -22,6 +22,7 @@ public sealed partial class AppStore
     const int MaxPersistDiff = 12_000;
     const int MaxPersistMeta = 512;
     const int MaxPersistSmall = 256;
+    const int MaxPersistPrompt = 16_000;
 
     readonly object _persistLock = new();
     // 记录每个会话在内存条目之前被持久化裁剪掉的历史条目数（重启后用于对齐时间旅行对话边界）。
@@ -75,6 +76,7 @@ public sealed partial class AppStore
         int nextItemSeq = maxItemSeq;
         var restored = new List<ChatSession>(doc.Sessions.Count);
         var restoredHidden = new Dictionary<string, int>(StringComparer.Ordinal);
+        var restoredInterrupted = new List<ChatSession>();
         var seen = new HashSet<string>(StringComparer.Ordinal);
         foreach (var dto in doc.Sessions)
         {
@@ -85,7 +87,10 @@ public sealed partial class AppStore
             // 真实桌面宿主升级后清理历史残留的演示会话，避免旧演示数据继续出现在新产品工作台。
             if (_host is not DemoHostServices && (dto.IsSeed || isSeed || IsKnownDemoSeedId(id) && string.Equals(dto.Workspace, LegacyDemoWorkspace, StringComparison.OrdinalIgnoreCase)))
                 continue;
-            restored.Add(BuildRestoredSession(dto, id, isSeed, ref nextItemSeq));
+            bool wasRunning = dto.Status == (int)SessionStatus.Running;
+            var restoredSession = BuildRestoredSession(dto, id, isSeed, ref nextItemSeq);
+            restored.Add(restoredSession);
+            if (wasRunning) restoredInterrupted.Add(restoredSession);
             int hidden = Math.Max(0, dto.HiddenItemCount);
             if (hidden > 0) restoredHidden[id] = hidden;
         }
@@ -108,6 +113,13 @@ public sealed partial class AppStore
         finally
         {
             lock (_persistLock) { _restoringSessions = false; }
+        }
+        // 仅把“运行中 → 已中断”的恢复结果尽快落盘，避免再次启动重复追加中断说明。
+        if (restoredInterrupted.Count > 0)
+        {
+            foreach (var interrupted in restoredInterrupted)
+                LogRecoveryEvent(LogLevel.Warn, "session.interrupted", interrupted, "reason=restored-running");
+            ScheduleSaveSessions();
         }
         return true;
     }
@@ -255,6 +267,10 @@ public sealed partial class AppStore
             Turn = s.Turn,
             HiddenItemCount = (int)Math.Min(int.MaxValue, (long)hiddenBefore + skip),
             ConfigOptions = ToConfigOptionDtos(s.ConfigOptions.Value),
+            LastPrompt = Trim(s.LastPrompt, MaxPersistPrompt),
+            Interrupted = s.Interrupted.Value,
+            RecoveryNotice = Trim(s.RecoveryNotice.Value, 512),
+            Connection = (int)s.Connection.Value,
         };
     }
 
@@ -318,7 +334,7 @@ public sealed partial class AppStore
         return list;
     }
 
-    static ChatSession BuildRestoredSession(PersistedSessionDto dto, string id, bool isSeed, ref int itemSeq)
+    ChatSession BuildRestoredSession(PersistedSessionDto dto, string id, bool isSeed, ref int itemSeq)
     {
         var s = new ChatSession
         {
@@ -335,9 +351,28 @@ public sealed partial class AppStore
         SessionStatus status = dto.Status >= (int)SessionStatus.Idle && dto.Status <= (int)SessionStatus.Error
             ? (SessionStatus)dto.Status
             : SessionStatus.Idle;
-        // 进程已重启：上次运行中的会话不再有活的 CLI 进程。
-        if (status == SessionStatus.Running) status = SessionStatus.Idle;
+        // 进程已重启：上次运行中的会话不再有活的 CLI 进程，转为 Idle 并标记中断。
+        bool wasRunning = status == SessionStatus.Running;
+        if (wasRunning) status = SessionStatus.Idle;
         s.Status.Value = status;
+        s.LastPrompt = dto.LastPrompt ?? string.Empty;
+
+        SessionConnectionState connection = SessionConnectionState.Disconnected;
+        if (dto.Connection is int connValue && connValue >= (int)SessionConnectionState.Disconnected && connValue <= (int)SessionConnectionState.Error)
+            connection = (SessionConnectionState)connValue;
+        if (wasRunning || connection == SessionConnectionState.Connecting)
+            connection = SessionConnectionState.Disconnected;
+        s.Connection.Value = connection;
+
+        bool interrupted = wasRunning || dto.Interrupted;
+        s.Interrupted.Value = interrupted;
+        string recoveryNotice = (dto.RecoveryNotice ?? string.Empty).Trim();
+        if (wasRunning)
+            s.RecoveryNotice.Value = Localization.T("chat.recovery.restored", EffectiveRestoreLanguage());
+        else if (interrupted && recoveryNotice.Length == 0)
+            s.RecoveryNotice.Value = Localization.T("chat.recovery.unknown", EffectiveRestoreLanguage());
+        else
+            s.RecoveryNotice.Value = recoveryNotice;
 
         var items = new List<ChatItem>();
         if (dto.Items is not null)
@@ -347,6 +382,11 @@ public sealed partial class AppStore
                 var restored = ToItem(it, ref itemSeq);
                 if (restored is not null) items.Add(restored);
             }
+        }
+        if (wasRunning)
+        {
+            string noticeId = "i" + (++itemSeq).ToString(CultureInfo.InvariantCulture);
+            items.Add(ChatItem.Notice(noticeId, Localization.T("chat.recovery.restored.notice", EffectiveRestoreLanguage())));
         }
         s.Items.Value = items;
 
@@ -364,6 +404,20 @@ public sealed partial class AppStore
         s.ConfigOptions.Value = FromConfigOptionDtos(dto.ConfigOptions);
         s.Cts = null;
         return s;
+    }
+
+    string EffectiveRestoreLanguage()
+    {
+        try
+        {
+            if (_prefs is not null)
+                return Localization.Normalize(_prefs.GetString(LanguagePreferenceKey, Localization.DefaultLanguage));
+        }
+        catch
+        {
+            // ignore preference read failure
+        }
+        return Language.Value;
     }
 
     static ChatItem? ToItem(PersistedItemDto? dto, ref int itemSeq)
@@ -461,6 +515,10 @@ sealed class PersistedSessionDto
     public int Turn { get; set; }
     public int HiddenItemCount { get; set; }
     public List<PersistedConfigOptionDto>? ConfigOptions { get; set; }
+    public string? LastPrompt { get; set; }
+    public bool Interrupted { get; set; }
+    public string? RecoveryNotice { get; set; }
+    public int? Connection { get; set; }
 }
 
 sealed class PersistedConfigOptionDto
