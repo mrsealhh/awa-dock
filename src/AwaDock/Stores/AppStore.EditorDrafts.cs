@@ -8,6 +8,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using AwaDock.Core;
 using AwAUI.Platform;
+using AwAUI.UI;
 using CoreWorkspace = AwaDock.Core.WorkspaceFiles;
 
 namespace AwaDock.Stores;
@@ -389,6 +390,402 @@ public sealed partial class AppStore
                 EditorDraftWorkspaceMatches(e.Workspace, workspace)
                 && EditorDraftPathMatches(e.RelativePath, relativePath));
         }
+    }
+
+    // ---------------------------------------------------------------- 编辑器 UX：撤销/重做与文件内查找替换（v2.5）
+
+    public State<bool> EditorFindOpen { get; } = new(false);
+    public State<bool> EditorReplaceOpen { get; } = new(false);
+    public State<string> EditorFindQuery { get; } = new(string.Empty);
+    public State<string> EditorReplaceText { get; } = new(string.Empty);
+    public State<bool> EditorMatchCase { get; } = new(false);
+    public State<bool> EditorWholeWord { get; } = new(false);
+    public State<int> EditorFindIndex { get; } = new(-1);
+    public State<int> EditorFindMatchCount { get; } = new(0);
+    public State<bool> EditorFindTruncated { get; } = new(false);
+    public State<int> EditorMatchStart { get; } = new(-1);
+    public State<int> EditorMatchLength { get; } = new(0);
+    public State<int> EditorMatchLine { get; } = new(0);
+    public State<int> EditorMatchColumn { get; } = new(0);
+    public State<string> EditorReplaceError { get; } = new(string.Empty);
+    public State<bool> EditorCanUndo { get; } = new(false);
+    public State<bool> EditorCanRedo { get; } = new(false);
+    public State<int> EditorFindFocusRequest { get; } = new(0);
+    public State<int> EditorFindSelectionRequest { get; } = new(0);
+
+    readonly Dictionary<string, TextEditHistory> _editorHistories = new(StringComparer.Ordinal);
+    EditorSearchResult _editorFindResult = EditorSearchResult.Empty;
+
+    static void SetEditorStateIfChanged<T>(State<T> state, T value)
+    {
+        if (!EqualityComparer<T>.Default.Equals(state.Value, value)) state.Value = value;
+    }
+
+    TextEditHistory? EditorHistoryFor(string tabId) =>
+        _editorHistories.TryGetValue(tabId, out var history) ? history : null;
+
+    TextEditHistory EnsureEditorHistory(string tabId, string currentDraft)
+    {
+        if (!_editorHistories.TryGetValue(tabId, out var history))
+        {
+            history = new TextEditHistory();
+            history.Reset(currentDraft);
+            _editorHistories[tabId] = history;
+        }
+        else if (!string.Equals(history.Current, currentDraft, StringComparison.Ordinal))
+        {
+            history.Reset(currentDraft);
+        }
+        return history;
+    }
+
+    void ResetEditorHistory(string tabId, string? currentDraft)
+    {
+        if (string.IsNullOrEmpty(tabId)) return;
+        var history = new TextEditHistory();
+        history.Reset(currentDraft ?? string.Empty);
+        _editorHistories[tabId] = history;
+    }
+
+    void RemoveEditorHistory(string tabId)
+    {
+        if (!string.IsNullOrEmpty(tabId)) _editorHistories.Remove(tabId);
+    }
+
+    void SyncEditorHistoryStates()
+    {
+        var tab = ActiveTab();
+        bool blocked = tab is null || !tab.IsEditing || tab.IsSaving || tab.Conflict is not null;
+        var history = tab is null ? null : EditorHistoryFor(tab.Id);
+        SetEditorStateIfChanged(EditorCanUndo, !blocked && history is not null && history.CanUndo);
+        SetEditorStateIfChanged(EditorCanRedo, !blocked && history is not null && history.CanRedo);
+    }
+
+    void ClearEditorFindState()
+    {
+        _editorFindResult = EditorSearchResult.Empty;
+        SetEditorStateIfChanged(EditorFindIndex, -1);
+        SetEditorStateIfChanged(EditorFindMatchCount, 0);
+        SetEditorStateIfChanged(EditorFindTruncated, false);
+        SetEditorStateIfChanged(EditorMatchStart, -1);
+        SetEditorStateIfChanged(EditorMatchLength, 0);
+        SetEditorStateIfChanged(EditorMatchLine, 0);
+        SetEditorStateIfChanged(EditorMatchColumn, 0);
+    }
+
+    /// <summary>由 HydrateActive 调用：同步当前标签的撤销/重做可用状态与查找匹配。</summary>
+    void SyncEditorToolsForActiveTab()
+    {
+        SyncEditorHistoryStates();
+        if (EditorFindOpen.Value)
+            RefreshEditorFindCore(keepIndex: true, preferredOffset: -1, bumpSelection: false);
+        else
+            ClearEditorFindState();
+    }
+
+    void ResetEditorToolsState()
+    {
+        _editorHistories.Clear();
+        EditorFindOpen.Value = false;
+        EditorReplaceOpen.Value = false;
+        EditorFindQuery.Value = string.Empty;
+        EditorReplaceText.Value = string.Empty;
+        EditorMatchCase.Value = false;
+        EditorWholeWord.Value = false;
+        EditorReplaceError.Value = string.Empty;
+        ClearEditorFindState();
+        SyncEditorHistoryStates();
+    }
+
+    void ApplyEditorTextChange(OpenFileTab tab, string nextText)
+    {
+        var updated = tab with { Draft = nextText, SaveError = string.Empty };
+        ReplaceTab(updated);
+        HydrateActive();
+        SyncEditorDrafts(immediate: !updated.IsDirty);
+    }
+
+    void ApplyEditorMatchIndex(int index, bool bumpSelection)
+    {
+        SetEditorStateIfChanged(EditorFindIndex, index);
+        if (index >= 0 && index < _editorFindResult.Matches.Count)
+        {
+            var match = _editorFindResult.Matches[index];
+            SetEditorStateIfChanged(EditorMatchStart, match.Start);
+            SetEditorStateIfChanged(EditorMatchLength, match.Length);
+            SetEditorStateIfChanged(EditorMatchLine, match.Line);
+            SetEditorStateIfChanged(EditorMatchColumn, match.Column);
+        }
+        else
+        {
+            SetEditorStateIfChanged(EditorMatchStart, -1);
+            SetEditorStateIfChanged(EditorMatchLength, 0);
+            SetEditorStateIfChanged(EditorMatchLine, 0);
+            SetEditorStateIfChanged(EditorMatchColumn, 0);
+        }
+        if (bumpSelection)
+            EditorFindSelectionRequest.Value = EditorFindSelectionRequest.Value + 1;
+    }
+
+    void RefreshEditorFindCore(bool keepIndex, int preferredOffset, bool bumpSelection)
+    {
+        var tab = ActiveTab();
+        string draft = tab is not null && tab.IsEditing ? tab.Draft ?? string.Empty : string.Empty;
+        string query = EditorFindQuery.Value ?? string.Empty;
+        EditorSearchResult result;
+        if (!EditorFindOpen.Value || query.Length == 0)
+        {
+            result = new EditorSearchResult(query, Array.Empty<EditorTextMatch>(), false);
+        }
+        else
+        {
+            result = EditorSearch.Find(
+                draft,
+                query,
+                new EditorSearchOptions(EditorMatchCase.Value, EditorWholeWord.Value));
+        }
+        _editorFindResult = result;
+        int count = result.Count;
+        SetEditorStateIfChanged(EditorFindMatchCount, count);
+        SetEditorStateIfChanged(EditorFindTruncated, result.Truncated);
+        int index;
+        if (count == 0)
+        {
+            index = -1;
+        }
+        else if (preferredOffset >= 0)
+        {
+            index = EditorSearch.FindIndexAtOrAfter(result, preferredOffset, forward: true);
+        }
+        else if (keepIndex)
+        {
+            int previous = EditorFindIndex.Value;
+            index = previous < 0 ? 0 : Math.Clamp(previous, 0, count - 1);
+        }
+        else
+        {
+            index = 0;
+        }
+        ApplyEditorMatchIndex(index, bumpSelection);
+    }
+
+    string ValidateEditorReplacementText(string nextText)
+    {
+        string validation = CoreWorkspace.ValidateWriteText(nextText);
+        if (validation.Length == 0) return string.Empty;
+        if (Encoding.UTF8.GetByteCount(nextText) > CoreWorkspace.MaxEditableBytes)
+            return T("files.find.error.limit");
+        if (nextText.IndexOf('\0') >= 0)
+            return T("files.find.error.invalid");
+        return validation;
+    }
+
+    /// <summary>打开查找栏；<paramref name="replace"/> 为 true 时同时显示替换输入。</summary>
+    public void OpenEditorFind(bool replace = false)
+    {
+        if (_disposed) return;
+        var tab = ActiveTab();
+        if (tab is null || !tab.IsEditing) return;
+        if (!EditorFindOpen.Value) EditorReplaceError.Value = string.Empty;
+        SetEditorStateIfChanged(EditorReplaceOpen, replace);
+        SetEditorStateIfChanged(EditorFindOpen, true);
+        RefreshEditorFindCore(keepIndex: true, preferredOffset: -1, bumpSelection: true);
+        EditorFindFocusRequest.Value = EditorFindFocusRequest.Value + 1;
+    }
+
+    public void OpenEditorReplace() => OpenEditorFind(true);
+
+    public void CloseEditorFind()
+    {
+        if (_disposed) return;
+        SetEditorStateIfChanged(EditorFindOpen, false);
+        SetEditorStateIfChanged(EditorReplaceOpen, false);
+        SetEditorStateIfChanged(EditorReplaceError, string.Empty);
+        ClearEditorFindState();
+    }
+
+    public void SetEditorFindQuery(string? text)
+    {
+        if (_disposed) return;
+        SetEditorStateIfChanged(EditorFindQuery, text ?? string.Empty);
+        SetEditorStateIfChanged(EditorReplaceError, string.Empty);
+        if (EditorFindOpen.Value)
+            RefreshEditorFindCore(keepIndex: false, preferredOffset: -1, bumpSelection: true);
+    }
+
+    public void SetEditorReplaceText(string? text)
+    {
+        if (_disposed) return;
+        SetEditorStateIfChanged(EditorReplaceText, text ?? string.Empty);
+        SetEditorStateIfChanged(EditorReplaceError, string.Empty);
+    }
+
+    public void SetEditorMatchCase(bool matchCase)
+    {
+        if (_disposed) return;
+        SetEditorStateIfChanged(EditorMatchCase, matchCase);
+        if (EditorFindOpen.Value)
+            RefreshEditorFindCore(keepIndex: true, preferredOffset: -1, bumpSelection: true);
+    }
+
+    public void SetEditorWholeWord(bool wholeWord)
+    {
+        if (_disposed) return;
+        SetEditorStateIfChanged(EditorWholeWord, wholeWord);
+        if (EditorFindOpen.Value)
+            RefreshEditorFindCore(keepIndex: true, preferredOffset: -1, bumpSelection: true);
+    }
+
+    public void ToggleEditorMatchCase() => SetEditorMatchCase(!EditorMatchCase.Value);
+
+    public void ToggleEditorWholeWord() => SetEditorWholeWord(!EditorWholeWord.Value);
+
+    public void RefreshEditorFind()
+    {
+        if (_disposed) return;
+        if (!EditorFindOpen.Value) return;
+        RefreshEditorFindCore(keepIndex: true, preferredOffset: -1, bumpSelection: false);
+    }
+
+    bool StepEditorFindMatch(bool forward)
+    {
+        if (!EditorFindOpen.Value) return false;
+        int count = _editorFindResult.Count;
+        if (count == 0)
+        {
+            RefreshEditorFindCore(keepIndex: true, preferredOffset: -1, bumpSelection: false);
+            count = _editorFindResult.Count;
+            if (count == 0) return false;
+        }
+        int next = EditorSearch.StepIndex(count, EditorFindIndex.Value, forward);
+        if (next < 0) return false;
+        ApplyEditorMatchIndex(next, bumpSelection: true);
+        return true;
+    }
+
+    public bool FindNextEditorMatch() => StepEditorFindMatch(forward: true);
+
+    public bool FindPreviousEditorMatch() => StepEditorFindMatch(forward: false);
+
+    /// <summary>替换当前匹配；保存中或冲突未处理时不修改草稿。超限或无效内容保留原草稿并给出内联错误。</summary>
+    public bool ReplaceCurrentEditorMatch()
+    {
+        if (_disposed) return false;
+        var tab = ActiveTab();
+        if (tab is null || !tab.IsEditing || tab.IsSaving || tab.Conflict is not null) return false;
+        if (!EditorFindOpen.Value) return false;
+        string query = EditorFindQuery.Value ?? string.Empty;
+        if (query.Length == 0) return false;
+        string draft = tab.Draft ?? string.Empty;
+        if (_editorFindResult.Count == 0 || EditorFindIndex.Value < 0 || EditorFindIndex.Value >= _editorFindResult.Count)
+        {
+            RefreshEditorFindCore(keepIndex: true, preferredOffset: -1, bumpSelection: false);
+            if (_editorFindResult.Count == 0) return false;
+        }
+        int index = EditorFindIndex.Value;
+        if (index < 0 || index >= _editorFindResult.Count) return false;
+        var match = _editorFindResult.Matches[index];
+        if (match.End > draft.Length)
+        {
+            RefreshEditorFindCore(keepIndex: true, preferredOffset: -1, bumpSelection: false);
+            return false;
+        }
+        string replacement = EditorReplaceText.Value ?? string.Empty;
+        var outcome = EditorSearch.ReplaceCurrent(draft, _editorFindResult, index, replacement);
+        if (!outcome.Ok) return false;
+        string validation = ValidateEditorReplacementText(outcome.Text);
+        if (validation.Length > 0)
+        {
+            EditorReplaceError.Value = validation;
+            return false;
+        }
+        EditorReplaceError.Value = string.Empty;
+        EnsureEditorHistory(tab.Id, draft).Push(outcome.Text);
+        int nextOffset = match.Start + replacement.Length;
+        ApplyEditorTextChange(tab, outcome.Text);
+        RefreshEditorFindCore(keepIndex: false, preferredOffset: nextOffset, bumpSelection: true);
+        return true;
+    }
+
+    /// <summary>替换全部匹配；匹配被截断或替换后超过 1 MB 上限时整体失败并保留原草稿。</summary>
+    public bool ReplaceAllEditorMatches()
+    {
+        if (_disposed) return false;
+        var tab = ActiveTab();
+        if (tab is null || !tab.IsEditing || tab.IsSaving || tab.Conflict is not null) return false;
+        if (!EditorFindOpen.Value) return false;
+        string query = EditorFindQuery.Value ?? string.Empty;
+        if (query.Length == 0) return false;
+        string draft = tab.Draft ?? string.Empty;
+        string replacement = EditorReplaceText.Value ?? string.Empty;
+        var outcome = EditorSearch.ReplaceAll(
+            draft,
+            query,
+            replacement,
+            new EditorSearchOptions(EditorMatchCase.Value, EditorWholeWord.Value));
+        if (outcome.TooManyMatches)
+        {
+            EditorReplaceError.Value = FormatT("files.find.error.tooMany", EditorSearch.DefaultMaxMatches);
+            return false;
+        }
+        if (!outcome.Ok || outcome.Replaced <= 0)
+        {
+            SetEditorStateIfChanged(EditorReplaceError, string.Empty);
+            return false;
+        }
+        string validation = ValidateEditorReplacementText(outcome.Text);
+        if (validation.Length > 0)
+        {
+            EditorReplaceError.Value = validation;
+            return false;
+        }
+        EditorReplaceError.Value = string.Empty;
+        EnsureEditorHistory(tab.Id, draft).Push(outcome.Text);
+        ApplyEditorTextChange(tab, outcome.Text);
+        RefreshEditorFindCore(keepIndex: false, preferredOffset: 0, bumpSelection: true);
+        return true;
+    }
+
+    /// <summary>撤销当前标签草稿；保存中或冲突待处理时保持原状。</summary>
+    public bool UndoEditDraft()
+    {
+        if (_disposed) return false;
+        var tab = ActiveTab();
+        if (tab is null || !tab.IsEditing || tab.IsSaving || tab.Conflict is not null) return false;
+        var history = EditorHistoryFor(tab.Id);
+        if (history is null) return false;
+        string draft = tab.Draft ?? string.Empty;
+        if (!string.Equals(history.Current, draft, StringComparison.Ordinal))
+        {
+            history.Reset(draft);
+            SyncEditorHistoryStates();
+            return false;
+        }
+        if (!history.Undo(out string text)) return false;
+        SetEditorStateIfChanged(EditorReplaceError, string.Empty);
+        ApplyEditorTextChange(tab, text);
+        return true;
+    }
+
+    /// <summary>重做当前标签草稿；保存中或冲突待处理时保持原状。</summary>
+    public bool RedoEditDraft()
+    {
+        if (_disposed) return false;
+        var tab = ActiveTab();
+        if (tab is null || !tab.IsEditing || tab.IsSaving || tab.Conflict is not null) return false;
+        var history = EditorHistoryFor(tab.Id);
+        if (history is null) return false;
+        string draft = tab.Draft ?? string.Empty;
+        if (!string.Equals(history.Current, draft, StringComparison.Ordinal))
+        {
+            history.Reset(draft);
+            SyncEditorHistoryStates();
+            return false;
+        }
+        if (!history.Redo(out string text)) return false;
+        SetEditorStateIfChanged(EditorReplaceError, string.Empty);
+        ApplyEditorTextChange(tab, text);
+        return true;
     }
 }
 

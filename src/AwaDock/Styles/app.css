@@ -12823,3 +12823,187 @@ html, body { background: #111112; }
 .dock-root .sess-menu-item.menu-pin .ic-xs {
   color: var(--amber);
 }
+
+/* v2.5 editor ux: 编辑器撤销/重做工具、内联查找替换栏与匹配计数 */
+.dock-root .files-editor-tools {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex: 0 0 auto;
+}
+.dock-root .files-editor-tool {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--ink-2);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  user-select: none;
+  transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+}
+.dock-root .files-editor-tool:hover {
+  background: var(--panel-2);
+  border-color: var(--line-2);
+  color: var(--ink);
+}
+.dock-root .files-editor-tool.is-on {
+  background: var(--accent-soft);
+  border-color: var(--accent-line);
+  color: var(--accent);
+}
+.dock-root .files-editor-tool.is-disabled {
+  opacity: 0.42;
+  cursor: default;
+  pointer-events: none;
+}
+.dock-root .files-find-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel-2);
+  min-width: 0;
+}
+.dock-root .files-find-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.dock-root .files-find-ico {
+  width: 18px;
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--muted);
+}
+.dock-root .files-find-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 24px;
+  padding: 0 7px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  outline: none;
+  background: var(--panel);
+  color: var(--ink);
+  font-size: 11px;
+}
+.dock-root .files-find-input:focus {
+  border-color: var(--accent-line);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+.dock-root .files-find-input::placeholder {
+  color: var(--faint);
+}
+.dock-root .files-find-count {
+  flex: 0 0 auto;
+  min-width: 44px;
+  text-align: right;
+  color: var(--muted);
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.dock-root .files-find-count.is-empty {
+  color: var(--faint);
+}
+.dock-root .files-find-count.is-none {
+  color: var(--warn);
+}
+.dock-root .files-find-btn {
+  width: 22px;
+  height: 22px;
+  flex: 0 0 auto;
+  border-radius: 5px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--muted);
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  user-select: none;
+  transition: background 0.12s ease, color 0.12s ease, border-color 0.12s ease;
+}
+.dock-root .files-find-btn:hover {
+  background: var(--panel-3);
+  color: var(--ink);
+}
+.dock-root .files-find-btn.is-on {
+  background: var(--accent-soft);
+  border-color: var(--accent-line);
+  color: var(--accent);
+}
+.dock-root .files-find-btn.is-disabled {
+  opacity: 0.4;
+  cursor: default;
+  pointer-events: none;
+}
+.dock-root .files-find-prev .ic-xs {
+  transform: rotate(180deg);
+}
+.dock-root .files-find-replace-row .files-find-input {
+  font-family: inherit;
+}
+.dock-root .files-find-replace-ico {
+  color: var(--accent);
+}
+.dock-root .files-replace-btn {
+  flex: 0 0 auto;
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--ink-2);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  user-select: none;
+  transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+}
+.dock-root .files-replace-btn:hover {
+  background: var(--panel-3);
+  border-color: var(--line-2);
+  color: var(--ink);
+}
+.dock-root .files-replace-btn.is-disabled {
+  opacity: 0.42;
+  cursor: default;
+  pointer-events: none;
+}
+.dock-root .files-find-error {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 2px;
+  color: var(--err);
+  font-size: 11px;
+  line-height: 1.4;
+}
+.dock-root .files-find-error-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.dock-root.dark .files-find-bar {
+  background: var(--panel-2);
+}
+.dock-root.dark .files-find-input {
+  background: var(--code-bg);
+}

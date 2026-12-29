@@ -386,6 +386,7 @@ public sealed partial class AppStore
         {
             ClearLegacyFileState();
             if (reloadImage) ResetImagePreview();
+            SyncEditorToolsForActiveTab();
             return;
         }
         SelectedFilePath.Value = tab.RelativePath;
@@ -415,6 +416,7 @@ public sealed partial class AppStore
                 }
             }
         }
+        SyncEditorToolsForActiveTab();
     }
 
     void ActivateTab(string tabId, bool reloadImage = true)
@@ -455,12 +457,13 @@ public sealed partial class AppStore
         bool editing = startEditing && CoreWorkspace.IsEditableContent(content);
         string path = CoreWorkspace.ToDisplayPath(content.RelativePath.Length > 0 ? content.RelativePath : tab.RelativePath);
         if (path.Length == 0) path = tab.RelativePath;
+        string initialDraft = editing ? saved : string.Empty;
         var updated = tab with
         {
             RelativePath = path,
             Content = content,
             SavedText = saved,
-            Draft = editing ? saved : string.Empty,
+            Draft = initialDraft,
             ContentVersion = hasError ? string.Empty : CoreWorkspace.ComputeContentVersion(saved),
             IsEditing = editing,
             IsLoading = false,
@@ -468,6 +471,7 @@ public sealed partial class AppStore
             Conflict = null,
             RestoredDraft = false,
         };
+        ResetEditorHistory(updated.Id, initialDraft);
         ReplaceTab(updated);
         if (string.Equals(ActiveTabId.Value, updated.Id, StringComparison.Ordinal))
             HydrateActive(reloadImage: true);
@@ -506,6 +510,7 @@ public sealed partial class AppStore
             SaveError = string.Empty,
             Conflict = null,
         };
+        ResetEditorHistory(tabId, string.Empty);
         ReplaceTab(loading);
         if (string.Equals(ActiveTabId.Value, tabId, StringComparison.Ordinal))
             HydrateActive(reloadImage: false);
@@ -559,6 +564,7 @@ public sealed partial class AppStore
             // 同步标签：列表中已消失的干净标签关闭；仍有未保存草稿的标签保留以免丢失修改。
             var tabs = OpenFileTabs.Value;
             List<OpenFileTab>? kept = null;
+            var removedTabIds = new List<string>();
             for (int i = 0; i < tabs.Count; i++)
             {
                 var t = tabs[i];
@@ -570,9 +576,11 @@ public sealed partial class AppStore
                     for (int j = 0; j < i; j++) kept.Add(tabs[j]);
                 }
                 if (keep && kept is not null) kept.Add(t);
+                if (!keep) removedTabIds.Add(t.Id);
             }
             if (kept is not null)
             {
+                for (int i = 0; i < removedTabIds.Count; i++) RemoveEditorHistory(removedTabIds[i]);
                 bool activeRemoved = ActiveTabId.Value.Length > 0 && !kept.Any(t => string.Equals(t.Id, ActiveTabId.Value, StringComparison.Ordinal));
                 OpenFileTabs.Value = kept;
                 if (PendingCloseTabId.Value.Length > 0 && !kept.Any(t => string.Equals(t.Id, PendingCloseTabId.Value, StringComparison.Ordinal)))
@@ -733,6 +741,7 @@ public sealed partial class AppStore
         {
             if (i != index) copy.Add(tabs[i]);
         }
+        RemoveEditorHistory(tabId);
         OpenFileTabs.Value = copy;
         PendingCloseTabId.Value = string.Empty;
         PendingFilePath.Value = string.Empty;
@@ -775,23 +784,22 @@ public sealed partial class AppStore
             Conflict = null,
             RestoredDraft = false,
         };
+        ResetEditorHistory(updated.Id, saved);
         ReplaceTab(updated);
         PendingFilePath.Value = string.Empty;
         HydrateActive();
         SyncEditorDrafts(immediate: true);
     }
 
-    /// <summary>更新活动标签的编辑草稿并重新计算脏状态。</summary>
+    /// <summary>更新活动标签的编辑草稿并重新计算脏状态（同时记录撤销历史）。</summary>
     public void UpdateDraft(string? text)
     {
         if (_disposed) return;
         var tab = ActiveTab();
         if (tab is null || !tab.IsEditing || tab.IsSaving) return;
         string next = text ?? string.Empty;
-        var updated = tab with { Draft = next, SaveError = string.Empty };
-        ReplaceTab(updated);
-        HydrateActive();
-        SyncEditorDrafts(immediate: !updated.IsDirty);
+        EnsureEditorHistory(tab.Id, tab.Draft ?? string.Empty).Push(next);
+        ApplyEditorTextChange(tab, next);
     }
 
     /// <summary>放弃活动标签的草稿并退出编辑模式（标签仍保持打开）。</summary>
@@ -801,6 +809,7 @@ public sealed partial class AppStore
         var tab = ActiveTab();
         if (tab is null || tab.IsSaving) return;
         var updated = tab with { IsEditing = false, Draft = string.Empty, SaveError = string.Empty, Conflict = null, RestoredDraft = false };
+        ResetEditorHistory(tab.Id, string.Empty);
         ReplaceTab(updated);
         PendingFilePath.Value = string.Empty;
         HydrateActive();
@@ -1084,6 +1093,7 @@ public sealed partial class AppStore
         if (tab is not null && (tab.IsEditing || tab.IsDirty || tab.Conflict is not null))
         {
             var updated = tab with { IsEditing = false, Draft = string.Empty, SaveError = string.Empty, Conflict = null, RestoredDraft = false };
+            ResetEditorHistory(tab.Id, string.Empty);
             ReplaceTab(updated);
             HydrateActive();
             SyncEditorDrafts(immediate: true);
@@ -1837,6 +1847,7 @@ public sealed partial class AppStore
             if (match(t))
             {
                 removedCount++;
+                RemoveEditorHistory(t.Id);
                 if (string.Equals(t.Id, ActiveTabId.Value, StringComparison.Ordinal))
                     removedActiveIndex = kept.Count;
                 continue;
@@ -2016,6 +2027,7 @@ public sealed partial class AppStore
         IsSavingAll.Value = false;
         ClearFolderTreeState();
         ClearLegacyFileState();
+        ResetEditorToolsState();
         ResetWorkspaceSearchState();
         ResetImagePreview();
         ResetDocumentPreview();
