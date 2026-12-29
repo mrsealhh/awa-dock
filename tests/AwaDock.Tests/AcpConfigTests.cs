@@ -279,14 +279,18 @@ public sealed class AcpConfigTests
         for (int i = 0; i < 2; i++) root.RunFrame();
         Assert.Contains("Plan", string.Join(" | ", ByClass(root.RootElement, "cfg-chip").Select(c => c.TextContent)));
 
-        // 点 composer 的「/」按钮 → 出现命令建议；点 /init → 建议收起（草稿变成 "/init "）。
-        var slashBtn = Assert.Single(ByClass(root.RootElement, "composer-slash-btn"));
+        // 点 composer 的「/」按钮 → 出现内置 + Agent 合并命令建议；点 Agent 的 /init → 建议收起（草稿变成 "/init "）。
+        var pane = ByClass(root.RootElement, "chat-pane").First(p => ByClass(p, "cfg-chip").Count > 0);
+        var slashBtn = Assert.Single(ByClass(pane, "composer-slash-btn"));
         Assert.True(root.Input.DispatchClick(slashBtn));
         for (int i = 0; i < 3; i++) root.RunFrame();
         var items = ByClass(root.RootElement, "cmd-suggest-item");
-        Assert.Equal(3, items.Count);
-        Assert.Contains("/init", items[0].TextContent);
-        Assert.True(root.Input.DispatchClick(items[0]));
+        Assert.True(items.Count >= 10);
+        Assert.Contains("内置", items[0].TextContent);
+        Assert.Contains("/model", string.Join(" | ", items.Select(c => c.TextContent)));
+        var initItem = items.First(c => c.TextContent.Contains("/init"));
+        Assert.Contains("Agent", initItem.TextContent);
+        Assert.True(root.Input.DispatchClick(initItem));
         for (int i = 0; i < 3; i++) root.RunFrame();
         Assert.Empty(ByClass(root.RootElement, "cmd-suggest-item"));
     }
