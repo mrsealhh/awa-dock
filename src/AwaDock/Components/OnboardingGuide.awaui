@@ -1,0 +1,140 @@
+@namespace AwaDock.Components
+@using AwaDock.Stores
+
+@if (Store.OnboardingOpen.Value)
+{
+    <div class="onboarding-layer">
+        <div class="onboarding-backdrop" @onclick="Store.SkipOnboarding"></div>
+        <div class="onboarding-card" role="dialog" aria-label="@Store.T("onboarding.title")">
+            <div class="onboarding-head">
+                <span class="onboarding-mark"><AppIcon Name="dock" Class="ic-md" /></span>
+                <div class="onboarding-head-copy">
+                    <text class="onboarding-title">@Store.T("onboarding.title")</text>
+                    <text class="onboarding-sub">@Store.T("onboarding.sub")</text>
+                </div>
+                <div class="win-btn onboarding-close" role="button" tabindex="0" title="@Store.T("onboarding.close")" aria-label="@Store.T("onboarding.close")" @onclick="Store.SkipOnboarding">
+                    <AppIcon Name="x" Class="ic-sm" />
+                </div>
+            </div>
+
+            <div class="onboarding-body">
+                @if (Store.OnboardingOffline)
+                {
+                    <div class="onboarding-offline">
+                        <span class="onboarding-offline-ico"><AppIcon Name="info" Class="ic-sm" /></span>
+                        <text class="onboarding-offline-text">@Store.T("onboarding.offline")</text>
+                    </div>
+                }
+
+                <div class="onboarding-steps">
+
+                    <div class="onboarding-step onboarding-step-1">
+                        <div class="onboarding-step-head">
+                            <span class="onboarding-step-num">1</span>
+                            <div class="onboarding-step-copy">
+                                <text class="onboarding-step-kicker">@Store.T("onboarding.step1.kicker")</text>
+                                <text class="onboarding-step-title">@Store.T("onboarding.step1.title")</text>
+                            </div>
+                        </div>
+                        <text class="onboarding-step-desc">@Store.T("onboarding.step1.desc")</text>
+                        @if (Store.Workspace.Value.Length > 0)
+                        {
+                            <div class="onboarding-workspace">
+                                <AppIcon Name="folder-open" Class="ic-xs" />
+                                <text class="onboarding-workspace-path">@Store.FormatT("onboarding.step1.current", Store.Workspace.Value)</text>
+                            </div>
+                        }
+                    </div>
+
+                    <div class="onboarding-step onboarding-step-2">
+                        <div class="onboarding-step-head">
+                            <span class="onboarding-step-num">2</span>
+                            <div class="onboarding-step-copy">
+                                <text class="onboarding-step-kicker">@Store.T("onboarding.step2.kicker")</text>
+                                <text class="onboarding-step-title">@Store.T("onboarding.step2.title")</text>
+                            </div>
+                        </div>
+                        <text class="onboarding-step-desc">@Store.T("onboarding.step2.desc")</text>
+                        @if (!Store.OnboardingOffline)
+                        {
+                            <div class="onboarding-cli-list">
+                                @foreach (var c in Store.OnboardingCliItems())
+                                {
+                                    <div @key="c.Id" class="@CliClass(c)">
+                                        <span class="onboarding-cli-state"><AppIcon Name="@(c.Installed ? "check-circle" : "alert")" Class="ic-xs" /></span>
+                                        <div class="onboarding-cli-copy">
+                                            <div class="onboarding-cli-name-row">
+                                                <text class="onboarding-cli-name">@c.Name</text>
+                                                <span class="@(c.Installed ? "onboarding-cli-badge is-on" : "onboarding-cli-badge is-off")">@CliStatus(c)</span>
+                                                @if (CliVersion(c).Length > 0)
+                                                {
+                                                    <span class="onboarding-cli-version">@CliVersion(c)</span>
+                                                }
+                                            </div>
+                                            <text class="onboarding-cli-hint">@Store.T(c.HintKey)</text>
+                                        </div>
+                                    </div>
+                                }
+                            </div>
+                        }
+                    </div>
+
+                    <div class="onboarding-step onboarding-step-3">
+                        <div class="onboarding-step-head">
+                            <span class="onboarding-step-num">3</span>
+                            <div class="onboarding-step-copy">
+                                <text class="onboarding-step-kicker">@Store.T("onboarding.step3.kicker")</text>
+                                <text class="onboarding-step-title">@Store.T("onboarding.step3.title")</text>
+                            </div>
+                        </div>
+                        <text class="onboarding-step-desc">@Store.T("onboarding.step3.desc")</text>
+                        @if (!Store.OnboardingOffline)
+                        {
+                            <div class="onboarding-start-btn" role="button" tabindex="0" title="@Store.T("onboarding.start")" @onclick="() => Store.OnboardingStartFirstSession()">
+                                <AppIcon Name="sparkles" Class="ic-xs" /><text>@Store.T("onboarding.start")</text>
+                            </div>
+                        }
+                    </div>
+                </div>
+            </div>
+
+            <div class="onboarding-foot">
+                <div class="mini-btn onboarding-skip-btn" role="button" tabindex="0" title="@Store.T("onboarding.skip.title")" @onclick="Store.SkipOnboarding">
+                    <text>@Store.T("onboarding.skip")</text>
+                </div>
+                <span class="onboarding-foot-grow"></span>
+                @if (Store.OnboardingOffline)
+                {
+                    <div class="mini-btn mini-btn-on onboarding-enter-btn" role="button" tabindex="0" @onclick="Store.CompleteOnboarding">
+                        <AppIcon Name="play" Class="ic-xs" /><text>@Store.T("onboarding.offline.enter")</text>
+                    </div>
+                }
+                else
+                {
+                    <div class="mini-btn onboarding-use-btn" role="button" tabindex="0" title="@Store.T("onboarding.useCurrent.title")" @onclick="() => Store.OnboardingUseCurrentWorkspace()">
+                        <AppIcon Name="folder" Class="ic-xs" /><text>@Store.T("onboarding.useCurrent")</text>
+                    </div>
+                    <div class="mini-btn mini-btn-on onboarding-pick-btn" role="button" tabindex="0" title="@Store.T("onboarding.pick.title")" @onclick="() => Store.OnboardingPickProjectAsync()">
+                        <AppIcon Name="folder-open" Class="ic-xs" /><text>@Store.T("onboarding.pick")</text>
+                    </div>
+                }
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    public AppStore Store { get; set; } = null!;
+
+    string CliClass(OnboardingCliItem c) => "onboarding-cli" + (c.Installed ? " is-installed" : " is-missing");
+
+    string CliStatus(OnboardingCliItem c) =>
+        c.Installed ? Store.T("onboarding.step2.installed") : Store.T("onboarding.step2.notFound");
+
+    string CliVersion(OnboardingCliItem c)
+    {
+        if (!c.Installed || string.IsNullOrWhiteSpace(c.Version)) return string.Empty;
+        string v = c.Version.Trim();
+        return v.StartsWith("v", StringComparison.OrdinalIgnoreCase) ? v : "v" + v;
+    }
+}

@@ -62,6 +62,12 @@
                                     <div class="proj-row-btn proj-switch-rename-btn" role="button" tabindex="0" title="@Store.T("project.switcher.rename.title")" @onclick="e => OnRename(e, p)">
                                         <AppIcon Name="pencil" Class="ic-xs" />
                                     </div>
+                                    @if (Store.IsProjectMissing(p))
+                                    {
+                                        <div class="proj-row-btn proj-relocate-btn proj-switch-relocate-btn" role="button" tabindex="0" title="@Store.T("project.switcher.relocate.title")" aria-label="@Store.T("project.switcher.relocate")" @onclick="e => OnRelocate(e, p)">
+                                            <AppIcon Name="folder-search" Class="ic-xs" />
+                                        </div>
+                                    }
                                     <div class="proj-row-btn proj-switch-folder-btn" role="button" tabindex="0" title="@Store.T("project.switcher.folder.title")" @onclick="e => OnFolder(e, p)">
                                         <AppIcon Name="folder-open" Class="ic-xs" />
                                     </div>
@@ -110,6 +116,12 @@
                                     <div class="proj-row-btn proj-switch-rename-btn" role="button" tabindex="0" title="@Store.T("project.switcher.rename.title")" @onclick="e => OnRename(e, p)">
                                         <AppIcon Name="pencil" Class="ic-xs" />
                                     </div>
+                                    @if (Store.IsProjectMissing(p))
+                                    {
+                                        <div class="proj-row-btn proj-relocate-btn proj-switch-relocate-btn" role="button" tabindex="0" title="@Store.T("project.switcher.relocate.title")" aria-label="@Store.T("project.switcher.relocate")" @onclick="e => OnRelocate(e, p)">
+                                            <AppIcon Name="folder-search" Class="ic-xs" />
+                                        </div>
+                                    }
                                     <div class="proj-row-btn proj-switch-folder-btn" role="button" tabindex="0" title="@Store.T("project.switcher.folder.title")" @onclick="e => OnFolder(e, p)">
                                         <AppIcon Name="folder-open" Class="ic-xs" />
                                     </div>
@@ -167,6 +179,12 @@
     {
         e.StopPropagation();
         Store.OpenProjectFolder(p.Id);
+    }
+
+    void OnRelocate(PointerEvent e, ProjectEntry p)
+    {
+        e.StopPropagation();
+        _ = Store.RelocateProjectAsync(p.Id);
     }
 
     void OnRemove(PointerEvent e, ProjectEntry p)

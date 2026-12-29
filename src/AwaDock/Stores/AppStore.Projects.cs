@@ -5,6 +5,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using AwaDock.Core;
+using AwaDock.Services;
 using AwAUI.UI;
 
 namespace AwaDock.Stores;
@@ -284,10 +285,15 @@ public sealed partial class AppStore
     public Task<bool> OpenProjectAsync(string? path)
     {
         string norm = ProjectRegistry.NormalizePath(path);
-        if (norm.Length == 0) return Task.FromResult(false);
+        if (norm.Length == 0)
+        {
+            ShowToast(T("toast.project.pathEmpty"), "warn");
+            return Task.FromResult(false);
+        }
         if (_disposed) return Task.FromResult(false);
 
         bool same = ProjectRegistry.PathsEqual(Workspace.Value, norm);
+        bool missing = !ProjectRegistry.Exists(norm);
         var next = _projectRegistry.Add(norm, now: DateTimeOffset.UtcNow);
         ApplyProjectRegistry(next);
         CloseProjectSwitcher();
@@ -295,24 +301,28 @@ public sealed partial class AppStore
         if (same)
         {
             _ = RefreshGitAsync();
-            var existing = SessionsForPath(norm, includeArchived: false);
-            var last = existing.Count > 0 ? existing[^1] : null;
-            if (last is not null && !string.Equals(ActiveChatId.Value, last.Id, StringComparison.Ordinal))
-                OpenChat(last.Id);
+            var existing = PreferredSessionForWorkspace(norm);
+            if (existing is not null && !string.Equals(ActiveChatId.Value, existing.Id, StringComparison.Ordinal))
+                OpenChat(existing.Id);
             else
                 SavePrefs();
+            var sameEntry = _projectRegistry.FindByPath(norm);
+            if (missing)
+                ShowToast(FormatT("toast.project.folderMissingWarning", sameEntry?.Name ?? ProjectRegistry.DeriveName(norm)), "warn");
             return Task.FromResult(true);
         }
 
         SwitchWorkspaceCore(norm);
-        var target = SessionsForPath(norm, includeArchived: false);
-        ChatSession? toOpen = target.Count > 0 ? target[^1] : null;
+        var toOpen = PreferredSessionForWorkspace(norm);
         if (toOpen is not null)
             OpenChat(toOpen.Id);
         else
             NewSession();
         var entry = _projectRegistry.FindByPath(norm);
-        ShowToast(FormatT("toast.project.switched", entry?.Name ?? ProjectRegistry.DeriveName(norm)), "ok");
+        if (missing)
+            ShowToast(FormatT("toast.project.folderMissingWarning", entry?.Name ?? ProjectRegistry.DeriveName(norm)), "warn");
+        else
+            ShowToast(FormatT("toast.project.switched", entry?.Name ?? ProjectRegistry.DeriveName(norm)), "ok");
         return Task.FromResult(true);
     }
 
@@ -327,7 +337,11 @@ public sealed partial class AppStore
         try
         {
             string? folder = await _host.PickFolderAsync();
-            if (string.IsNullOrWhiteSpace(folder)) return false;
+            if (string.IsNullOrWhiteSpace(folder))
+            {
+                ShowToast(T("toast.project.pickCancelled"), "info");
+                return false;
+            }
             return await OpenProjectAsync(folder).ConfigureAwait(true);
         }
         catch (Exception ex)
@@ -335,6 +349,133 @@ public sealed partial class AppStore
             ShowToast(FormatT("toast.project.pickFailed", ex.Message), "warn");
             return false;
         }
+    }
+
+    /// <summary>
+    /// 为缺失目录的项目重新定位文件夹：选择已存在的目录后更新项目路径（目标已登记则去重合并），
+    /// 同时把该项目的会话、项目级布局与活动会话迁移到新路径；取消 / 无效目录保持现状。
+    /// </summary>
+    public async Task<bool> RelocateProjectAsync(string? idOrPath)
+    {
+        var p = _projectRegistry.Find(idOrPath);
+        if (p is null) return false;
+        if (_host is null || !_host.CanRunProcesses || _host is DemoHostServices)
+        {
+            ShowToast(T("toast.project.pickUnsupported"), "info");
+            return false;
+        }
+        string? picked;
+        try
+        {
+            picked = await _host.PickFolderAsync().ConfigureAwait(true);
+        }
+        catch (Exception ex)
+        {
+            ShowToast(FormatT("toast.project.pickFailed", ex.Message), "warn");
+            return false;
+        }
+        if (string.IsNullOrWhiteSpace(picked))
+        {
+            ShowToast(T("toast.project.pickCancelled"), "info");
+            return false;
+        }
+        string norm = ProjectRegistry.NormalizePath(picked);
+        if (norm.Length == 0)
+        {
+            ShowToast(T("toast.project.pickCancelled"), "info");
+            return false;
+        }
+        if (!ProjectRegistry.Exists(norm))
+        {
+            ShowToast(FormatT("toast.project.folderMissing", norm), "warn");
+            return false;
+        }
+
+        string oldPath = p.Path;
+        if (ProjectRegistry.PathsEqual(oldPath, norm))
+        {
+            ShowToast(FormatT("toast.project.relocated", p.Name), "ok");
+            return true;
+        }
+
+        bool wasCurrent = ProjectRegistry.PathsEqual(Workspace.Value, oldPath);
+        string oldKey = ProjectRegistry.NormalizePath(oldPath);
+        string newKey = ProjectRegistry.NormalizePath(norm);
+        if (wasCurrent) RememberCurrentDockLayout();
+
+        var duplicate = _projectRegistry.FindByPath(norm);
+        ProjectEntry? surviving;
+        ProjectRegistry next;
+        if (duplicate is not null && !string.Equals(duplicate.Id, p.Id, StringComparison.Ordinal))
+        {
+            // 目标路径已登记为另一个项目：去重合并，保留已存在的目标项目记录。
+            next = _projectRegistry.Remove(p.Id).Touch(duplicate.Id, DateTimeOffset.UtcNow);
+            surviving = next.FindById(duplicate.Id);
+        }
+        else
+        {
+            next = _projectRegistry.Relocate(p.Id, norm).Touch(p.Id, DateTimeOffset.UtcNow);
+            surviving = next.FindById(p.Id);
+        }
+
+        bool sessionsChanged = false;
+        foreach (var s in Sessions.Value)
+        {
+            if (ProjectRegistry.PathsEqual(s.Workspace.Value, oldPath))
+            {
+                s.Workspace.Value = norm;
+                sessionsChanged = true;
+            }
+        }
+
+        // 迁移项目级布局与活动会话（目标已有记录时优先保留目标记录）。
+        if (oldKey.Length > 0 && newKey.Length > 0 && !string.Equals(oldKey, newKey, StringComparison.OrdinalIgnoreCase))
+        {
+            if (_projectDockLayouts.TryGetValue(oldKey, out string? oldLayout))
+            {
+                if (!_projectDockLayouts.ContainsKey(newKey)) _projectDockLayouts[newKey] = oldLayout;
+                _projectDockLayouts.Remove(oldKey);
+            }
+            if (_projectActiveSessions.TryGetValue(oldKey, out string? oldActive))
+            {
+                if (!_projectActiveSessions.ContainsKey(newKey)) _projectActiveSessions[newKey] = oldActive;
+                _projectActiveSessions.Remove(oldKey);
+            }
+        }
+
+        ApplyProjectRegistry(next);
+        if (ProjectRenameId.Value == p.Id) CancelRenameProject();
+        if (sessionsChanged) ScheduleSaveSessions();
+
+        if (wasCurrent)
+        {
+            Workspace.Value = norm;
+            _dockLayoutWorkspace = newKey;
+            var preferred = PreferredSessionForWorkspace(newKey);
+            DockState? restored = DeserializeStoredDockLayout(newKey);
+            if (restored is null) restored = BuildWorkspaceFallbackDock(newKey, preferred);
+            Dock.Value = restored ?? DockState.Empty;
+            if (Dock.Value.Active is { Kind: WindowKind.Chat } aw && Session(aw.RefId) is { } active && !active.Archived.Value)
+                ActiveChatId.Value = aw.RefId;
+            else if (preferred is not null)
+                ActiveChatId.Value = preferred.Id;
+            else
+                ActiveChatId.Value = string.Empty;
+            SavePrefs();
+            if (!_disposed)
+            {
+                _ = RefreshGitAsync();
+                ResetWorkspaceFiles();
+                ResetWorkspaceExtensions();
+            }
+        }
+        else
+        {
+            SavePrefs();
+        }
+
+        ShowToast(FormatT("toast.project.relocated", surviving?.Name ?? p.Name), "ok");
+        return true;
     }
 
     public bool RemoveProject(string idOrPath)
@@ -505,7 +646,13 @@ public sealed partial class AppStore
     /// <summary>切换工作区并刷新 Git / 文件 / 扩展（含能力库）缓存；不改变项目注册表。</summary>
     internal void SwitchWorkspaceCore(string path)
     {
+        // 先保存当前项目的布局与活动会话，再切换工作区并加载目标项目的布局。
+        RememberCurrentDockLayout();
+        RememberCurrentActiveSession();
         Workspace.Value = path;
+        string key = ProjectRegistry.NormalizePath(path);
+        _dockLayoutWorkspace = key;
+        RestoreDockForWorkspace(key, PreferredSessionForWorkspace(key));
         SavePrefs();
         if (_disposed) return;
         _ = RefreshGitAsync();
