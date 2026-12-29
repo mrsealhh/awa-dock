@@ -98,6 +98,9 @@ public sealed partial class AppStore
                 SavePrefs();
             }
         }
+        s.LastPrompt = text;
+        ClearRecoveryState(s);
+        if (IsRealAgentSession(s)) s.Connection.Value = SessionConnectionState.Connecting;
         AppendUser(s, text);
         s.Cts?.Dispose();
         var cts = new CancellationTokenSource();
@@ -199,10 +202,12 @@ public sealed partial class AppStore
     {
         var ct = cts.Token;
         var sw = Stopwatch.StartNew();
+        string requestId = NextTurnRequestId();
         bool sawError = false;
         bool cancelled = false;
         string errorText = string.Empty;
         bool useDemo = s.IsSeed || s.IsDemoBackend || !CanRunProcesses;
+        if (!useDemo) s.Connection.Value = SessionConnectionState.Connecting;
         try
         {
             if (!useDemo && !IsBackendInstalled(s.BackendId))
@@ -238,20 +243,49 @@ public sealed partial class AppStore
                 }
                 s.Turn++;
             }
-            s.Status.Value = sawError ? SessionStatus.Error : SessionStatus.Done;
+            ct.ThrowIfCancellationRequested();
+            if (sawError)
+            {
+                s.Status.Value = SessionStatus.Error;
+                s.Interrupted.Value = false;
+                if (string.IsNullOrWhiteSpace(s.RecoveryNotice.Value))
+                    s.RecoveryNotice.Value = T("chat.recovery.failed");
+                LogRecoveryEvent(LogLevel.Error, "turn.failed", s, "kind=EventError", requestId);
+            }
+            else
+            {
+                s.Status.Value = SessionStatus.Done;
+                s.Interrupted.Value = false;
+                s.RecoveryNotice.Value = string.Empty;
+            }
+            s.Connection.Value = SessionConnectionState.Connected;
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
             cancelled = true;
-            s.Items.Update(list => AppendItem(list, ChatItem.Notice(NewItemId(), "已停止本轮生成，输入框可以继续补充要求")));
+            s.Items.Update(list => AppendItem(list, ChatItem.Notice(NewItemId(), T("chat.recovery.cancelled.notice"))));
             s.Status.Value = SessionStatus.Idle;
+            s.Interrupted.Value = true;
+            s.RecoveryNotice.Value = T(AgentRecovery.For(AgentFailureKind.Cancelled).NoticeKey);
+            if (s.Connection.Value == SessionConnectionState.Connecting)
+                s.Connection.Value = SessionConnectionState.Disconnected;
+            LogRecoveryEvent(LogLevel.Info, "turn.interrupted", s, "kind=Cancelled", requestId);
         }
         catch (Exception ex)
         {
-            string msg = FriendlyError(s, ex.Message);
+            var advice = ex is OperationCanceledException
+                ? AgentRecovery.For(AgentFailureKind.Timeout)
+                : AgentRecovery.Classify(ex.Message);
+            string msg = FriendlyError(s, ex.Message, advice);
             errorText = msg;
             s.Items.Update(list => AppendItem(list, ChatItem.Error(NewItemId(), msg)));
             s.Status.Value = SessionStatus.Error;
+            s.Interrupted.Value = advice.IsInterruption;
+            s.RecoveryNotice.Value = T(advice.NoticeKey);
+            if (advice.ReconnectSuggested || s.Connection.Value == SessionConnectionState.Connecting)
+                s.Connection.Value = SessionConnectionState.Error;
+            LogRecoveryEvent(LogLevel.Error, "turn.failed", s,
+                "kind=" + advice.Kind + " · " + SanitizeReason(ex.Message), requestId);
         }
         finally
         {
@@ -278,28 +312,27 @@ public sealed partial class AppStore
         }
     }
 
-    string FriendlyError(ChatSession s, string message)
+    string FriendlyError(ChatSession s, string message, AgentRecoveryAdvice? advice = null)
     {
         string m = (message ?? string.Empty).Trim();
-        if (m.Length == 0) m = "后端执行失败";
+        if (m.Length == 0) m = T("chat.error.generic");
         if (m.Length > 800) m = m[..800] + "…";
-        if (m.Contains("not recognized", StringComparison.OrdinalIgnoreCase) || m.Contains("不是内部或外部命令", StringComparison.Ordinal)
-            || m.Contains("无法将", StringComparison.Ordinal) || m.Contains("CommandNotFound", StringComparison.OrdinalIgnoreCase))
+        string safe = DiagnosticLog.RedactSecrets(m);
+        var a = advice ?? AgentRecovery.Classify(message);
+        string label = s.BackendLabel.Value;
+        string loginHint = s.BackendId == AgentEventParser.BackendOpenCode
+            ? "opencode auth login"
+            : FormatT("chat.error.loginHint", label);
+        return a.Kind switch
         {
-            return $"找不到本机 {s.BackendLabel.Value} 命令。请先在终端安装 `{s.BackendId}` 并确认已登录，再重新发送。\n原始信息：{m}";
-        }
-        if (m.Contains("auth", StringComparison.OrdinalIgnoreCase) || m.Contains("login", StringComparison.OrdinalIgnoreCase)
-            || m.Contains("未登录", StringComparison.Ordinal) || m.Contains("未授权", StringComparison.Ordinal))
-        {
-            string loginHint = s.BackendId == AgentEventParser.BackendOpenCode ? "opencode auth login" : s.BackendId + " 的登录命令";
-            return $"{s.BackendLabel.Value} 需要先完成登录。请在终端运行 `{loginHint}` 后重试。\n原始信息：{m}";
-        }
-        if (m.Contains("429", StringComparison.Ordinal) || m.Contains("rate_limit", StringComparison.OrdinalIgnoreCase) || m.Contains("余额", StringComparison.Ordinal)
-            || m.Contains("insufficient", StringComparison.OrdinalIgnoreCase) || m.Contains("403", StringComparison.Ordinal))
-        {
-            return $"{s.BackendLabel.Value} 返回了鉴权 / 配额错误（429 / 403 / 余额不足）。请检查 CLI 的登录状态或账户余额。\n原始信息：{m}";
-        }
-        return $"{s.BackendLabel.Value} 执行失败：{m}";
+            AgentFailureKind.MissingCli => FormatT("chat.error.missingCli", label, s.BackendId, safe),
+            AgentFailureKind.Auth => FormatT("chat.error.auth", label, loginHint, safe),
+            AgentFailureKind.Quota => FormatT("chat.error.quota", label, safe),
+            AgentFailureKind.Timeout => FormatT("chat.error.timeout", label, safe),
+            AgentFailureKind.Connection => FormatT("chat.error.connection", label, safe),
+            AgentFailureKind.Config => FormatT("chat.error.config", label, safe),
+            _ => FormatT("chat.error.unknown", label, safe),
+        };
     }
 
     /// <summary>把归一化 Agent 事件应用到会话（可从后台线程调用：State.Update 会切回 UI 调度器）。</summary>

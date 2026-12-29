@@ -8,6 +8,13 @@
         <span class="chat-meta-item"><AppIcon Name="git-branch" Class="ic-xs" /><text>@(Session.Branch.Value.Length > 0 ? Session.Branch.Value : Store.T("chat.branch.workspace"))</text></span>
         <span class="chat-grow"></span>
         <span class="@StatusPillClass()"><span class="@StatusDotClass()"></span><text>@StatusText()</text></span>
+        @if (ShowConnectionState())
+        {
+            <span class="@ConnectionPillClass()" title="@Store.T("chat.conn.title")" aria-label="@(Store.T("chat.conn.title") + "：" + ConnectionText())">
+                <span class="@("chat-conn-dot " + ConnectionDotClass())"></span>
+                <text>@ConnectionText()</text>
+            </span>
+        }
         <span class="chat-meta-stat" title="@Store.T("chat.usage.tokens")"><AppIcon Name="zap" Class="ic-xs" /><text>@Tok(Session.Usage.Value.TotalTokens)</text></span>
         <span class="chat-meta-stat" title="@Store.T("chat.usage.cost")"><text>@Cost(Session.Usage.Value.CostUsd)</text></span>
         <span class="chat-meta-sep"></span>
@@ -24,6 +31,34 @@
     @if (Store.TimeTravelOpen.Value && Store.TimeTravelSessionId.Value == Session.Id)
     {
         <TimeTravelPanel Store="Store" Session="Session" />
+    }
+
+    @if (HasRecoveryBanner())
+    {
+        <div class="@RecoveryBannerClass()" role="status" aria-live="polite">
+            <span class="recovery-banner-icon"><AppIcon Name="@RecoveryIcon()" Class="ic-sm" /></span>
+            <div class="recovery-banner-copy">
+                <text class="recovery-banner-title">@Store.T("chat.recovery.title")</text>
+                <text class="recovery-banner-text">@RecoveryBannerText()</text>
+            </div>
+            <div class="recovery-banner-actions">
+                <div class="@RecoveryRetryClass()" role="button" tabindex="@TabIndexOf(RetryEnabled())" title="@RecoveryRetryTitle()" aria-label="@Store.T("chat.recovery.retry")" aria-disabled="@AriaDisabled(RetryEnabled())" @onclick="OnRetryRecovery">
+                    <AppIcon Name="refresh" Class="ic-xs" />
+                    <text>@Store.T("chat.recovery.retry")</text>
+                </div>
+                @if (ShowReconnectAction())
+                {
+                    <div class="@RecoveryReconnectClass()" role="button" tabindex="@TabIndexOf(ReconnectEnabled())" title="@RecoveryReconnectTitle()" aria-label="@Store.T("chat.recovery.reconnect")" aria-disabled="@AriaDisabled(ReconnectEnabled())" @onclick="OnReconnectRecovery">
+                        <AppIcon Name="activity" Class="ic-xs" />
+                        <text>@Store.T("chat.recovery.reconnect")</text>
+                    </div>
+                }
+                <div class="recovery-action recovery-dismiss" role="button" tabindex="0" title="@Store.T("chat.recovery.dismiss.title")" aria-label="@Store.T("chat.recovery.dismiss")" @onclick="() => Store.DismissRecoveryNotice(Session)">
+                    <AppIcon Name="x" Class="ic-xs" />
+                    <text>@Store.T("chat.recovery.dismiss")</text>
+                </div>
+            </div>
+        </div>
     }
 
     <div class="chat-transcript" @ref="_scrollRef">
@@ -335,6 +370,7 @@
 
     readonly State<string> _draft = new(string.Empty);
     readonly State<string> _openConfigId = new(string.Empty);
+    readonly State<bool> _recoveryBusy = new(false);
     readonly Ref<Element> _scrollRef = new();
     IDisposable? _itemsSub;
     int _seenCount = -1;
@@ -411,17 +447,23 @@
     {
         SessionStatus.Running => Store.T("chat.status.running"),
         SessionStatus.Error => Store.T("chat.status.error"),
+        SessionStatus.Idle when Session.Interrupted.Value => Store.T("chat.status.interrupted"),
         SessionStatus.Idle => Store.T("chat.status.idle"),
         _ => Store.T("chat.status.done"),
     };
 
-    string StatusPillClass() => "chat-status " + Session.Status.Value switch
+    string StatusPillClass()
     {
-        SessionStatus.Running => "cs-run",
-        SessionStatus.Error => "cs-err",
-        SessionStatus.Idle => "cs-idle",
-        _ => "cs-ok",
-    };
+        string tone = Session.Status.Value switch
+        {
+            SessionStatus.Running => "cs-run",
+            SessionStatus.Error => "cs-err",
+            SessionStatus.Idle => "cs-idle",
+            _ => "cs-ok",
+        };
+        bool interrupted = Session.Status.Value == SessionStatus.Idle && Session.Interrupted.Value;
+        return "chat-status " + tone + (interrupted ? " cs-interrupted" : string.Empty);
+    }
 
     string StatusDotClass() => "chat-status-dot " + Session.Status.Value switch
     {
@@ -430,6 +472,116 @@
         SessionStatus.Idle => "dot-idle",
         _ => "dot-ok",
     };
+
+    bool ShowConnectionState() => !Session.IsSeed && !Session.IsDemoBackend;
+
+    string ConnectionText() => Session.Connection.Value switch
+    {
+        SessionConnectionState.Connecting => Store.T("chat.conn.connecting"),
+        SessionConnectionState.Connected => Store.T("chat.conn.connected"),
+        SessionConnectionState.Error => Store.T("chat.conn.error"),
+        _ => Store.T("chat.conn.disconnected"),
+    };
+
+    string ConnectionPillClass() => "chat-conn " + Session.Connection.Value switch
+    {
+        SessionConnectionState.Connecting => "cc-connecting",
+        SessionConnectionState.Connected => "cc-connected",
+        SessionConnectionState.Error => "cc-error",
+        _ => "cc-disconnected",
+    };
+
+    string ConnectionDotClass() => Session.Connection.Value switch
+    {
+        SessionConnectionState.Connecting => "conn-connecting",
+        SessionConnectionState.Connected => "conn-connected",
+        SessionConnectionState.Error => "conn-error",
+        _ => "conn-disconnected",
+    };
+
+    bool HasRecoveryBanner() =>
+        !string.IsNullOrWhiteSpace(Session.RecoveryNotice.Value)
+        || Session.Interrupted.Value
+        || Session.Status.Value == SessionStatus.Error;
+
+    string RecoveryBannerText()
+    {
+        string notice = Session.RecoveryNotice.Value;
+        if (!string.IsNullOrWhiteSpace(notice)) return notice;
+        return Store.T("chat.recovery.unknown");
+    }
+
+    string RecoveryBannerClass()
+    {
+        bool error = Session.Status.Value == SessionStatus.Error
+            || Session.Connection.Value == SessionConnectionState.Error;
+        return "session-recovery-banner" + (error ? " is-error" : " is-warn");
+    }
+
+    string RecoveryIcon() =>
+        Session.Status.Value == SessionStatus.Error || Session.Connection.Value == SessionConnectionState.Error
+            ? "alert"
+            : "info";
+
+    bool RetryEnabled() => !_recoveryBusy.Value && Store.CanRetryLastTurn(Session);
+
+    bool ReconnectEnabled() => !_recoveryBusy.Value && Store.CanReconnectSession(Session);
+
+    bool ShowReconnectAction() => !Session.IsSeed && !Session.IsDemoBackend && Store.CanRunProcesses;
+
+    string RecoveryRetryClass() => "recovery-action recovery-retry" + (RetryEnabled() ? string.Empty : " is-disabled");
+
+    string RecoveryReconnectClass() => "recovery-action recovery-reconnect" + (ReconnectEnabled() ? string.Empty : " is-disabled");
+
+    static int TabIndexOf(bool enabled) => enabled ? 0 : -1;
+
+    static string AriaDisabled(bool enabled) => enabled ? "false" : "true";
+
+    string RecoveryRetryTitle()
+    {
+        if (Session.Status.Value == SessionStatus.Running) return Store.T("chat.recovery.retry.running");
+        string prompt = (Session.LastPrompt ?? string.Empty).Trim();
+        if (prompt.Length == 0) return Store.T("chat.recovery.retry.empty");
+        if (prompt.StartsWith("/", StringComparison.Ordinal)) return Store.T("chat.recovery.retry.slash");
+        return Store.T("chat.recovery.retry.title");
+    }
+
+    string RecoveryReconnectTitle() =>
+        Session.Status.Value == SessionStatus.Running
+            ? Store.T("chat.recovery.reconnect.running")
+            : Store.T("chat.recovery.reconnect.title");
+
+    void OnRetryRecovery() => _ = RetryRecoveryAsync();
+
+    void OnReconnectRecovery() => _ = ReconnectRecoveryAsync();
+
+    async Task RetryRecoveryAsync()
+    {
+        if (!RetryEnabled()) return;
+        _recoveryBusy.Value = true;
+        try
+        {
+            await Store.RetryLastTurnAsync(Session);
+        }
+        finally
+        {
+            _recoveryBusy.Value = false;
+        }
+    }
+
+    async Task ReconnectRecoveryAsync()
+    {
+        if (!ReconnectEnabled()) return;
+        _recoveryBusy.Value = true;
+        try
+        {
+            await Store.ReconnectSessionAsync(Session);
+        }
+        finally
+        {
+            _recoveryBusy.Value = false;
+        }
+    }
 
     string BackendTone(string backendId) => backendId switch
     {

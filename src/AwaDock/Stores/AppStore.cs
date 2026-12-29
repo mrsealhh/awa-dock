@@ -488,6 +488,8 @@ public sealed partial class AppStore : IDisposable
         "window.next" or "window.prev" => StageSwitchableWindowCount() >= 2,
         "editor.save" => IsDirty.Value && !IsSaving.Value,
         "editor.saveAll" => HasDirtyFileTabs && !IsSavingAll.Value,
+        "session.retry" => ActiveChat is { } retrySession && CanRetryLastTurn(retrySession),
+        "session.reconnect" => ActiveChat is { } reconnectSession && CanReconnectSession(reconnectSession),
         _ => true,
     };
 

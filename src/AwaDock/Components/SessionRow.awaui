@@ -159,6 +159,7 @@
     {
         SessionStatus.Running => "run",
         SessionStatus.Error => "err",
+        SessionStatus.Idle when Session.Interrupted.Value => "err",
         SessionStatus.Idle => "idle",
         _ => "ok",
     };
@@ -167,6 +168,7 @@
     {
         SessionStatus.Running => Store.T("session.status.running"),
         SessionStatus.Error => Store.T("session.status.error"),
+        SessionStatus.Idle when Session.Interrupted.Value => Store.T("session.status.interrupted"),
         SessionStatus.Idle => Store.T("session.status.idle"),
         _ => Store.T("session.status.done"),
     };
