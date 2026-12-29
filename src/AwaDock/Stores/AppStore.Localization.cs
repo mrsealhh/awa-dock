@@ -121,6 +121,8 @@ public sealed partial class AppStore
             "外观" => "palette.cmd.group.appearance",
             "布局" => "palette.cmd.group.layout",
             "工具" => "palette.cmd.group.tools",
+            "窗口" => "palette.cmd.group.window",
+            "文件" => "palette.cmd.group.files",
             "应用" => "palette.cmd.group.app",
             _ => null,
         };

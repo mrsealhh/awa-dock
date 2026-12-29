@@ -431,8 +431,8 @@ public sealed partial class AppStore
 
         new("theme.toggle", "切换主题（浅色 / 深色）", "在浅色晴空与深色午夜之间切换", "外观", "sun", "theme dark light zhuti shense qianse"),
         new("layout.reset", "恢复默认布局", "回到左右并排双会话 + 右侧改动面板", "外观", "refresh", "reset layout default huifu moren buju"),
-        new("layout.undo", "撤销布局", "回到上一步布局（Ctrl+Z）", "布局", "undo", "undo layout history ctrl z chexiao buju"),
-        new("layout.redo", "重做布局", "恢复刚撤销的布局（Ctrl+Shift+Z / Ctrl+Y）", "布局", "redo", "redo layout history ctrl shift z y chongzuo buju"),
+        new("layout.undo", "撤销布局", "回到上一步布局（Ctrl+Z）", "布局", "undo", "undo layout history ctrl z chexiao buju", "Ctrl Z"),
+        new("layout.redo", "重做布局", "恢复刚撤销的布局（Ctrl+Shift+Z / Ctrl+Y）", "布局", "redo", "redo layout history ctrl shift z y chongzuo buju", "Ctrl Shift Z"),
 
         new("layout.single", "切换布局：单窗", "把可见窗口放入单个分区", "布局", "layout-single", "layout single danchuang buju"),
         new("layout.cols2", "切换布局：左右分屏", "两列并排", "布局", "layout-cols2", "layout columns2 split zuoyou pingmu buju"),
@@ -443,18 +443,25 @@ public sealed partial class AppStore
         new("layout.rows2", "切换布局：上下分屏", "两行上下排列", "布局", "layout-rows2", "layout rows2 split shangxia pingmu buju"),
         new("layout.arrange", "整理窗口（按可见数自动排布）", "自动选择最合适的布局模板", "布局", "arrange", "arrange tile zhengli buju"),
 
+        new("window.next", "切换到下一个舞台窗口", "在可见舞台窗口之间循环切换（Ctrl+Tab）", "窗口", "chevron-right", "window next switch cycle tab ctrl tab chuangkou qiehuan", "Ctrl Tab"),
+        new("window.prev", "切换到上一个舞台窗口", "按相反方向循环切换舞台窗口（Ctrl+Shift+Tab）", "窗口", "panel-left", "window prev previous switch cycle tab ctrl shift tab chuangkou qiehuan", "Ctrl Shift Tab"),
+
         new("tool.changes", "打开右侧：文件改动", "查看当前会话涉及的文件改动与 Diff", "工具", "file-diff", "tool changes right panel gai dong"),
         new("tool.git", "打开右侧：Git 工作区", "分支、状态、暂存与提交", "工具", "git-branch", "tool git right panel gongzuo qu"),
         new("tool.files", "打开右侧：工作区文件", "浏览与预览工作区文件", "工具", "folder", "tool files right panel wenjian"),
         new("tool.agents", "打开右侧：Agent Hub", "主 Agent 与子 Agent 协作视图", "工具", "bot", "tool agents right panel daili"),
         new("tool.usage", "打开右侧：Token 用量", "当前会话与全部会话的用量统计", "工具", "bar-chart", "tool usage right panel token yongliang"),
         new("terminal.toggle", "切换底部终端面板", "展开或收起底部命令终端", "工具", "terminal", "terminal bottom panel zhongduan mingling"),
+        new("terminal.focus", "聚焦底部终端", "展开底部终端并聚焦输入行（Ctrl+`）", "工具", "terminal", "terminal focus bottom panel ctrl backtick zhongduan", "Ctrl `"),
         new("git.refresh", "刷新 Git 状态", "重新读取当前工作区的 Git 快照", "工具", "git-branch", "refresh git status shuaxin"),
         new("files.refresh", "刷新工作区文件", "重新读取工作区文件列表", "工具", "refresh", "refresh files workspace shuaxin wenjian"),
         new("workspace.pick", "聚焦工作区选择器", "选择本机工作区文件夹", "工具", "folder-open", "workspace picker switch folder gongzuo qu xuanze"),
 
+        new("editor.save", "保存当前编辑标签", "保存文件编辑器内当前打开的标签（Ctrl+S）", "文件", "file-text", "save file editor current tab ctrl s baocun bianji biaoqian", "Ctrl S"),
+        new("editor.saveAll", "保存全部文件", "保存所有已修改的文件标签（Ctrl+Shift+S）", "文件", "files", "save all files editor ctrl shift s baocun quanbu", "Ctrl Shift S"),
+
         new("settings.open", "打开设置与关于", "主题、布局、后端与更新设置", "应用", "settings", "settings preferences shezhi guanyu"),
-        new("help.open", "打开帮助与快捷键", "查看键盘快捷键与使用提示", "应用", "info", "help shortcuts bangzhu kuaijiejian"),
+        new("help.open", "打开帮助与快捷键", "查看键盘快捷键中心与使用提示", "应用", "info", "help shortcuts f1 keyboard shortcuts bangzhu kuaijiejian kuaijie jian zhongxin 快捷键中心", "F1"),
     ];
 
     public IReadOnlyList<PaletteCommand> PaletteCommands() => AllPaletteCommands;
@@ -467,7 +474,7 @@ public sealed partial class AppStore
         var list = new List<PaletteCommand>();
         foreach (var cmd in AllPaletteCommands)
         {
-            string haystack = cmd.Title + " " + cmd.Hint + " " + cmd.Group + " " + cmd.Keywords + " " + cmd.Id;
+            string haystack = cmd.Title + " " + cmd.Hint + " " + cmd.Group + " " + cmd.Keywords + " " + cmd.Id + " " + cmd.Shortcut;
             bool ok = true;
             foreach (var token in tokens)
             {
@@ -475,7 +482,24 @@ public sealed partial class AppStore
             }
             if (ok) list.Add(cmd);
         }
-        return list;
+        if (list.Count == 0) return list;
+
+        // 最近使用的匹配命令优先排序，其余保持命令表顺序；每个 Id 只出现一次。
+        var recent = RecentPaletteCommands();
+        if (recent.Count == 0) return list;
+        var ordered = new List<PaletteCommand>(list.Count);
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var recentCmd in recent)
+        {
+            if (!seen.Add(recentCmd.Id)) continue;
+            if (list.Any(m => string.Equals(m.Id, recentCmd.Id, StringComparison.Ordinal)))
+                ordered.Add(recentCmd);
+        }
+        foreach (var cmd in list)
+        {
+            if (seen.Add(cmd.Id)) ordered.Add(cmd);
+        }
+        return ordered;
     }
 
     public IReadOnlyList<PaletteCommand> QuickPaletteCommands()
@@ -498,12 +522,19 @@ public sealed partial class AppStore
         if (tool == "files") _ = EnsureWorkspaceFilesLoadedAsync();
     }
 
-    /// <summary>执行命令面板命令（按 Id 分发）；任何命令执行后都会关闭面板。</summary>
+    /// <summary>执行命令面板命令（按 Id 分发）；任何命令执行后都会关闭面板，成功执行的命令记入最近使用。</summary>
     public bool ExecutePaletteCommand(string id)
     {
         if (string.IsNullOrWhiteSpace(id)) return false;
         if (!IsPaletteCommandEnabled(id)) return false;
         ClosePalette();
+        bool ok = ExecutePaletteCommandCore(id);
+        if (ok) RecordRecentPaletteCommand(id);
+        return ok;
+    }
+
+    bool ExecutePaletteCommandCore(string id)
+    {
         switch (id)
         {
             case "session.new":
@@ -562,6 +593,10 @@ public sealed partial class AppStore
             case "layout.arrange":
                 ArrangeAll();
                 return true;
+            case "window.next":
+                return CycleStageWindow(1);
+            case "window.prev":
+                return CycleStageWindow(-1);
             case "tool.changes":
                 OpenRightTool("changes");
                 return true;
@@ -580,6 +615,9 @@ public sealed partial class AppStore
             case "terminal.toggle":
                 ToggleBottom();
                 return true;
+            case "terminal.focus":
+                FocusTerminal();
+                return true;
             case "git.refresh":
                 RefreshGit();
                 return true;
@@ -589,11 +627,17 @@ public sealed partial class AppStore
             case "workspace.pick":
                 _ = PickWorkspaceAsync();
                 return true;
+            case "editor.save":
+                _ = SaveEditAsync();
+                return true;
+            case "editor.saveAll":
+                _ = SaveAllFilesAsync();
+                return true;
             case "settings.open":
                 OpenDialog("settings");
                 return true;
             case "help.open":
-                OpenDialog("help");
+                OpenHelpDialog();
                 return true;
             default:
                 return false;

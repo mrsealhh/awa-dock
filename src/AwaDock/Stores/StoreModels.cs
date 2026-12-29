@@ -47,7 +47,8 @@ public sealed record PaletteCommand(
     string Hint,
     string Group,
     string Icon,
-    string Keywords);
+    string Keywords,
+    string Shortcut = "");
 
 /// <summary>一场对话会话：元数据 + 可响应的条目流 / 状态 / 用量。</summary>
 public sealed class ChatSession

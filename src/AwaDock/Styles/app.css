@@ -12690,3 +12690,226 @@ html, body { background: #111112; }
 .dock-root.dark .files-dir-row.is-selected {
   background: var(--accent-soft);
 }
+
+/* v2.5 keyboard ux: palette recent commands / shortcut badges / searchable help center */
+.dock-root .palette-section-label.palette-section-recent {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--accent);
+}
+.dock-root .palette-section-label.palette-section-all {
+  margin-top: 4px;
+  border-top: 1px solid var(--line);
+}
+.dock-root .palette-recent-badge {
+  flex: 0 0 auto;
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 1.4;
+  padding: 1px 6px;
+  border-radius: 999px;
+  color: var(--accent);
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-line, var(--line));
+  white-space: nowrap;
+}
+.dock-root .palette-cmd-kbd {
+  flex: 0 0 auto;
+  margin-left: 6px;
+  display: inline-flex;
+  align-items: center;
+}
+.dock-root .palette-cmd-kbd .kbd {
+  font-size: 9.5px;
+  padding: 2px 6px;
+  color: var(--muted);
+  background: var(--panel-2);
+  border-color: var(--line);
+  border-bottom-width: 2px;
+}
+.dock-root .palette-command-row.is-selected {
+  background: var(--accent-soft);
+  border-color: var(--accent-line, var(--line));
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+.dock-root .palette-command-row.is-selected .palette-row-ico {
+  background: var(--panel);
+  color: var(--accent);
+}
+
+.dock-root .help-dialog {
+  max-width: 700px;
+  width: min(700px, 100%);
+  max-height: min(84vh, 760px);
+}
+.dock-root .help-body {
+  gap: 10px;
+  overflow: hidden;
+  min-height: 0;
+}
+.dock-root .help-search {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 34px;
+  padding: 0 10px;
+  border-radius: 9px;
+  border: 1px solid var(--line-2);
+  background: var(--panel-2);
+  color: var(--muted);
+}
+.dock-root .help-search:focus-within {
+  border-color: var(--accent);
+  background: var(--panel);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+.dock-root .help-search-ico {
+  flex: 0 0 auto;
+  color: var(--faint);
+}
+.dock-root .help-search-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 30px;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 550;
+}
+.dock-root .help-search-input::placeholder {
+  color: var(--faint);
+  font-weight: 500;
+}
+.dock-root .help-search-clear {
+  flex: 0 0 auto;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--muted);
+  cursor: pointer;
+}
+.dock-root .help-search-clear:hover {
+  background: var(--panel-3);
+  color: var(--ink);
+}
+.dock-root .help-groups {
+  flex: 1 1 auto;
+  min-height: 120px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-right: 4px;
+}
+.dock-root .help-groups::-webkit-scrollbar {
+  width: 8px;
+}
+.dock-root .help-groups::-webkit-scrollbar-thumb {
+  background: var(--line-2);
+  border-radius: 6px;
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+.dock-root .help-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.dock-root .help-group-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 2px 4px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.dock-root .help-group-count {
+  font-size: 9px;
+  font-weight: 700;
+  padding: 0 5px;
+  border-radius: 999px;
+  color: var(--muted);
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+}
+.dock-root .help-shortcut-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 7px 9px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: var(--panel);
+}
+.dock-root .help-shortcut-row:hover {
+  background: var(--panel-2);
+  border-color: var(--line);
+}
+.dock-root .help-shortcut-keys {
+  flex: 0 0 148px;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding-top: 1px;
+}
+.dock-root .help-shortcut-keys .kbd {
+  font-size: 10px;
+  padding: 2px 6px;
+}
+.dock-root .help-shortcut-or {
+  font-size: 10px;
+  color: var(--faint);
+}
+.dock-root .help-shortcut-copy {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.dock-root .help-shortcut-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink);
+  line-height: 1.4;
+}
+.dock-root .help-shortcut-hint {
+  font-size: 11px;
+  color: var(--muted);
+  line-height: 1.5;
+}
+.dock-root .help-empty {
+  flex: 1 1 auto;
+  min-height: 150px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 28px 20px;
+  color: var(--faint);
+  text-align: center;
+}
+.dock-root .help-empty-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+.dock-root .help-empty-sub {
+  font-size: 11px;
+  color: var(--muted);
+  line-height: 1.6;
+  max-width: 420px;
+}
