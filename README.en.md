@@ -18,7 +18,7 @@
   <img alt=".NET" src="https://img.shields.io/badge/.NET-10%20%2F%20C%23-512bd4?style=flat-square" />
   <img alt="AwAUI" src="https://img.shields.io/badge/AwAUI-0.3.8-1b6fc9?style=flat-square" />
   <img alt="platform" src="https://img.shields.io/badge/platform-Desktop%20%7C%20WebAssembly-0f766e?style=flat-square" />
-  <img alt="tests" src="https://img.shields.io/badge/tests-862%20core%20%2B%20337%20headless%20UI-22a06b?style=flat-square" />
+  <img alt="tests" src="https://img.shields.io/badge/tests-912%20core%20%2B%20359%20headless%20UI-22a06b?style=flat-square" />
   <img alt="ACP" src="https://img.shields.io/badge/ACP-v1%20stdio%20JSON--RPC-1f6b52?style=flat-square" />
   <img alt="NativeAOT" src="https://img.shields.io/badge/NativeAOT-~22%20MB-d97706?style=flat-square" />
   <img alt="license" src="https://img.shields.io/badge/license-MIT-f0a24a?style=flat-square" />
@@ -27,7 +27,7 @@
 > **Windows portable build (NativeAOT single file, ~22 MB, no installer)**: <https://github.com/mrsealhh/awa-dock/releases/latest/download/AwaDock.exe><br/>
 > **Online demo (offline WebAssembly demo in the browser, no install)**: <https://mrsealhh.github.io/awa-dock/><br/>
 > **Direct link to the dark Agent Hub demo**: <https://mrsealhh.github.io/awa-dock/?dark=1&tool=agents&fresh=1><br/>
-> Current version: **v2.0.1** · [Changelog](CHANGELOG.md)
+> Current version: **v2.4.0** · [Changelog](CHANGELOG.md)
 
 ![AwaDock desktop · light main view](docs/assets/screenshot-light-main.png)
 
@@ -42,7 +42,7 @@ AwaDock is built for developers who run more than one AI coding agent at a time.
 | Running two or three AI tasks means juggling terminal windows and losing track of what each one is doing | **Windowed workbench**: one window per session with an arbitrary nested split-tree dock (drag onto a target window's top / bottom / left / right / center to preview a drop guide and auto-split), 7 layout templates, floating panels, edge snapping and resizable splits |
 | Terminal output scrolls away and tool results or diffs are hard to revisit | **Structured conversation stream**: thinking, Markdown answers, tool cards, unified diffs, token usage and sub-agent sessions are rendered consistently and streamed live |
 | Each agent speaks a different event format, so there is no unified view | **Real ACP client**: connects to local `opencode acp` by default, switches to ACP for Claude Code / Codex when an adapter is detected, and otherwise falls back to the built-in JSONL parser |
-| Worrying that source code, keys or conversations are uploaded somewhere | **Local-first**: the desktop app runs only through CLIs on your machine and reuses each CLI's own login state; AwaDock stores no keys and uploads no code; the browser build is an offline demo |
+| Worrying that source code, keys or conversations are uploaded somewhere | **Local-first**: the desktop app runs only through CLIs on your machine and reuses each CLI's own login state; an optional API Key is stored only in the system credential manager, never as plaintext, and no code is uploaded; the browser build is an offline demo |
 | A bad edit or derailed conversation is hard to undo | **Time Travel turn snapshots**: saves a workspace snapshot after each turn, previews per-file diffs, and restores code, conversation or both with an automatic backup first |
 | Too many tools get exposed to the model at once | **Capability Library + Tool Hub**: install MCP / Skills / Plugins packs on demand; aggregate discovered tools, pin them within a budget and export a capability manifest and `tool_search` spec |
 | Checking branches, worktrees, hunks or commit history means going back to a terminal | **Built-in Git panel**: branch switching and creation, worktree management, commit graph, file-level hunk staging, commit details, commit messages and Fetch / Pull / Push |
@@ -54,6 +54,7 @@ AwaDock is built for developers who run more than one AI coding agent at a time.
 ### Windowed workbench
 
 - **Arbitrary split-tree docking**: while dragging a docked or floating window over a target window, live 5-way guides (top / bottom / left / right / center) and a translucent drop preview appear; releasing splits the target directly (arbitrary nested horizontal / vertical splits with per-node ratios) without picking a template first.
+- **Drag sessions straight from the sidebar**: drag an unopened or already-open (including minimized / floating) session row onto a stage zone to open, restore and split it, with a pointer label showing title / project / status; the session context menu also offers split left / right / top / bottom and open as floating.
 - 7 main stage layout templates, one click from the top bar; "Arrange" picks the best layout for the number of visible windows.
 - Session windows can be moved, resized, minimized and popped out as floating windows; drag to the left/right edge to snap to half screen, to the top to maximize, or to a 72 px corner zone for a quarter-screen slot; split trees and legacy template layouts persist per project across restarts.
 - Layouts support 20-step undo / redo (`Ctrl+Z` / `Ctrl+Shift+Z` / `Ctrl+Y`, toolbar buttons and command palette); `Esc` cancels an in-progress drag and rolls back; double-click a splitter to reset it to the default ratio.
@@ -90,8 +91,8 @@ AwaDock is built for developers who run more than one AI coding agent at a time.
 
 ### Workspace files and multi-tab editor
 
-- Lists workspace files (ignoring `.git`, `bin`, `obj`, `node_modules`, etc.) with path filtering, text / Markdown previews, inline previews for common raster images, and read-only previews for DOCX / XLSX / PPTX text, PDF metadata / text layer and audio / video container metadata (pure C# parsing, no macros or embedded scripts executed).
-- Multi-tab editing with independent drafts, dirty dots and unsaved-close confirmation; supports creating, renaming and deleting files.
+- Presents workspace files as a collapsible folder tree (ignoring `.git`, `bin`, `obj`, `node_modules`, etc.) with expand / collapse, expand-all / collapse-all, path filtering that auto-expands matching parents, text / Markdown previews, inline previews for common raster images, and read-only previews for DOCX / XLSX / PPTX text, PDF metadata / text layer and audio / video container metadata (pure C# parsing, no macros or embedded scripts executed).
+- Multi-tab editing with independent drafts, dirty dots and unsaved-close confirmation; supports creating, renaming and deleting files, plus creating folders, renaming folders and confirmed recursive folder deletion; folder operations keep open tabs, selection, previews, drafts and expansion state in sync and reject traversal, symlink / reparse-point escape, reserved names and invalid characters.
 - Content-version checks before saving; if the file changed on disk, a conflict banner offers reload from disk, overwrite or continue editing.
 - Reuses workspace boundary validation (rejects `..` and absolute paths) with a 1 MB edit limit, 2 MB image limit, 512 KB preview truncation and binary protection.
 - The desktop host writes UTF-8 without BOM atomically; the browser demo saves in memory and immediately reflects changes in the file list and preview.
@@ -107,7 +108,7 @@ AwaDock is built for developers who run more than one AI coding agent at a time.
 ### Model and account center
 
 - Built-in provider presets for OpenCode / Claude Code / Codex / Anthropic / OpenAI / DeepSeek / Ollama and custom providers.
-- Accounts support CLI login / OAuth / environment variable references (only the variable name is stored, never the plaintext key).
+- Accounts support CLI login / OAuth / environment variable references / API Key (secure storage): API keys are stored in the system credential vault with only reference metadata persisted, so preferences, toasts, logs and support bundles never contain plaintext; supports clearing a saved key, verifying credentials and cleanup when deleting an account (non-Windows hosts report unsupported clearly).
 - Per-role model profiles for main chat / planning / sub-agent / commit (model / thinking / mode), applied to the current ACP session with one click and persisted to `awadock.profiles.v1`.
 - Reference guards prevent deleting accounts still referenced by a profile; applying config to a real ACP session depends on the session returning matching `configOptions`, otherwise AwaDock updates the display and shows a notice.
 
@@ -161,7 +162,7 @@ AwaDock is built for developers who run more than one AI coding agent at a time.
 ### Themes, localization and accessibility
 
 - Light and dark themes ("clear daylight" / "midnight graphite"): crisp white surfaces and low-glare graphite with system blue accents; unified radius / spacing / motion tokens, contrast corrections, accented window active states, slim scrollbars, hover / active / focus-visible feedback and `prefers-reduced-motion` / `prefers-contrast` fallbacks.
-- Simplified Chinese / English switching: a 1,177-entry AOT-safe string table with full zh/en parity and placeholder-consistency tests; zh-CN is the default, and switching in settings applies immediately and persists to `awadock.lang.v1`.
+- Simplified Chinese / English switching: a 1,254-entry AOT-safe string table with full zh/en parity and placeholder-consistency tests; zh-CN is the default, and switching in settings applies immediately and persists to `awadock.lang.v1`.
 - Shell, settings, command palette, session dialogs and primary panels are localized; some Core-generated messages remain Chinese-first (see Known Limitations).
 - Clickable elements expose `role="button"`, `tabindex`, `aria-label` / `title`; includes `:focus-visible` and `prefers-reduced-motion` fallbacks.
 
@@ -197,7 +198,7 @@ cd awa-dock
 # 2. Run the desktop app (Debug, includes F12 DevTools)
 dotnet run --project src\AwaDock.Desktop\AwaDock.Desktop.csproj
 
-# 3. Run all tests (862 core + 337 headless UI = 1199)
+# 3. Run all tests (912 core + 359 headless UI = 1271)
 dotnet test AwaDock.slnx
 
 # 4. Publish the NativeAOT single file (Windows x64 -> artifacts\AwaDock.exe and SHA256SUMS.txt)
@@ -240,14 +241,14 @@ Desktop arguments and browser query parameters share the same parser:
 | **Claude Code** | Uses **ACP** when `claude-agent-acp` / `claude-code-acp` is detected; otherwise falls back to `claude -p --output-format stream-json --verbose --permission-mode bypassPermissions [--resume <id>] "<prompt>"` | Same ACP capabilities; the fallback parses `system(init)` / `assistant(content)` / `user(tool_result)` / `result(usage,total_cost_usd)` |
 | **Codex** | Uses **ACP** when `codex-acp` is detected; otherwise falls back to `codex exec --json --skip-git-repo-check "<prompt>"` | Same ACP capabilities; the fallback parses `thread.started` / `item.*` / `turn.completed(usage)` / `turn.failed` |
 
-> Models and accounts come from each CLI's own configuration; AwaDock stores no keys. If the selected CLI is not installed, the composer still works by falling back to the offline demo script with an in-chat notice. Headless self-check on desktop: `.\artifacts\AwaDock.exe --agent-check opencode` writes `%TEMP%\awadock-agent-check.log`.
+> Models and accounts come from each CLI's own configuration; AwaDock stores no plaintext keys, and an optional API Key is kept only in the system credential manager. If the selected CLI is not installed, the composer still works by falling back to the offline demo script with an in-chat notice. Headless self-check on desktop: `.\artifacts\AwaDock.exe --agent-check opencode` writes `%TEMP%\awadock-agent-check.log`.
 
 ### Workspace and file editing
 
-- Switch workspaces from the top bar; the workspace Files panel previews text, Markdown and common raster images.
-- Click a file to open it in the multi-tab editor; drafts are independent and `Ctrl+S` saves the active tab.
+- Switch workspaces from the top bar; the workspace Files panel shows a collapsible folder tree and previews text, Markdown and common raster images.
+- Click a file to open it in the multi-tab editor; drafts are independent and `Ctrl+S` saves the active tab. Folder rows expose expand / collapse and actions to create files or folders, rename and recursively delete with confirmation.
 - Saves validate the disk content version first; external changes open a conflict banner where you can reload, overwrite or keep editing.
-- Create / rename / delete are direct file operations with no recycle bin, so use them with care.
+- File / folder rename and delete are direct operations with no recycle bin, so use them with care.
 
 ### Time Travel
 
@@ -270,7 +271,7 @@ Desktop arguments and browser query parameters share the same parser:
 ### Models and accounts
 
 - Maintain provider presets, account references and per-role default models under Settings & About → Models & Accounts.
-- Accounts store only the CLI login type, OAuth note or environment variable name; tokens and plaintext API keys are never stored.
+- Accounts can record the CLI login type, OAuth note or environment variable name; API Keys are saved through the system credential vault while preferences and diagnostics keep only reference metadata, never plaintext.
 - Applying a role profile to the current session sends it through ACP `session/set_config_option`; sessions without that capability only update their display and show a notice.
 
 ### Shortcuts
@@ -297,7 +298,7 @@ AwaDock is built from scratch in **pure C# + AwAUI 0.3.8**, with no WebView shel
 ```
 ┌──────────────────────────── AwaDock.Core (pure C#, no UI / no third-party deps) ──────────────────────┐
 │ DockEngine / DockState / DockJson     MarkdownLite     DiffUtil     GitCatalog / GitCommands / GitPatch │
-│ AgentEventParser (OpenCode / Claude / Codex)   ToolPresenter   DemoCatalog   Localization (1,177 keys) │
+│ AgentEventParser (OpenCode / Claude / Codex)   ToolPresenter   DemoCatalog   Localization (1,254 keys) │
 │ SessionExport / SessionSearch   TimeTravel   WorkspaceFiles / Operations   ModelProfiles               │
 │ ExtensionsCatalog / McpProtocol / CapabilityLibrary   ToolHub   DiagnosticsLog   UpdateLogic           │
 └───────────────────────────────────────────────────────────────────────────────────────────────────────┘
@@ -332,10 +333,10 @@ awa-dock/
 │  ├─ AwaDock.Desktop/    Desktop host: NativeAOT, local CLI / ACP client, files & Git, notifications/update
 │  └─ AwaDock.Browser/    WebAssembly host: Program + wwwroot (index.html / main.js / fonts / icons)
 ├─ tests/
-│  ├─ AwaDock.CoreTests/  862 core tests: layouts / parsers / Markdown / Diff / Git / files / Time Travel /
+│  ├─ AwaDock.CoreTests/  912 core tests: layouts / parsers / Markdown / Diff / Git / files / Time Travel /
 │  │                      model profiles / extensions / MCP / Capability Library / Tool Hub / diagnostics /
 │  │                      localization / security regressions
-│  └─ AwaDock.Tests/      337 AwAUI.Headless integration tests (real MainView mount, simulated clicks/input)
+│  └─ AwaDock.Tests/      359 AwAUI.Headless integration tests (real MainView mount, simulated clicks/input)
 ├─ scripts/              release-desktop.ps1 (NativeAOT) · deploy-browser.ps1
 ├─ tools/                make_icon.py · screenshot-desktop.ps1 · ui-drag-test.ps1
 ├─ docs/assets/          Screenshots and icons
@@ -349,13 +350,13 @@ awa-dock/
 - **Design tokens**: `AwAUI.Shadcn` / `AwAUI.Tailwind` register themes, while `Styles/app.css` defines the full component styling and design tokens with no external CSS runtime.
 - **Fine-grained reactivity**: `State<T>` / `State<T>.Update` drive layout, per-session streams, usage, Git, terminal output and preferences; `Reactive.Effect` keeps conversations scrolled; `Ref<Element>` + `GetBoundingClientRect` convert pointer coordinates into normalized layout ratios.
 - **Native interaction**: `@onpointerdown/@onpointermove/@onpointerup/@onpointercancel`, pointer capture, `KeyEvent`, `InputEvent`; platform differences are injected only in hosts via `Platform.Preferences`, `Platform.Files.PickFolderAsync`, `Platform.Launcher.LaunchUriAsync`, etc.
-- **Headless testing**: `UIRoot.Mount(MainView)` + `Input.DispatchClick` cover 337 real interaction scenarios; `AwAUI.DevTools` is referenced only in Debug and trimmed from AOT Release builds.
+- **Headless testing**: `UIRoot.Mount(MainView)` + `Input.DispatchClick` cover 359 real interaction scenarios; `AwAUI.DevTools` is referenced only in Debug and trimmed from AOT Release builds.
 
 ---
 
 ## Security and Privacy
 
-- **Local-first**: the desktop app only runs agent CLIs the user has installed and signed in to; models and accounts stay in each CLI's configuration, and AwaDock stores no OAuth tokens, API keys or plaintext secrets.
+- **Local-first**: the desktop app only runs agent CLIs the user has installed and signed in to; models and accounts stay in each CLI's configuration, and AwaDock stores no OAuth tokens or plaintext secrets. An optional API Key is written only to the system credential manager and referenced by metadata; preferences, toasts, logs and SupportBundles never contain plaintext.
 - **Offline demo**: the browser build is a pure front-end WebAssembly offline demo; it starts no local processes and does not connect to local CLIs. Demo data is fictional `DemoCatalog` content.
 - **Update verification**: auto-update downloads over HTTPS only, verifies the GitHub asset digest (falling back to `SHA256SUMS.txt`), re-checks the local file's SHA-256 before install, enforces a 512 MB limit, backs up before replacement and rolls back on failure.
 - **Capability pack verification**: the Capability Library accepts HTTPS catalogs and downloads only (redirects ≤3, 8-second timeout), enforces SHA-256 verification, restricts writes to safe paths under `.opencode/skills` and `.opencode/commands`, and rejects traversal, absolute paths and reparse points.
@@ -372,8 +373,8 @@ awa-dock/
 dotnet test AwaDock.slnx --nologo
 ```
 
-- **AwaDock.CoreTests**: 862 passed, covering layouts / snapping / floating windows / JSON persistence; OpenCode / Claude / Codex event parsing and `ToolPresenter`; `DiffUtil` / `MarkdownLite` / `GitCatalog` / `DemoCatalog`; Git branches / worktrees / commit graph / hunk patches / commit details; session export and search; file read/write / operation validation / image detection; Time Travel; model and account profiles; extension config / skill parsing / MCP protocol / SSE; Capability Library; Tool Hub; diagnostics filtering / redaction / export; localization parity and panel keys; security regressions.
-- **AwaDock.Tests**: 337 passed, AwAUI.Headless integration tests mounting `MainView` and covering workbench layout, ACP config, permission approval, persistence, Git actions, session management / search / command palette, file editing / multi-tab / conflict handling, Time Travel, models and accounts, extensions and MCP probing, Capability Library, Tool Hub, diagnostics and notifications, zh/en switching and panel localization, and security regressions.
+- **AwaDock.CoreTests**: 912 passed, covering layouts / snapping / floating windows / JSON persistence; OpenCode / Claude / Codex event parsing and `ToolPresenter`; `DiffUtil` / `MarkdownLite` / `GitCatalog` / `DemoCatalog`; Git branches / worktrees / commit graph / hunk patches / commit details; session export and search; file read/write / folder tree / operation validation / image detection; Time Travel; model and account profiles / credential references; extension config / skill parsing / MCP protocol / SSE; Capability Library; Tool Hub; diagnostics filtering / redaction / export; localization parity and panel keys; security regressions.
+- **AwaDock.Tests**: 359 passed, AwAUI.Headless integration tests mounting `MainView` and covering workbench layout, sidebar session drag-to-dock and menu splits, ACP config, permission approval, persistence, Git actions, session management / search / command palette, file editing / folder tree / folder operations / multi-tab / conflict handling, Time Travel, models and secure account credentials, extensions and MCP probing, Capability Library, Tool Hub, diagnostics and notifications, zh/en switching and panel localization, and security regressions.
 - Both browser and desktop hosts share the UI and state model, and core logic is host-independent for AOT / WASM validation on both ends.
 
 ---
@@ -385,22 +386,22 @@ dotnet test AwaDock.slnx --nologo
 - File previews support text / Markdown, common raster images, DOCX / XLSX / PPTX text, PDF metadata / text layer and audio / video container metadata; full layout rendering and audio/video playback still require external apps.
 - When backends such as Codex `file_change` or Claude `Edit` provide no inline diff text, AwaDock synthesizes a display diff from `old_string/new_string` or patch text; mappings for specialized tools may need tuning per CLI version.
 - Claude Code / Codex availability depends on local CLI login and quota; end-to-end real-machine verification has focused on OpenCode.
-- The model and account center stores no OAuth tokens or plaintext API keys; OAuth / CLI login still uses each CLI's own credentials. Applying model config to a real ACP session depends on the session returning matching `configOptions`.
+- The model and account center stores no OAuth tokens or plaintext secrets; API Keys are stored only through the system credential vault (Windows Credential Manager on desktop, in-memory in the browser demo), and non-Windows or legacy hosts report unsupported clearly. OAuth / CLI login still uses each CLI's own credentials. Applying model config to a real ACP session depends on the session returning matching `configOptions`.
 - The Extensions hub only edits workspace `opencode.json` and displays Skills; AwaDock does not host persistent MCP processes, and real attachment happens when the CLI reads the config on the next session / restart. MCP probing supports tools / resources / prompts listing and server instructions, but does not yet read resource contents, fetch prompts, subscribe or handle OAuth; remote MCP supports static headers and environment expansion only, not automatic redirects.
-- Multi-tab drafts live only in the current session (not persisted across restarts); rename / delete are direct file operations with no recycle bin / undo; saving excludes rename / delete / close.
+- Multi-tab dirty drafts persist across restarts per workspace + relative path (up to 12 entries / 512 KB each / 1 MB total), with save-all and `Ctrl+Shift+S`; file / folder rename and delete (recursive folder deletion requires confirmation) are direct operations with no recycle bin / undo; saving excludes rename / delete / close.
 - The Capability Library accepts HTTPS catalogs and downloads only and enforces SHA-256 verification; it executes no scripts and installs only MCP / Skill / Plugin declarations; no official online catalog is provided, so users configure their own trusted catalog URL.
 - Tool Hub is based on currently discovered MCP tools and extension snapshots and must be refreshed after changing workspaces; pinned tools, the `tool_search` spec and skill can be written into the workspace, and a local MCP stdio gateway (`AwaDock.exe tool-gateway --workspace <path>`) exposes only the `tool_search` meta-tool for on-demand discovery; the gateway snippet must be merged into `opencode.json` and the session restarted to take effect.
 - Support bundles support Markdown / JSON / ZIP and saving directly to the local Documents folder; redaction covers common credentials, PEM private keys, user-home usernames and high-entropy secrets above a conservative threshold, but cannot guarantee detection of every custom-encoded secret.
 - Localization covers the shell, settings, primary panels and major toasts, but some Core-generated validation errors / Git summaries / diagnostics export text and the v1.8 Capability Library, Tool Hub and workspace-apply sections remain Chinese-first.
 - Desktop notifications are implemented for Windows only; the command panel is execute-and-collect-output rather than a fully interactive PTY (no vim / top); the browser build is an offline demo with no local CLI; the app currently uses in-app floating windows inside a single main window rather than OS-native multi-window support.
-- The multi-tab editor does not yet support folder-level batch operations, save-all / undo-redo or remote workspaces (SSH / WSL).
+- The multi-tab editor supports save-all, cross-restart drafts and folder tree create / rename / recursive delete, but does not yet support edit undo/redo or remote workspaces (SSH / WSL).
 
 ### Roadmap
 
 - Extend the local MCP tool gateway into an executable proxy (forwarding actual tool calls with on-demand loading) and provide an official trusted catalog index.
-- Editor enhancements: save-all / shortcuts, folder operations and undo, full audio/video playback, built-in browser, SSH / WSL remote workspaces.
+- Editor enhancements: edit undo/redo, drag-to-move / batch file operations, full audio/video playback, built-in browser, SSH / WSL remote workspaces.
 - Finish localizing remaining Core-generated messages and the new panels / support bundle / workspace-apply sections; add OS-native independent multi-window support, mobile access and more agent backend adapters.
-- OAuth account flows and secure secret storage, MCP resource content reads / prompt fetching / subscriptions, and broader CLI-version tool mappings.
+- OAuth account flows and cross-platform credential vaults (non-Windows), MCP resource content reads / prompt fetching / subscriptions, and broader CLI-version tool mappings.
 
 ---
 
