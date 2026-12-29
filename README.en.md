@@ -18,7 +18,7 @@
   <img alt=".NET" src="https://img.shields.io/badge/.NET-10%20%2F%20C%23-512bd4?style=flat-square" />
   <img alt="AwAUI" src="https://img.shields.io/badge/AwAUI-0.3.8-1b6fc9?style=flat-square" />
   <img alt="platform" src="https://img.shields.io/badge/platform-Desktop%20%7C%20WebAssembly-0f766e?style=flat-square" />
-  <img alt="tests" src="https://img.shields.io/badge/tests-783%20core%20%2B%20305%20headless%20UI-22a06b?style=flat-square" />
+  <img alt="tests" src="https://img.shields.io/badge/tests-862%20core%20%2B%20337%20headless%20UI-22a06b?style=flat-square" />
   <img alt="ACP" src="https://img.shields.io/badge/ACP-v1%20stdio%20JSON--RPC-1f6b52?style=flat-square" />
   <img alt="NativeAOT" src="https://img.shields.io/badge/NativeAOT-~22%20MB-d97706?style=flat-square" />
   <img alt="license" src="https://img.shields.io/badge/license-MIT-f0a24a?style=flat-square" />
@@ -55,7 +55,8 @@ AwaDock is built for developers who run more than one AI coding agent at a time.
 
 - **Arbitrary split-tree docking**: while dragging a docked or floating window over a target window, live 5-way guides (top / bottom / left / right / center) and a translucent drop preview appear; releasing splits the target directly (arbitrary nested horizontal / vertical splits with per-node ratios) without picking a template first.
 - 7 main stage layout templates, one click from the top bar; "Arrange" picks the best layout for the number of visible windows.
-- Session windows can be moved, resized, minimized and popped out as floating windows; drag to the left/right edge to snap to half screen, to the top to maximize, or to a 72 px corner zone for a quarter-screen slot; split trees and legacy template layouts persist across restarts.
+- Session windows can be moved, resized, minimized and popped out as floating windows; drag to the left/right edge to snap to half screen, to the top to maximize, or to a 72 px corner zone for a quarter-screen slot; split trees and legacy template layouts persist per project across restarts.
+- Layouts support 20-step undo / redo (`Ctrl+Z` / `Ctrl+Shift+Z` / `Ctrl+Y`, toolbar buttons and command palette); `Esc` cancels an in-progress drag and rolls back; double-click a splitter to reset it to the default ratio.
 - Drag the title bar of a tiled window past 6 px to detach it into a floating window; drag splitters to adjust split ratios (22%–78%).
 - The tab strip lists every open window, including minimized ones; closing a window view keeps the session in the sidebar so it can be reopened.
 - Right-side Changes / Git / Files / Extensions / Tools / Agent Hub / Token Usage panels follow the focused session and can be popped out into floating windows.
@@ -132,6 +133,16 @@ AwaDock is built for developers who run more than one AI coding agent at a time.
 - Titlebar project switcher and `ProjectHub`: pinned / recent projects, current marker, missing-folder warning, add local folder, inline rename, remove from list (without deleting files or sessions), open project folder and one-click jump back to the most recent project.
 - `ProjectRegistry` persists `awadock.projects.v1`; opening a project switches the workspace and refreshes Git / files / extensions / capability-library caches, restores that project's last session or creates a new one; the sidebar groups all sessions by project with per-project new-session actions.
 
+### Interactive terminal and quick open
+
+- Persistent PowerShell interactive terminal on desktop: line-by-line input, live output, up/down history, Ctrl+C interrupt, Ctrl+L clear, cwd and connection status, stop/clear buttons and process-tree cleanup; Ctrl+backtick focuses the terminal.
+- `Ctrl+P` workspace quick open (fuzzy path matching, recently/currently opened first) and full-text content search: skips binary/ignored paths, bounded size/results, cancellable; Enter opens a file or jumps to and highlights the matched line.
+
+### First-run onboarding
+
+- Three-step onboarding: choose or add a project folder, detect local OpenCode / Claude Code / Codex CLI, start the first session; supports skip-for-now, reopening from Settings and `--skip-onboarding`.
+- Missing projects can be relocated from ProjectHub / the sidebar, migrating sessions and per-project layouts.
+
 ### Sessions, search and command palette
 
 - Rename, delete, archive/unarchive sessions; export as Markdown or JSON with AOT-safe serializers.
@@ -150,7 +161,7 @@ AwaDock is built for developers who run more than one AI coding agent at a time.
 ### Themes, localization and accessibility
 
 - Light and dark themes ("clear daylight" / "midnight graphite"): crisp white surfaces and low-glare graphite with system blue accents; unified radius / spacing / motion tokens, contrast corrections, accented window active states, slim scrollbars, hover / active / focus-visible feedback and `prefers-reduced-motion` / `prefers-contrast` fallbacks.
-- Simplified Chinese / English switching: a 1,089-entry AOT-safe string table with full zh/en parity and placeholder-consistency tests; zh-CN is the default, and switching in settings applies immediately and persists to `awadock.lang.v1`.
+- Simplified Chinese / English switching: a 1,177-entry AOT-safe string table with full zh/en parity and placeholder-consistency tests; zh-CN is the default, and switching in settings applies immediately and persists to `awadock.lang.v1`.
 - Shell, settings, command palette, session dialogs and primary panels are localized; some Core-generated messages remain Chinese-first (see Known Limitations).
 - Clickable elements expose `role="button"`, `tabindex`, `aria-label` / `title`; includes `:focus-visible` and `prefers-reduced-motion` fallbacks.
 
@@ -186,7 +197,7 @@ cd awa-dock
 # 2. Run the desktop app (Debug, includes F12 DevTools)
 dotnet run --project src\AwaDock.Desktop\AwaDock.Desktop.csproj
 
-# 3. Run all tests (783 core + 305 headless UI = 1088)
+# 3. Run all tests (862 core + 337 headless UI = 1199)
 dotnet test AwaDock.slnx
 
 # 4. Publish the NativeAOT single file (Windows x64 -> artifacts\AwaDock.exe and SHA256SUMS.txt)
@@ -286,7 +297,7 @@ AwaDock is built from scratch in **pure C# + AwAUI 0.3.8**, with no WebView shel
 ```
 ┌──────────────────────────── AwaDock.Core (pure C#, no UI / no third-party deps) ──────────────────────┐
 │ DockEngine / DockState / DockJson     MarkdownLite     DiffUtil     GitCatalog / GitCommands / GitPatch │
-│ AgentEventParser (OpenCode / Claude / Codex)   ToolPresenter   DemoCatalog   Localization (1,089 keys) │
+│ AgentEventParser (OpenCode / Claude / Codex)   ToolPresenter   DemoCatalog   Localization (1,177 keys) │
 │ SessionExport / SessionSearch   TimeTravel   WorkspaceFiles / Operations   ModelProfiles               │
 │ ExtensionsCatalog / McpProtocol / CapabilityLibrary   ToolHub   DiagnosticsLog   UpdateLogic           │
 └───────────────────────────────────────────────────────────────────────────────────────────────────────┘
@@ -321,10 +332,10 @@ awa-dock/
 │  ├─ AwaDock.Desktop/    Desktop host: NativeAOT, local CLI / ACP client, files & Git, notifications/update
 │  └─ AwaDock.Browser/    WebAssembly host: Program + wwwroot (index.html / main.js / fonts / icons)
 ├─ tests/
-│  ├─ AwaDock.CoreTests/  783 core tests: layouts / parsers / Markdown / Diff / Git / files / Time Travel /
+│  ├─ AwaDock.CoreTests/  862 core tests: layouts / parsers / Markdown / Diff / Git / files / Time Travel /
 │  │                      model profiles / extensions / MCP / Capability Library / Tool Hub / diagnostics /
 │  │                      localization / security regressions
-│  └─ AwaDock.Tests/      305 AwAUI.Headless integration tests (real MainView mount, simulated clicks/input)
+│  └─ AwaDock.Tests/      337 AwAUI.Headless integration tests (real MainView mount, simulated clicks/input)
 ├─ scripts/              release-desktop.ps1 (NativeAOT) · deploy-browser.ps1
 ├─ tools/                make_icon.py · screenshot-desktop.ps1 · ui-drag-test.ps1
 ├─ docs/assets/          Screenshots and icons
@@ -338,7 +349,7 @@ awa-dock/
 - **Design tokens**: `AwAUI.Shadcn` / `AwAUI.Tailwind` register themes, while `Styles/app.css` defines the full component styling and design tokens with no external CSS runtime.
 - **Fine-grained reactivity**: `State<T>` / `State<T>.Update` drive layout, per-session streams, usage, Git, terminal output and preferences; `Reactive.Effect` keeps conversations scrolled; `Ref<Element>` + `GetBoundingClientRect` convert pointer coordinates into normalized layout ratios.
 - **Native interaction**: `@onpointerdown/@onpointermove/@onpointerup/@onpointercancel`, pointer capture, `KeyEvent`, `InputEvent`; platform differences are injected only in hosts via `Platform.Preferences`, `Platform.Files.PickFolderAsync`, `Platform.Launcher.LaunchUriAsync`, etc.
-- **Headless testing**: `UIRoot.Mount(MainView)` + `Input.DispatchClick` cover 305 real interaction scenarios; `AwAUI.DevTools` is referenced only in Debug and trimmed from AOT Release builds.
+- **Headless testing**: `UIRoot.Mount(MainView)` + `Input.DispatchClick` cover 337 real interaction scenarios; `AwAUI.DevTools` is referenced only in Debug and trimmed from AOT Release builds.
 
 ---
 
@@ -361,8 +372,8 @@ awa-dock/
 dotnet test AwaDock.slnx --nologo
 ```
 
-- **AwaDock.CoreTests**: 783 passed, covering layouts / snapping / floating windows / JSON persistence; OpenCode / Claude / Codex event parsing and `ToolPresenter`; `DiffUtil` / `MarkdownLite` / `GitCatalog` / `DemoCatalog`; Git branches / worktrees / commit graph / hunk patches / commit details; session export and search; file read/write / operation validation / image detection; Time Travel; model and account profiles; extension config / skill parsing / MCP protocol / SSE; Capability Library; Tool Hub; diagnostics filtering / redaction / export; localization parity and panel keys; security regressions.
-- **AwaDock.Tests**: 305 passed, AwAUI.Headless integration tests mounting `MainView` and covering workbench layout, ACP config, permission approval, persistence, Git actions, session management / search / command palette, file editing / multi-tab / conflict handling, Time Travel, models and accounts, extensions and MCP probing, Capability Library, Tool Hub, diagnostics and notifications, zh/en switching and panel localization, and security regressions.
+- **AwaDock.CoreTests**: 862 passed, covering layouts / snapping / floating windows / JSON persistence; OpenCode / Claude / Codex event parsing and `ToolPresenter`; `DiffUtil` / `MarkdownLite` / `GitCatalog` / `DemoCatalog`; Git branches / worktrees / commit graph / hunk patches / commit details; session export and search; file read/write / operation validation / image detection; Time Travel; model and account profiles; extension config / skill parsing / MCP protocol / SSE; Capability Library; Tool Hub; diagnostics filtering / redaction / export; localization parity and panel keys; security regressions.
+- **AwaDock.Tests**: 337 passed, AwAUI.Headless integration tests mounting `MainView` and covering workbench layout, ACP config, permission approval, persistence, Git actions, session management / search / command palette, file editing / multi-tab / conflict handling, Time Travel, models and accounts, extensions and MCP probing, Capability Library, Tool Hub, diagnostics and notifications, zh/en switching and panel localization, and security regressions.
 - Both browser and desktop hosts share the UI and state model, and core logic is host-independent for AOT / WASM validation on both ends.
 
 ---
