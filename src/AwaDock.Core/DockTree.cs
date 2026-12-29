@@ -505,7 +505,16 @@ public static partial class DockEngine
         if (zone == DockDropZone.None) return s;
         if (s.Find(id) is null || string.IsNullOrEmpty(targetPath)) return s;
         var root = NormalizeTree(s, TreeRoot(s));
-        if (root is null || FindLeafRectAt(root, targetPath) is null) return s;
+        if (root is null) return s;
+        var targetLeaf = FindLeafAtPath(root, targetPath);
+        if (targetLeaf is null) return s;
+        // 拖到自身所在叶子：非中心方向直接忽略，避免自分割产生重复/空叶；中心等价于最大化舞台。
+        if (targetLeaf.WindowId == id)
+        {
+            if (zone == DockDropZone.Center) return DockToStage(s, id, DockDropZone.Center);
+            return s;
+        }
+        if (FindLeafRectAt(root, targetPath) is null) return s;
         return DockToPathCore(s, id, root, targetPath, zone);
     }
 

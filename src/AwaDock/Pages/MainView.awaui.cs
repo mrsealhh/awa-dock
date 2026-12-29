@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Globalization;
 using System.Linq;
 using AwaDock.Components;
@@ -17,6 +18,8 @@ public partial class MainView
     readonly Ref<Element> _stageRef = new();
     readonly State<DragGuide?> _dragGuide = new((DragGuide?)null);
     readonly State<string> _settingsTab = new("appearance");
+    readonly State<string> _activeSplitterKey = new(string.Empty);
+    readonly State<string> _splitDragAxis = new(string.Empty);
 
     static readonly (string Key, string LabelKey, string Icon)[] SettingsTabDefs =
     [
@@ -73,15 +76,48 @@ public partial class MainView
         root.Input.PreviewKeyDown += OnGlobalPreviewKeyDown;
     }
 
+    bool IsTextInputFocused()
+    {
+        var focused = _keyboardRoot?.FocusManager.FocusedElement ?? Root?.FocusManager.FocusedElement;
+        if (focused is null) return false;
+        if (focused is InputElement) return true;
+        string tag = focused.Tag ?? string.Empty;
+        if (string.Equals(tag, "input", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(tag, "textarea", StringComparison.OrdinalIgnoreCase))
+            return true;
+        string editable = focused.GetAttribute("contenteditable") ?? string.Empty;
+        return editable.Length > 0 && !string.Equals(editable, "false", StringComparison.OrdinalIgnoreCase);
+    }
+
     void OnGlobalPreviewKeyDown(KeyEvent e)
     {
         if (e.IsComposing) return;
         bool primary = (e.Modifiers & (KeyModifiers.Control | KeyModifiers.Meta)) != 0;
         bool shift = (e.Modifiers & KeyModifiers.Shift) != 0;
+        bool alt = (e.Modifiers & KeyModifiers.Alt) != 0;
         bool isK = e.PhysicalKey == PhysicalKey.KeyK || string.Equals(e.Key, "k", StringComparison.OrdinalIgnoreCase);
         bool isP = e.PhysicalKey == PhysicalKey.KeyP || string.Equals(e.Key, "p", StringComparison.OrdinalIgnoreCase);
         bool isS = e.PhysicalKey == PhysicalKey.KeyS || string.Equals(e.Key, "s", StringComparison.OrdinalIgnoreCase);
+        bool isZ = e.PhysicalKey == PhysicalKey.KeyZ || string.Equals(e.Key, "z", StringComparison.OrdinalIgnoreCase);
+        bool isY = e.PhysicalKey == PhysicalKey.KeyY || string.Equals(e.Key, "y", StringComparison.OrdinalIgnoreCase);
         bool isEsc = e.PhysicalKey == PhysicalKey.Escape || e.Key is "Escape" or "Esc";
+
+        if (primary && !alt && !IsTextInputFocused())
+        {
+            if (isZ)
+            {
+                e.PreventDefault();
+                if (shift) Store.RedoLayout();
+                else Store.UndoLayout();
+                return;
+            }
+            if (isY && !shift)
+            {
+                e.PreventDefault();
+                Store.RedoLayout();
+                return;
+            }
+        }
 
         if (primary && isK && !shift)
         {
@@ -144,6 +180,10 @@ public partial class MainView
     double _splitRectW = 1, _splitRectH = 1;
     RectF _tileRect;
     double _downAbsX, _downAbsY;
+    long _lastSplitDownTick;
+    string? _lastSplitDownKey;
+    double _lastSplitDownAbsX, _lastSplitDownAbsY;
+    const double SplitDoubleClickSeconds = 0.5;
 
     sealed record DragGuide(
         string Kind,
@@ -271,6 +311,15 @@ public partial class MainView
         bool enabled = visible <= DockEngine.SlotCount(layout);
         return "layout-btn" + (on ? " is-on" : "") + (enabled ? "" : " layout-btn-more");
     }
+
+    string LayoutHistBtnClass(bool enabled, string action) =>
+        "layout-hist-btn layout-hist-" + action + (enabled ? string.Empty : " is-disabled");
+
+    void OnUndoLayout() => Store.UndoLayout();
+
+    void OnRedoLayout() => Store.RedoLayout();
+
+    void OnResetLayout() => Store.ResetLayout();
 
     static string Pct(double v) => (v * 100d).ToString("0.###", CultureInfo.InvariantCulture);
 
@@ -417,6 +466,22 @@ public partial class MainView
 
     DragGuide? Guide() => _dragGuide.Value;
 
+    string GuideAriaLabel(DragGuide guide) =>
+        guide.Label + (guide.Kind == "snap" ? " — " + T("snap.release") : string.Empty);
+
+    string StageClass() =>
+        "stage" + (_splitDragAxis.Value.Length > 0 ? " is-split-dragging split-drag-" + _splitDragAxis.Value : string.Empty);
+
+    string SplitterClass(SplitRow sp) =>
+        "splitter " + (sp.IsColumn ? "splitter-col" : "splitter-row") +
+        (_activeSplitterKey.Value == sp.Key ? " is-dragging" : string.Empty);
+
+    void ClearSplitterDragState()
+    {
+        if (_activeSplitterKey.Value.Length > 0) _activeSplitterKey.Value = string.Empty;
+        if (_splitDragAxis.Value.Length > 0) _splitDragAxis.Value = string.Empty;
+    }
+
     DragGuide BuildSnapGuide(SnapZone zone)
     {
         var r = DockEngine.ZoneRect(zone, 0.5, 0.5);
@@ -430,7 +495,7 @@ public partial class MainView
             string.Empty,
             SnapZoneLabel(zone),
             string.Empty,
-            "snap-preview dock-guide dock-guide-snap");
+            "snap-preview dock-guide dock-guide-snap dock-guide-edge snap-zone-" + zone.ToString().ToLowerInvariant());
     }
 
     DragGuide BuildTargetGuide(DockTarget t)
@@ -452,12 +517,21 @@ public partial class MainView
             dropStyle,
             DockZoneLabel(t.Zone),
             DockZoneGlyph(t.Zone),
-            "snap-preview dock-guide dock-guide-target zone-" + DockZoneKey(t.Zone));
+            "snap-preview dock-guide dock-guide-target zone-" + DockZoneKey(t.Zone) +
+                (t.Zone == DockDropZone.Center ? " is-center" : " is-edge"));
     }
 
     void UpdateDragGuide(PointerEvent e)
     {
         if (_dragMode != DragMode.MoveWindow || _dragId is null)
+        {
+            ClearDragGuide();
+            return;
+        }
+        double fx = (e.Position.X - _stageLeft) / _stageWidth;
+        double fy = (e.Position.Y - _stageTop) / _stageHeight;
+        // 指针离开舞台：隐藏引导，不显示残留的目标预览。
+        if (fx < 0 || fx > 1 || fy < 0 || fy > 1)
         {
             ClearDragGuide();
             return;
@@ -470,14 +544,10 @@ public partial class MainView
         }
         else
         {
-            double fx = (e.Position.X - _stageLeft) / _stageWidth;
-            double fy = (e.Position.Y - _stageTop) / _stageHeight;
-            if (fx >= 0 && fx <= 1 && fy >= 0 && fy <= 1)
-            {
-                var target = DockEngine.FindDropTarget(Store.Dock.Value, fx, fy);
-                if (target is not null && target.WindowId != _dragId)
-                    next = BuildTargetGuide(target);
-            }
+            var target = DockEngine.FindDropTarget(Store.Dock.Value, fx, fy);
+            // 同一窗口不显示自我分割引导；整舞台边缘吸附 / 最大化仍由上面的 DetectZone 处理。
+            if (target is not null && target.WindowId != _dragId)
+                next = BuildTargetGuide(target);
         }
         if (!Equals(_dragGuide.Value, next)) _dragGuide.Value = next;
     }
@@ -579,7 +649,7 @@ public partial class MainView
         if (w.Floating)
         {
             _dragFromTile = false;
-            _dragMoved = true;
+            _dragMoved = false;
             _tileRect = new RectF(w.X, w.Y, w.W, w.H);
             _grabFx = fx - w.X;
             _grabFy = fy - w.Y;
@@ -587,11 +657,13 @@ public partial class MainView
         else
         {
             _dragFromTile = true;
+            _dragMoved = false;
             var leaf = DockEngine.TreeLeaves(Store.Dock.Value).FirstOrDefault(l => l.WindowId == id);
             _tileRect = leaf?.Rect ?? new RectF(w.X, w.Y, w.W, w.H);
             _grabFx = fx - _tileRect.X;
             _grabFy = fy - _tileRect.Y;
         }
+        Store.BeginLayoutInteraction();
     }
 
     void OnResizePointerDown(PointerEvent e, string id)
@@ -608,18 +680,41 @@ public partial class MainView
         _startFx = (e.Position.X - _stageLeft) / _stageWidth;
         _startFy = (e.Position.Y - _stageTop) / _stageHeight;
         w = Store.Dock.Value.Find(id);
-        if (w is null) return;
+        if (w is null)
+        {
+            ReleaseStage();
+            _dragMode = DragMode.None;
+            _dragId = null;
+            return;
+        }
         _origX = w.X;
         _origY = w.Y;
         _origW = w.W;
         _origH = w.H;
+        Store.BeginLayoutInteraction();
     }
 
     void OnSplitPointerDown(PointerEvent e, SplitRow split)
     {
         if ((e.Button & PointerButtons.Left) == 0) return;
         e.PreventDefault();
+        double absX = e.Position.X, absY = e.Position.Y;
+        long now = Stopwatch.GetTimestamp();
+        bool manualDouble = _lastSplitDownKey == split.Key &&
+            (now - _lastSplitDownTick) / (double)Stopwatch.Frequency <= SplitDoubleClickSeconds &&
+            Math.Abs(absX - _lastSplitDownAbsX) <= 6 && Math.Abs(absY - _lastSplitDownAbsY) <= 6;
+        if (e.ClickCount >= 2 || manualDouble)
+        {
+            _lastSplitDownTick = 0;
+            _lastSplitDownKey = null;
+            Store.ResetSplitter(split.Path, split.IsColumn);
+            return;
+        }
         if (!CaptureStage(e)) return;
+        _lastSplitDownTick = now;
+        _lastSplitDownKey = split.Key;
+        _lastSplitDownAbsX = absX;
+        _lastSplitDownAbsY = absY;
         _dragId = null;
         _dragMode = split.IsColumn ? DragMode.SplitColumn : DragMode.SplitRow;
         _dragMoved = true;
@@ -629,6 +724,9 @@ public partial class MainView
         _startFx = (e.Position.X - _stageLeft) / _stageWidth;
         _startFy = (e.Position.Y - _stageTop) / _stageHeight;
         _startSplit = split.Fraction;
+        _activeSplitterKey.Value = split.Key;
+        _splitDragAxis.Value = split.IsColumn ? "col" : "row";
+        Store.BeginLayoutInteraction();
     }
 
     void OnStagePointerMove(PointerEvent e)
@@ -642,12 +740,13 @@ public partial class MainView
         {
             case DragMode.MoveWindow when _dragId is not null:
             {
-                if (_dragFromTile && !_dragMoved)
+                if (!_dragMoved)
                 {
                     double dx = e.Position.X - _downAbsX, dy = e.Position.Y - _downAbsY;
-                    if (dx * dx + dy * dy < 36) return;
+                    double threshold = _dragFromTile ? 6d : 4d;
+                    if (dx * dx + dy * dy < threshold * threshold) return;
                     _dragMoved = true;
-                    Store.FloatWindow(_dragId, _tileRect);
+                    if (_dragFromTile) Store.FloatWindow(_dragId, _tileRect);
                 }
                 Store.MoveWindow(_dragId, fx - _grabFx, fy - _grabFy);
                 UpdateDragGuide(e);
@@ -690,28 +789,47 @@ public partial class MainView
         _dragMode = DragMode.None;
         _dragId = null;
         _dragSplitPath = null;
+        _dragMoved = false;
+        _dragFromTile = false;
         ClearDragGuide();
+        ClearSplitterDragState();
 
         if (mode == DragMode.MoveWindow && id is not null)
         {
+            if (!moved)
+            {
+                Store.EndLayoutInteraction();
+                return;
+            }
+            bool rolledBack = false;
             if (guide is { Kind: "snap", SnapZone: not SnapZone.None } snap)
             {
-                Store.SnapWindow(id, snap.SnapZone);
+                if (!Store.SnapWindow(id, snap.SnapZone))
+                {
+                    Store.CancelLayoutInteraction();
+                    rolledBack = true;
+                }
             }
             else if (guide is { Kind: "target", Zone: not DockDropZone.None } target)
             {
-                if (target.TargetId is not null) Store.DockWindowTo(id, target.TargetId, target.Zone);
-                else if (target.TargetPath is not null) Store.DockWindowToLeaf(id, target.TargetPath, target.Zone);
-                else if (moved) Store.PersistLayout();
+                bool applied;
+                if (target.TargetId is not null)
+                    applied = target.TargetId != id && Store.DockWindowTo(id, target.TargetId, target.Zone);
+                else if (target.TargetPath is not null)
+                    applied = Store.DockWindowToLeaf(id, target.TargetPath, target.Zone);
+                else
+                    applied = false;
+                if (!applied)
+                {
+                    Store.CancelLayoutInteraction();
+                    rolledBack = true;
+                }
             }
-            else if (moved)
-            {
-                Store.PersistLayout();
-            }
+            if (!rolledBack) Store.EndLayoutInteraction();
         }
         else if (mode is DragMode.ResizeWindow or DragMode.SplitColumn or DragMode.SplitRow)
         {
-            Store.PersistLayout();
+            Store.EndLayoutInteraction();
         }
     }
 
@@ -722,8 +840,11 @@ public partial class MainView
         _dragMode = DragMode.None;
         _dragId = null;
         _dragSplitPath = null;
+        _dragMoved = false;
+        _dragFromTile = false;
         ClearDragGuide();
-        Store.PersistLayout();
+        ClearSplitterDragState();
+        Store.CancelLayoutInteraction();
     }
 
     void CancelActiveDragByEscape()
@@ -733,8 +854,11 @@ public partial class MainView
         _dragMode = DragMode.None;
         _dragId = null;
         _dragSplitPath = null;
+        _dragMoved = false;
+        _dragFromTile = false;
         ClearDragGuide();
-        Store.PersistLayout();
+        ClearSplitterDragState();
+        Store.CancelLayoutInteraction();
     }
 
     // ---------------------------------------------------------------- sidebar helpers
