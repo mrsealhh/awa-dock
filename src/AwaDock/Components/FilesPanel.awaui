@@ -280,6 +280,20 @@
                         <span class="@DraftBadgeClass()"><span class="files-editor-dot"></span><text>@DraftStatusText()</text></span>
                         <text class="files-editor-hint">@Store.T("files.editor.hint")</text>
                         <span class="panel-grow"></span>
+                        <div class="files-editor-tools" role="group" aria-label="@Store.T("files.editor.tools.aria")">
+                            <div class="@UndoButtonClass()" role="button" tabindex="@(Store.EditorCanUndo.Value ? 0 : -1)" title="@Store.T("files.editor.undo.title")" aria-label="@Store.T("files.editor.undo.aria")" aria-disabled="@(Store.EditorCanUndo.Value ? "false" : "true")" @onclick="UndoEdit">
+                                <AppIcon Name="undo" Class="ic-xs" />
+                            </div>
+                            <div class="@RedoButtonClass()" role="button" tabindex="@(Store.EditorCanRedo.Value ? 0 : -1)" title="@Store.T("files.editor.redo.title")" aria-label="@Store.T("files.editor.redo.aria")" aria-disabled="@(Store.EditorCanRedo.Value ? "false" : "true")" @onclick="RedoEdit">
+                                <AppIcon Name="redo" Class="ic-xs" />
+                            </div>
+                            <div class="@FindButtonClass()" role="button" tabindex="0" title="@Store.T("files.editor.find.title")" aria-label="@Store.T("files.editor.find.aria")" aria-pressed="@(Store.EditorFindOpen.Value ? "true" : "false")" @onclick="OpenFind">
+                                <AppIcon Name="search" Class="ic-xs" />
+                            </div>
+                            <div class="@ReplaceButtonClass()" role="button" tabindex="0" title="@Store.T("files.editor.replace.title")" aria-label="@Store.T("files.editor.replace.aria")" aria-pressed="@(Store.EditorReplaceOpen.Value ? "true" : "false")" @onclick="OpenReplace">
+                                <AppIcon Name="replace" Class="ic-xs" />
+                            </div>
+                        </div>
                         <div class="@CancelButtonClass()" role="button" tabindex="0" title="@Store.T("files.cancel.title")" aria-label="@Store.T("files.cancel.aria")" @onclick="CancelEdit">
                             <text>@Store.T("common.cancel")</text>
                         </div>
@@ -295,7 +309,38 @@
                             <text class="files-banner-text">@Store.SaveError.Value</text>
                         </div>
                     }
-                    <textarea class="files-editor-input" value="@Store.EditDraft.Value" @oninput="OnDraftInput" @onkeydown="OnEditorKey" placeholder="@Store.T("files.editor.placeholder")"></textarea>
+                    @if (Store.EditorFindOpen.Value)
+                    {
+                        <div class="files-find-bar" role="group" aria-label="@Store.T("files.find.aria")">
+                            <div class="files-find-row">
+                                <span class="files-find-ico"><AppIcon Name="search" Class="ic-xs" /></span>
+                                <input @ref="_findInputRef" class="files-find-input files-find-query" value="@Store.EditorFindQuery.Value" @oninput="OnFindInput" @onkeydown="OnFindKey" placeholder="@Store.T("files.find.placeholder")" aria-label="@Store.T("files.find.inputAria")" />
+                                <text class="@FindCountClass()" title="@FindCountTitle()">@FindCountText()</text>
+                                <div class="@FindCaseClass()" role="button" tabindex="0" title="@Store.T("files.find.case.title")" aria-label="@Store.T("files.find.case.aria")" aria-pressed="@(Store.EditorMatchCase.Value ? "true" : "false")" @onclick="ToggleMatchCase">@Store.T("files.find.case")</div>
+                                <div class="@FindWholeWordClass()" role="button" tabindex="0" title="@Store.T("files.find.wholeWord.title")" aria-label="@Store.T("files.find.wholeWord.aria")" aria-pressed="@(Store.EditorWholeWord.Value ? "true" : "false")" @onclick="ToggleWholeWord">@Store.T("files.find.wholeWord")</div>
+                                <div class="@FindPrevClass()" role="button" tabindex="@(Store.EditorFindMatchCount.Value > 0 ? 0 : -1)" title="@Store.T("files.find.prev.title")" aria-label="@Store.T("files.find.prev.aria")" aria-disabled="@(Store.EditorFindMatchCount.Value > 0 ? "false" : "true")" @onclick="FindPrevious"><AppIcon Name="chevron-down" Class="ic-xs" /></div>
+                                <div class="@FindNextClass()" role="button" tabindex="@(Store.EditorFindMatchCount.Value > 0 ? 0 : -1)" title="@Store.T("files.find.next.title")" aria-label="@Store.T("files.find.next.aria")" aria-disabled="@(Store.EditorFindMatchCount.Value > 0 ? "false" : "true")" @onclick="FindNext"><AppIcon Name="chevron-down" Class="ic-xs" /></div>
+                                <div class="files-find-btn files-find-close" role="button" tabindex="0" title="@Store.T("files.find.close.title")" aria-label="@Store.T("files.find.close.aria")" @onclick="CloseFind"><AppIcon Name="x" Class="ic-xs" /></div>
+                            </div>
+                            @if (Store.EditorReplaceOpen.Value)
+                            {
+                                <div class="files-find-row files-find-replace-row">
+                                    <span class="files-find-ico files-find-replace-ico"><AppIcon Name="replace" Class="ic-xs" /></span>
+                                    <input class="files-find-input files-find-replace-input" value="@Store.EditorReplaceText.Value" @oninput="OnReplaceInput" @onkeydown="OnReplaceKey" placeholder="@Store.T("files.find.replacePlaceholder")" aria-label="@Store.T("files.find.replaceInputAria")" />
+                                    <div class="@ReplaceCurrentButtonClass()" role="button" tabindex="@(CanReplace() ? 0 : -1)" title="@Store.T("files.find.replaceCurrent.title")" aria-label="@Store.T("files.find.replaceCurrent.aria")" aria-disabled="@(CanReplace() ? "false" : "true")" @onclick="ReplaceCurrent">@Store.T("files.find.replaceCurrent")</div>
+                                    <div class="@ReplaceAllButtonClass()" role="button" tabindex="@(CanReplace() ? 0 : -1)" title="@Store.T("files.find.replaceAll.title")" aria-label="@Store.T("files.find.replaceAll.aria")" aria-disabled="@(CanReplace() ? "false" : "true")" @onclick="ReplaceAll">@Store.T("files.find.replaceAll")</div>
+                                </div>
+                            }
+                            @if (Store.EditorReplaceError.Value.Length > 0)
+                            {
+                                <div class="files-find-error" role="alert">
+                                    <AppIcon Name="alert" Class="ic-xs" />
+                                    <text class="files-find-error-text">@Store.EditorReplaceError.Value</text>
+                                </div>
+                            }
+                        </div>
+                    }
+                    <textarea @ref="_editorInputRef" class="files-editor-input" value="@Store.EditDraft.Value" @oninput="OnDraftInput" @onkeydown="OnEditorKey" placeholder="@Store.T("files.editor.placeholder")"></textarea>
                 </div>
             }
             else if (WorkspaceFiles.IsRasterImagePath(content.RelativePath))
@@ -447,11 +492,66 @@
     readonly State<string> _op = new(string.Empty);
     readonly State<string> _opPath = new(string.Empty);
     readonly State<string> _opTarget = new(string.Empty);
+    readonly Ref<Element> _findInputRef = new();
+    readonly Ref<Element> _editorInputRef = new();
+    IDisposable? _findFocusSub;
+    IDisposable? _findSelectionSub;
+    int _seenFindFocusTick = -1;
+    int _seenSelectionTick = -1;
 
     protected override void OnMount()
     {
         base.OnMount();
         _ = Store.EnsureWorkspaceFilesLoadedAsync();
+        _seenFindFocusTick = Store.EditorFindFocusRequest.Value;
+        _findFocusSub = Reactive.Effect(() =>
+        {
+            int tick = Store.EditorFindFocusRequest.Value;
+            if (tick == _seenFindFocusTick) return;
+            _seenFindFocusTick = tick;
+            Root?.RequestAfterLayout(FocusFindInput);
+        });
+        _seenSelectionTick = Store.EditorFindSelectionRequest.Value;
+        _findSelectionSub = Reactive.Effect(() =>
+        {
+            int tick = Store.EditorFindSelectionRequest.Value;
+            if (tick == _seenSelectionTick) return;
+            _seenSelectionTick = tick;
+            Root?.RequestAfterLayout(ApplyFindSelection);
+        });
+    }
+
+    protected override void OnUnmount()
+    {
+        _findFocusSub?.Dispose();
+        _findFocusSub = null;
+        _findSelectionSub?.Dispose();
+        _findSelectionSub = null;
+        base.OnUnmount();
+    }
+
+    void FocusFindInput()
+    {
+        if (_findInputRef.Current is not { } el) return;
+        try { Root?.FocusManager.Focus(el, new FocusOptions { Origin = FocusOrigin.Programmatic, SelectText = true }); } catch { }
+    }
+
+    void FocusEditorInput()
+    {
+        if (_editorInputRef.Current is not { } el) return;
+        try { Root?.FocusManager.Focus(el, new FocusOptions { Origin = FocusOrigin.Programmatic }); } catch { }
+    }
+
+    void ApplyFindSelection()
+    {
+        if (!Store.EditorFindOpen.Value) return;
+        if (_editorInputRef.Current is not InputElement editor) return;
+        int start = Store.EditorMatchStart.Value;
+        int length = Store.EditorMatchLength.Value;
+        if (start < 0 || length <= 0) return;
+        string value = editor.Value ?? string.Empty;
+        if (start + length > value.Length) return;
+        editor.SetSelectionRange(start, start + length);
     }
 
     string FolderName()
@@ -1019,13 +1119,209 @@
 
     void OnDraftInput(InputEvent e) => Store.UpdateDraft(e.Value ?? string.Empty);
 
+    static bool HasPrimaryModifier(KeyEvent e) =>
+        e.HasPrimaryModifier || (e.Modifiers & (KeyModifiers.Control | KeyModifiers.Meta)) != 0;
+
+    static bool IsPhysicalOrKey(KeyEvent e, PhysicalKey physical, string key) =>
+        e.PhysicalKey == physical || string.Equals(e.Key, key, StringComparison.OrdinalIgnoreCase);
+
+    static bool IsEscapeKey(KeyEvent e) =>
+        e.PhysicalKey == PhysicalKey.Escape || e.Key is "Escape" or "Esc";
+
+    static bool IsEnterKey(KeyEvent e) =>
+        e.PhysicalKey == PhysicalKey.Enter || string.Equals(e.Key, "Enter", StringComparison.OrdinalIgnoreCase);
+
+    bool HandleEditorSaveShortcut(KeyEvent e, bool primary, bool shift, bool alt)
+    {
+        if (!primary || alt || !IsPhysicalOrKey(e, PhysicalKey.KeyS, "s")) return false;
+        e.PreventDefault();
+        if (shift) SaveAll();
+        else SaveEdit();
+        return true;
+    }
+
     void OnEditorKey(KeyEvent e)
     {
-        if (!string.Equals(e.Key, "s", StringComparison.OrdinalIgnoreCase)) return;
-        if ((e.Modifiers & KeyModifiers.Control) == 0 && !e.HasPrimaryModifier) return;
-        e.PreventDefault();
-        if ((e.Modifiers & KeyModifiers.Shift) != 0) SaveAll();
-        else SaveEdit();
+        if (e.IsComposing) return;
+        bool primary = HasPrimaryModifier(e);
+        bool shift = (e.Modifiers & KeyModifiers.Shift) != 0;
+        bool alt = (e.Modifiers & KeyModifiers.Alt) != 0;
+        if (HandleEditorSaveShortcut(e, primary, shift, alt)) return;
+        if (!primary || alt) return;
+
+        if (IsPhysicalOrKey(e, PhysicalKey.KeyZ, "z"))
+        {
+            e.PreventDefault();
+            if (shift) Store.RedoEditDraft();
+            else Store.UndoEditDraft();
+            return;
+        }
+        if (IsPhysicalOrKey(e, PhysicalKey.KeyY, "y"))
+        {
+            if (shift) return;
+            e.PreventDefault();
+            Store.RedoEditDraft();
+            return;
+        }
+        if (!shift && IsPhysicalOrKey(e, PhysicalKey.KeyF, "f"))
+        {
+            e.PreventDefault();
+            Store.OpenEditorFind(false);
+            return;
+        }
+        if (!shift && IsPhysicalOrKey(e, PhysicalKey.KeyH, "h"))
+        {
+            e.PreventDefault();
+            Store.OpenEditorReplace();
+        }
+    }
+
+    void OnFindInput(InputEvent e) => Store.SetEditorFindQuery(e.Value ?? string.Empty);
+
+    void OnReplaceInput(InputEvent e) => Store.SetEditorReplaceText(e.Value ?? string.Empty);
+
+    void OnFindKey(KeyEvent e)
+    {
+        if (e.IsComposing) return;
+        bool primary = HasPrimaryModifier(e);
+        bool shift = (e.Modifiers & KeyModifiers.Shift) != 0;
+        bool alt = (e.Modifiers & KeyModifiers.Alt) != 0;
+        if (HandleEditorSaveShortcut(e, primary, shift, alt)) return;
+        // 查找 / 替换输入框内保留原生撤销 / 重做输入行为，不抢占 Ctrl+Z / Ctrl+Y。
+        if (primary && (IsPhysicalOrKey(e, PhysicalKey.KeyZ, "z") || IsPhysicalOrKey(e, PhysicalKey.KeyY, "y"))) return;
+        if (primary && !alt && IsPhysicalOrKey(e, PhysicalKey.KeyF, "f"))
+        {
+            e.PreventDefault();
+            Store.OpenEditorFind(false);
+            return;
+        }
+        if (primary && !alt && IsPhysicalOrKey(e, PhysicalKey.KeyH, "h"))
+        {
+            e.PreventDefault();
+            Store.OpenEditorReplace();
+            return;
+        }
+        if (primary && !alt && IsEnterKey(e))
+        {
+            if (Store.EditorReplaceOpen.Value)
+            {
+                e.PreventDefault();
+                Store.ReplaceAllEditorMatches();
+            }
+            return;
+        }
+        if (IsEscapeKey(e))
+        {
+            e.PreventDefault();
+            Store.CloseEditorFind();
+            Root?.RequestAfterLayout(FocusEditorInput);
+            return;
+        }
+        if (IsEnterKey(e))
+        {
+            e.PreventDefault();
+            if (shift) Store.FindPreviousEditorMatch();
+            else Store.FindNextEditorMatch();
+        }
+    }
+
+    void OnReplaceKey(KeyEvent e)
+    {
+        if (e.IsComposing) return;
+        bool primary = HasPrimaryModifier(e);
+        bool shift = (e.Modifiers & KeyModifiers.Shift) != 0;
+        bool alt = (e.Modifiers & KeyModifiers.Alt) != 0;
+        if (HandleEditorSaveShortcut(e, primary, shift, alt)) return;
+        if (primary && (IsPhysicalOrKey(e, PhysicalKey.KeyZ, "z") || IsPhysicalOrKey(e, PhysicalKey.KeyY, "y"))) return;
+        if (IsEscapeKey(e))
+        {
+            e.PreventDefault();
+            Store.CloseEditorFind();
+            Root?.RequestAfterLayout(FocusEditorInput);
+            return;
+        }
+        if (IsEnterKey(e))
+        {
+            e.PreventDefault();
+            if (primary) Store.ReplaceAllEditorMatches();
+            else Store.ReplaceCurrentEditorMatch();
+        }
+    }
+
+    void UndoEdit() => Store.UndoEditDraft();
+
+    void RedoEdit() => Store.RedoEditDraft();
+
+    void OpenFind() => Store.OpenEditorFind(false);
+
+    void OpenReplace() => Store.OpenEditorReplace();
+
+    void CloseFind() => Store.CloseEditorFind();
+
+    void ToggleMatchCase() => Store.ToggleEditorMatchCase();
+
+    void ToggleWholeWord() => Store.ToggleEditorWholeWord();
+
+    void FindNext() => Store.FindNextEditorMatch();
+
+    void FindPrevious() => Store.FindPreviousEditorMatch();
+
+    void ReplaceCurrent() => Store.ReplaceCurrentEditorMatch();
+
+    void ReplaceAll() => Store.ReplaceAllEditorMatches();
+
+    string UndoButtonClass() => "files-editor-tool files-editor-undo" + (Store.EditorCanUndo.Value ? "" : " is-disabled");
+
+    string RedoButtonClass() => "files-editor-tool files-editor-redo" + (Store.EditorCanRedo.Value ? "" : " is-disabled");
+
+    string FindButtonClass() => "files-editor-tool files-editor-find" + (Store.EditorFindOpen.Value ? " is-on" : "");
+
+    string ReplaceButtonClass() => "files-editor-tool files-editor-replace" + (Store.EditorReplaceOpen.Value ? " is-on" : "");
+
+    bool CanReplace() =>
+        Store.IsEditing.Value
+        && !Store.IsSaving.Value
+        && Store.FileConflict.Value is null
+        && Store.EditorFindQuery.Value.Length > 0
+        && Store.EditorFindMatchCount.Value > 0;
+
+    string ReplaceCurrentButtonClass() => "files-replace-btn files-find-replace-current" + (CanReplace() ? "" : " is-disabled");
+
+    string ReplaceAllButtonClass() => "files-replace-btn files-find-replace-all" + (CanReplace() ? "" : " is-disabled");
+
+    string FindCaseClass() => "files-find-btn files-find-case" + (Store.EditorMatchCase.Value ? " is-on" : "");
+
+    string FindWholeWordClass() => "files-find-btn files-find-word" + (Store.EditorWholeWord.Value ? " is-on" : "");
+
+    string FindPrevClass() => "files-find-btn files-find-prev" + (Store.EditorFindMatchCount.Value > 0 ? "" : " is-disabled");
+
+    string FindNextClass() => "files-find-btn files-find-next" + (Store.EditorFindMatchCount.Value > 0 ? "" : " is-disabled");
+
+    string FindCountClass()
+    {
+        string query = Store.EditorFindQuery.Value ?? string.Empty;
+        if (query.Length == 0) return "files-find-count is-empty";
+        return Store.EditorFindMatchCount.Value > 0 ? "files-find-count" : "files-find-count is-none";
+    }
+
+    string FindCountText()
+    {
+        string query = Store.EditorFindQuery.Value ?? string.Empty;
+        if (query.Length == 0) return Store.T("files.find.empty");
+        int count = Store.EditorFindMatchCount.Value;
+        if (count == 0) return Store.T("files.find.noMatch");
+        int shown = Math.Clamp(Store.EditorFindIndex.Value + 1, 1, count);
+        return Store.EditorFindTruncated.Value
+            ? Store.FormatT("files.find.countTruncated", shown, count)
+            : Store.FormatT("files.find.count", shown, count);
+    }
+
+    string FindCountTitle()
+    {
+        if (Store.EditorFindMatchCount.Value <= 0) return string.Empty;
+        int line = Store.EditorMatchLine.Value;
+        int column = Store.EditorMatchColumn.Value;
+        return line > 0 ? Store.FormatT("files.find.location", line, column) : string.Empty;
     }
 
     void SaveEdit()
