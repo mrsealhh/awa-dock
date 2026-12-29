@@ -1,6 +1,6 @@
 ﻿@namespace AwaDock.Pages
 
-<div class="@RootClass()">
+<div class="@RootClass()" @onpointermove="OnRootPointerMove" @onpointerup="OnRootPointerUp" @onpointercancel="OnRootPointerCancel">
     <div class="app-frame">
 
         @* ══════════════════════════ 顶栏 ══════════════════════════ *@
@@ -869,4 +869,28 @@
 
     @* ───────────── 会话对话框（重命名 / 删除 / 导出 / 帮助）───────────── *@
     <SessionDialogs Store="Store" />
+
+    @* ───────────── v2.4 侧栏会话拖拽指针标签 ───────────── *@
+    @if (SessionDragGhostView() is { } ghost)
+    {
+        <div class="sess-drag-layer" aria-hidden="true">
+            <div @ref="_sessionDragGhostRef" class="@SessionDragGhostClass(ghost)" style="@SessionDragGhostStyle()" role="status" aria-label="@Store.T("session.drag.aria")">
+                <span class="@("sess-drag-bar acc-bg-" + ghost.Accent)"></span>
+                <div class="sess-drag-copy">
+                    <div class="sess-drag-title-row">
+                        <text class="sess-drag-title">@ghost.Title</text>
+                        @if (ghost.Open)
+                        {
+                            <span class="sess-drag-open-dot"></span>
+                        }
+                    </div>
+                    <div class="sess-drag-meta">
+                        <span class="@("sess-status-dot " + ghost.Tone)"></span>
+                        <text class="sess-drag-project">@ghost.Project</text>
+                        <text class="sess-drag-hint">@Store.T("session.drag.aria")</text>
+                    </div>
+                </div>
+            </div>
+        </div>
+    }
 </div>
