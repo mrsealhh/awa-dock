@@ -114,6 +114,11 @@ public partial class MainView
                 Store.CloseSessionMenu();
                 return;
             }
+            if (Store.ProjectSwitcherOpen.Value)
+            {
+                Store.CloseProjectSwitcher();
+                return;
+            }
         }
     }
 
@@ -147,6 +152,17 @@ public partial class MainView
         int i = ws.LastIndexOfAny(['\\', '/']);
         return i >= 0 && i < ws.Length - 1 ? ws[(i + 1)..] : (ws.Length > 0 ? ws : "workspace");
     }
+
+    string ProjectTitleName() => Store.CurrentProject?.Name ?? WorkspaceName();
+
+    bool TitlebarProjectMissing() => Store.IsPathMissing(Store.Workspace.Value);
+
+    string TitlebarProjectClass() =>
+        "titlebar-ws titlebar-project" + (TitlebarProjectMissing() ? " is-missing" : "");
+
+    string TitlebarProjectTitle() => TitlebarProjectMissing()
+        ? Store.FormatT("toast.project.folderMissing", Store.Workspace.Value)
+        : Store.T("titlebar.project.title");
 
     sealed record LayoutItem(StageLayout Layout, string Label, string Icon);
 
@@ -541,6 +557,30 @@ public partial class MainView
     }
 
     // ---------------------------------------------------------------- sidebar helpers
+
+    string ProjectHeadClass(ProjectSessionGroup g)
+    {
+        string cls = "proj-head";
+        if (g.IsCurrent) cls += " is-current";
+        if (g.IsMissing) cls += " is-missing";
+        if (!g.IsRegistered) cls += " is-unregistered";
+        return cls;
+    }
+
+    string ProjectPinClass(ProjectEntry p) =>
+        "proj-head-btn proj-pin-btn" + (p.Pinned ? " is-on" : "");
+
+    void OnProjectPin(PointerEvent e, ProjectEntry p)
+    {
+        e.StopPropagation();
+        Store.TogglePinProject(p.Id);
+    }
+
+    void OnProjectNewSession(PointerEvent e, ProjectSessionGroup g)
+    {
+        e.StopPropagation();
+        Store.NewSessionForProject(g.Project?.Id ?? g.Path);
+    }
 
     sealed record SessionGroup(string Name, string Path, string Branch, IReadOnlyList<ChatSession> Sessions);
 

@@ -1,0 +1,186 @@
+@namespace AwaDock.Components
+
+@if (Store.ProjectSwitcherOpen.Value)
+{
+    <div class="project-hub-layer">
+        <div class="project-hub-backdrop" @onclick="Store.CloseProjectSwitcher"></div>
+        <div class="project-hub-panel" role="dialog" aria-label="@Store.T("project.switcher.title")">
+            <div class="project-hub-head">
+                <span class="project-hub-head-ico"><AppIcon Name="folder-open" Class="ic-sm" /></span>
+                <div class="project-hub-head-copy">
+                    <text class="project-hub-title">@Store.T("project.switcher.title")</text>
+                    <text class="project-hub-sub">@Store.T("project.switcher.sub")</text>
+                </div>
+                <div class="mini-btn project-hub-add" role="button" tabindex="0" title="@Store.T("project.switcher.add.title")" @onclick="() => Store.AddProjectAsync()">
+                    <AppIcon Name="plus" Class="ic-xs" /><text>@Store.T("project.switcher.add")</text>
+                </div>
+                <div class="win-btn project-hub-close" role="button" tabindex="0" title="@Store.T("project.switcher.close")" @onclick="Store.CloseProjectSwitcher">
+                    <AppIcon Name="x" Class="ic-xs" />
+                </div>
+            </div>
+
+            <div class="project-hub-list">
+                @if (!Store.HasProjects)
+                {
+                    <div class="project-hub-empty">
+                        <span class="project-hub-empty-ico"><AppIcon Name="folder-open" Class="ic-lg" /></span>
+                        <text class="project-hub-empty-title">@Store.T("project.switcher.empty.title")</text>
+                        <text class="project-hub-empty-sub">@Store.T("project.switcher.empty.sub")</text>
+                        <div class="mini-btn mini-btn-on project-hub-empty-add" role="button" tabindex="0" title="@Store.T("project.switcher.add.title")" @onclick="() => Store.AddProjectAsync()">
+                            <AppIcon Name="plus" Class="ic-xs" /><text>@Store.T("project.switcher.add")</text>
+                        </div>
+                    </div>
+                }
+                else
+                {
+                    @if (Store.PinnedProjects().Count > 0)
+                    {
+                        <div class="project-hub-section-label"><text>@Store.T("project.switcher.section.pinned")</text></div>
+                        @foreach (var p in Store.PinnedProjects())
+                        {
+                            <div @key="p.Id" class="@RowClass(p)" role="button" tabindex="0" title="@Store.FormatT("sidebar.project.switch.title", p.Name)" @onclick="() => Store.OpenProjectAsync(p.Path)">
+                                <span class="@("proj-switch-dot acc-bg-" + p.Color)"></span>
+                                <span class="proj-switch-ico"><AppIcon Name="@(Store.IsProjectMissing(p) ? "alert" : "folder")" Class="ic-sm" /></span>
+                                <div class="proj-switch-copy">
+                                    <div class="proj-switch-name-row">
+                                        <text class="proj-switch-name">@p.Name</text>
+                                        @if (Store.IsCurrentProject(p))
+                                        {
+                                            <span class="proj-switch-current">@Store.T("project.switcher.current")</span>
+                                        }
+                                        @if (Store.IsProjectMissing(p))
+                                        {
+                                            <span class="proj-switch-missing">@Store.T("project.switcher.missing")</span>
+                                        }
+                                    </div>
+                                    <text class="proj-switch-path">@p.Path</text>
+                                </div>
+                                <div class="proj-switch-actions">
+                                    <div class="@PinClass(p)" role="button" tabindex="0" title="@(p.Pinned ? Store.T("project.switcher.unpin.title") : Store.T("project.switcher.pin.title"))" @onclick="e => OnPin(e, p)">
+                                        <AppIcon Name="@(p.Pinned ? "star-fill" : "star")" Class="ic-xs" />
+                                    </div>
+                                    <div class="proj-row-btn proj-switch-rename-btn" role="button" tabindex="0" title="@Store.T("project.switcher.rename.title")" @onclick="e => OnRename(e, p)">
+                                        <AppIcon Name="pencil" Class="ic-xs" />
+                                    </div>
+                                    <div class="proj-row-btn proj-switch-folder-btn" role="button" tabindex="0" title="@Store.T("project.switcher.folder.title")" @onclick="e => OnFolder(e, p)">
+                                        <AppIcon Name="folder-open" Class="ic-xs" />
+                                    </div>
+                                    <div class="proj-row-btn proj-row-danger proj-switch-remove-btn" role="button" tabindex="0" title="@Store.T("project.switcher.remove.title")" @onclick="e => OnRemove(e, p)">
+                                        <AppIcon Name="trash" Class="ic-xs" />
+                                    </div>
+                                </div>
+                            </div>
+                            @if (Store.ProjectRenameId.Value == p.Id)
+                            {
+                                <div class="project-rename-row" @onclick="Stop">
+                                    <input class="project-rename-input" value="@Store.ProjectRenameDraft.Value" @oninput="OnRenameInput" @onkeydown="OnRenameKey" placeholder="@Store.T("project.switcher.rename.placeholder")" />
+                                    <div class="mini-btn mini-btn-on project-rename-save" role="button" tabindex="0" @onclick="() => Store.ConfirmRenameProject()"><text>@Store.T("project.switcher.rename.save")</text></div>
+                                    <div class="mini-btn project-rename-cancel" role="button" tabindex="0" @onclick="Store.CancelRenameProject"><text>@Store.T("project.switcher.rename.cancel")</text></div>
+                                </div>
+                            }
+                        }
+                    }
+
+                    @if (Store.RecentProjects().Count > 0)
+                    {
+                        <div class="project-hub-section-label"><text>@Store.T("project.switcher.section.recent")</text></div>
+                        @foreach (var p in Store.RecentProjects())
+                        {
+                            <div @key="p.Id" class="@RowClass(p)" role="button" tabindex="0" title="@Store.FormatT("sidebar.project.switch.title", p.Name)" @onclick="() => Store.OpenProjectAsync(p.Path)">
+                                <span class="@("proj-switch-dot acc-bg-" + p.Color)"></span>
+                                <span class="proj-switch-ico"><AppIcon Name="@(Store.IsProjectMissing(p) ? "alert" : "folder")" Class="ic-sm" /></span>
+                                <div class="proj-switch-copy">
+                                    <div class="proj-switch-name-row">
+                                        <text class="proj-switch-name">@p.Name</text>
+                                        @if (Store.IsCurrentProject(p))
+                                        {
+                                            <span class="proj-switch-current">@Store.T("project.switcher.current")</span>
+                                        }
+                                        @if (Store.IsProjectMissing(p))
+                                        {
+                                            <span class="proj-switch-missing">@Store.T("project.switcher.missing")</span>
+                                        }
+                                    </div>
+                                    <text class="proj-switch-path">@p.Path</text>
+                                </div>
+                                <div class="proj-switch-actions">
+                                    <div class="@PinClass(p)" role="button" tabindex="0" title="@(p.Pinned ? Store.T("project.switcher.unpin.title") : Store.T("project.switcher.pin.title"))" @onclick="e => OnPin(e, p)">
+                                        <AppIcon Name="@(p.Pinned ? "star-fill" : "star")" Class="ic-xs" />
+                                    </div>
+                                    <div class="proj-row-btn proj-switch-rename-btn" role="button" tabindex="0" title="@Store.T("project.switcher.rename.title")" @onclick="e => OnRename(e, p)">
+                                        <AppIcon Name="pencil" Class="ic-xs" />
+                                    </div>
+                                    <div class="proj-row-btn proj-switch-folder-btn" role="button" tabindex="0" title="@Store.T("project.switcher.folder.title")" @onclick="e => OnFolder(e, p)">
+                                        <AppIcon Name="folder-open" Class="ic-xs" />
+                                    </div>
+                                    <div class="proj-row-btn proj-row-danger proj-switch-remove-btn" role="button" tabindex="0" title="@Store.T("project.switcher.remove.title")" @onclick="e => OnRemove(e, p)">
+                                        <AppIcon Name="trash" Class="ic-xs" />
+                                    </div>
+                                </div>
+                            </div>
+                            @if (Store.ProjectRenameId.Value == p.Id)
+                            {
+                                <div class="project-rename-row" @onclick="Stop">
+                                    <input class="project-rename-input" value="@Store.ProjectRenameDraft.Value" @oninput="OnRenameInput" @onkeydown="OnRenameKey" placeholder="@Store.T("project.switcher.rename.placeholder")" />
+                                    <div class="mini-btn mini-btn-on project-rename-save" role="button" tabindex="0" @onclick="() => Store.ConfirmRenameProject()"><text>@Store.T("project.switcher.rename.save")</text></div>
+                                    <div class="mini-btn project-rename-cancel" role="button" tabindex="0" @onclick="Store.CancelRenameProject"><text>@Store.T("project.switcher.rename.cancel")</text></div>
+                                </div>
+                            }
+                        }
+                    }
+                }
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    public AppStore Store { get; set; } = null!;
+
+    string RowClass(ProjectEntry p)
+    {
+        string cls = "proj-switch-row";
+        if (Store.IsCurrentProject(p)) cls += " is-current";
+        if (p.Pinned) cls += " is-pinned";
+        if (Store.IsProjectMissing(p)) cls += " is-missing";
+        return cls;
+    }
+
+    string PinClass(ProjectEntry p) =>
+        "proj-row-btn proj-switch-pin-btn" + (p.Pinned ? " is-on" : "");
+
+    void Stop(PointerEvent e) => e.StopPropagation();
+
+    void OnPin(PointerEvent e, ProjectEntry p)
+    {
+        e.StopPropagation();
+        Store.TogglePinProject(p.Id);
+    }
+
+    void OnRename(PointerEvent e, ProjectEntry p)
+    {
+        e.StopPropagation();
+        Store.BeginRenameProject(p.Id);
+    }
+
+    void OnFolder(PointerEvent e, ProjectEntry p)
+    {
+        e.StopPropagation();
+        Store.OpenProjectFolder(p.Id);
+    }
+
+    void OnRemove(PointerEvent e, ProjectEntry p)
+    {
+        e.StopPropagation();
+        Store.RemoveProject(p.Id);
+    }
+
+    void OnRenameInput(InputEvent e) => Store.SetProjectRenameDraft(e.Value);
+
+    void OnRenameKey(KeyEvent e)
+    {
+        if (e.IsComposing) return;
+        if (e.Key == "Enter") Store.ConfirmRenameProject();
+        else if (e.Key is "Escape" or "Esc") Store.CancelRenameProject();
+    }
+}

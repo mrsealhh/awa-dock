@@ -19,14 +19,25 @@
                 </div>
             </div>
 
-            <div class="titlebar-ws" role="button" tabindex="0" title="@Store.T("titlebar.ws.title")" @onclick="() => Store.PickWorkspaceAsync()">
-                <span class="ws-ico"><AppIcon Name="folder-open" Class="ic-sm" /></span>
+            <div class="@TitlebarProjectClass()" role="button" tabindex="0" title="@TitlebarProjectTitle()" aria-label="@Store.T("titlebar.project.title")" @onclick="Store.ToggleProjectSwitcher">
+                <span class="ws-ico"><AppIcon Name="@(TitlebarProjectMissing() ? "alert" : "folder-open")" Class="ic-sm" /></span>
                 <div class="ws-copy">
-                    <text class="ws-name">@WorkspaceName()</text>
+                    <text class="ws-name">@ProjectTitleName()</text>
                     <text class="ws-path">@Store.Workspace.Value</text>
                 </div>
+                @if (TitlebarProjectMissing())
+                {
+                    <span class="ws-missing">@Store.T("project.switcher.missing")</span>
+                }
                 <AppIcon Name="chevron-down" Class="ic-xs ws-chev" />
             </div>
+            @if (Store.MostRecentOtherProject() is { } recentProject)
+            {
+                <div class="tb-project-recent" role="button" tabindex="0" title="@Store.FormatT("titlebar.project.recent", recentProject.Name)" aria-label="@Store.FormatT("titlebar.project.recent", recentProject.Name)" @onclick="() => Store.OpenProjectAsync(recentProject.Path)">
+                    <AppIcon Name="clock" Class="ic-xs" />
+                    <text class="tb-project-recent-name">@recentProject.Name</text>
+                </div>
+            }
 
             <div class="titlebar-grow"></div>
 
@@ -94,20 +105,74 @@
                     </div>
 
                     <div class="side-scroll">
-                        @foreach (var g in ProjectGroups())
+                        @if (Store.ProjectSessionGroups().Count == 0)
                         {
-                            <div @key="g.Path" class="proj-head">
-                                <span class="proj-ico"><AppIcon Name="folder" Class="ic-xs" /></span>
+                            <div class="proj-list-empty">
+                                <span class="proj-list-empty-ico"><AppIcon Name="folder-open" Class="ic-lg" /></span>
+                                <text class="proj-list-empty-title">@Store.T("project.switcher.empty.title")</text>
+                                <text class="proj-list-empty-sub">@Store.T("project.switcher.empty.sub")</text>
+                                <div class="mini-btn mini-btn-on proj-list-add-btn" role="button" tabindex="0" title="@Store.T("sidebar.project.add.title")" @onclick="() => Store.AddProjectAsync()">
+                                    <AppIcon Name="plus" Class="ic-xs" /><text>@Store.T("sidebar.project.add")</text>
+                                </div>
+                            </div>
+                        }
+                        @foreach (var g in Store.ProjectSessionGroups())
+                        {
+                            <div @key="g.Id" class="@ProjectHeadClass(g)" role="button" tabindex="0" title="@Store.FormatT("sidebar.project.switch.title", g.Name)" @onclick="() => Store.OpenProjectAsync(g.Path)">
+                                <span class="proj-ico"><AppIcon Name="@(g.IsMissing ? "alert" : "folder")" Class="ic-xs" /></span>
                                 <div class="proj-copy">
-                                    <text class="proj-name">@g.Name</text>
+                                    <div class="proj-name-row">
+                                        <text class="proj-name">@g.Name</text>
+                                        @if (g.IsCurrent)
+                                        {
+                                            <span class="proj-current-badge">@Store.T("sidebar.project.current")</span>
+                                        }
+                                        @if (g.IsMissing)
+                                        {
+                                            <span class="proj-missing-badge">@Store.T("sidebar.project.missing")</span>
+                                        }
+                                        @if (!g.IsRegistered)
+                                        {
+                                            <span class="proj-unregistered-badge">@Store.T("sidebar.project.unregistered")</span>
+                                        }
+                                    </div>
                                     <text class="proj-path">@g.Path</text>
                                 </div>
-                                <span class="proj-branch"><AppIcon Name="git-branch" Class="ic-xs" /><text>@g.Branch</text></span>
+                                @if (g.Branch.Length > 0)
+                                {
+                                    <span class="proj-branch"><AppIcon Name="git-branch" Class="ic-xs" /><text>@g.Branch</text></span>
+                                }
+                                <div class="proj-head-actions">
+                                    @if (g.Project is { } proj)
+                                    {
+                                        <div class="@ProjectPinClass(proj)" role="button" tabindex="0" title="@(proj.Pinned ? Store.T("sidebar.project.unpin.title") : Store.T("sidebar.project.pin.title"))" @onclick="e => OnProjectPin(e, proj)">
+                                            <AppIcon Name="@(proj.Pinned ? "star-fill" : "star")" Class="ic-xs" />
+                                        </div>
+                                    }
+                                    <div class="proj-head-btn proj-new-btn" role="button" tabindex="0" title="@Store.T("sidebar.project.new.title")" @onclick="e => OnProjectNewSession(e, g)">
+                                        <AppIcon Name="plus" Class="ic-xs" />
+                                    </div>
+                                </div>
                             </div>
                             @foreach (var s in g.Sessions)
                             {
                                 <SessionRow @key="s.Id" Store="Store" Session="s" />
                             }
+                            @if (g.Sessions.Count == 0)
+                            {
+                                <div class="proj-empty-sessions">
+                                    <text class="proj-empty-text">@Store.T("sidebar.project.empty")</text>
+                                    <div class="proj-empty-new" role="button" tabindex="0" @onclick="e => OnProjectNewSession(e, g)">
+                                        <AppIcon Name="plus" Class="ic-xs" /><text>@Store.T("sidebar.project.empty.action")</text>
+                                    </div>
+                                </div>
+                            }
+                        }
+                        @if (Store.ProjectSessionGroups().Count > 0)
+                        {
+                            <div class="side-project-add" role="button" tabindex="0" title="@Store.T("sidebar.project.add.title")" @onclick="() => Store.AddProjectAsync()">
+                                <AppIcon Name="plus" Class="ic-xs" /><text>@Store.T("sidebar.project.add")</text>
+                            </div>
                         }
 
                         @if (Store.ArchivedCount() > 0)
@@ -228,6 +293,9 @@
                                     }
                                     <div class="stage-empty-btn" role="button" tabindex="0" @onclick="Store.ResetLayout">
                                         <AppIcon Name="refresh" Class="ic-sm" /><text>@Store.T("stage.empty.reset")</text>
+                                    </div>
+                                    <div class="stage-empty-btn stage-empty-btn-project" role="button" tabindex="0" title="@Store.T("sidebar.project.add.title")" @onclick="() => Store.AddProjectAsync()">
+                                        <AppIcon Name="folder-open" Class="ic-sm" /><text>@Store.T("stage.empty.addProject")</text>
                                     </div>
                                 </div>
                             </div>
@@ -755,6 +823,9 @@
             </div>
         </div>
     }
+
+    @* ───────────── 项目切换器 / 项目中心 ───────────── *@
+    <ProjectHub Store="Store" />
 
     @* ───────────── 命令面板 / 全局搜索 ───────────── *@
     <CommandPalette Store="Store" />

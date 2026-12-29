@@ -9733,3 +9733,509 @@ html, body { background: #111112; }
 .dock-root.dark .mcp-preview-binary {
     border-color: var(--line-2);
 }
+
+/* v2.2 project hub: titlebar project switcher, recent shortcut, sidebar project groups, switcher panel */
+.dock-root .titlebar-project.is-missing {
+    border-color: var(--warn);
+}
+
+.dock-root .ws-missing {
+    flex: 0 0 auto;
+    font-size: 9.5px;
+    font-weight: 600;
+    line-height: 1;
+    padding: 3px 5px;
+    border-radius: 999px;
+    color: var(--warn);
+    background: var(--warn-bg);
+    white-space: nowrap;
+}
+
+.dock-root .tb-project-recent {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    min-width: 0;
+    max-width: 138px;
+    height: 32px;
+    padding: 0 9px;
+    border: 1px solid var(--line);
+    border-radius: 9px;
+    background: var(--panel);
+    color: var(--ink-2);
+    cursor: pointer;
+    transition: border-color 120ms ease, background 120ms ease;
+}
+
+.dock-root .tb-project-recent:hover {
+    border-color: var(--line-2);
+    background: var(--panel-2);
+}
+
+.dock-root .tb-project-recent-name {
+    font-size: 11px;
+    font-weight: 600;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.dock-root .proj-head {
+    cursor: pointer;
+    border-radius: 8px;
+    border: 1px solid transparent;
+    margin: 4px 4px 2px;
+    transition: background 120ms ease, border-color 120ms ease;
+}
+
+.dock-root .proj-head:hover {
+    background: var(--panel-2);
+}
+
+.dock-root .proj-head.is-current {
+    background: var(--accent-soft);
+    border-color: var(--accent-ring);
+}
+
+.dock-root .proj-head.is-missing .proj-ico {
+    background: var(--warn-bg);
+    color: var(--warn);
+}
+
+.dock-root .proj-head.is-missing .proj-path {
+    color: var(--warn);
+}
+
+.dock-root .proj-name-row {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    min-width: 0;
+}
+
+.dock-root .proj-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.dock-root .proj-current-badge,
+.dock-root .proj-missing-badge,
+.dock-root .proj-unregistered-badge {
+    flex: 0 0 auto;
+    font-size: 9px;
+    font-weight: 600;
+    line-height: 1;
+    padding: 2px 4px;
+    border-radius: 999px;
+    white-space: nowrap;
+}
+
+.dock-root .proj-current-badge {
+    color: var(--accent-btn);
+    background: var(--accent-soft);
+}
+
+.dock-root .proj-missing-badge {
+    color: var(--warn);
+    background: var(--warn-bg);
+}
+
+.dock-root .proj-unregistered-badge {
+    color: var(--muted);
+    background: var(--panel-2);
+}
+
+.dock-root .proj-head-actions {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    flex: 0 0 auto;
+}
+
+.dock-root .proj-head-btn {
+    width: 20px;
+    height: 20px;
+    border-radius: 5px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--muted);
+    cursor: pointer;
+}
+
+.dock-root .proj-head-btn:hover {
+    background: var(--panel-3);
+    color: var(--ink);
+}
+
+.dock-root .proj-pin-btn.is-on {
+    color: var(--amber);
+}
+
+.dock-root .proj-empty-sessions {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    margin: 0 6px 4px 30px;
+    padding: 6px 8px;
+    border: 1px dashed var(--line-2);
+    border-radius: 7px;
+    background: transparent;
+}
+
+.dock-root .proj-empty-text {
+    font-size: 10px;
+    color: var(--faint);
+}
+
+.dock-root .proj-empty-new {
+    display: flex;
+    align-items: center;
+    gap: 3px;
+    font-size: 10px;
+    font-weight: 600;
+    color: var(--accent-btn);
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.dock-root .proj-list-empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    padding: 22px 14px;
+    text-align: center;
+}
+
+.dock-root .proj-list-empty-ico {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+    background: var(--panel-2);
+    color: var(--muted);
+}
+
+.dock-root .proj-list-empty-title {
+    font-size: 12.5px;
+    font-weight: 700;
+    color: var(--ink);
+}
+
+.dock-root .proj-list-empty-sub {
+    font-size: 10.5px;
+    line-height: 1.45;
+    color: var(--muted);
+}
+
+.dock-root .side-project-add {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    margin: 8px 6px 4px;
+    padding: 6px 8px;
+    border: 1px dashed var(--line-2);
+    border-radius: 7px;
+    font-size: 10.5px;
+    font-weight: 600;
+    color: var(--muted);
+    cursor: pointer;
+}
+
+.dock-root .side-project-add:hover {
+    color: var(--accent-btn);
+    border-color: var(--accent-ring);
+    background: var(--accent-soft);
+}
+
+/* project switcher popover */
+.dock-root .project-hub-layer {
+    position: fixed;
+    inset: 0;
+    z-index: 90;
+}
+
+.dock-root .project-hub-backdrop {
+    position: absolute;
+    inset: 0;
+    background: rgba(12, 18, 32, 0.16);
+}
+
+.dock-root.dark .project-hub-backdrop {
+    background: rgba(0, 0, 0, 0.42);
+}
+
+.dock-root .project-hub-panel {
+    position: absolute;
+    top: 58px;
+    left: 16px;
+    width: 420px;
+    max-width: calc(100vw - 32px);
+    max-height: calc(100vh - 84px);
+    display: flex;
+    flex-direction: column;
+    background: var(--panel);
+    border: 1px solid var(--line-2);
+    border-radius: 12px;
+    box-shadow: var(--shadow-2);
+    overflow: hidden;
+}
+
+.dock-root .project-hub-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 12px 12px 10px;
+    border-bottom: 1px solid var(--line);
+    background: var(--panel);
+}
+
+.dock-root .project-hub-head-ico {
+    width: 28px;
+    height: 28px;
+    border-radius: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--accent-soft);
+    color: var(--accent-btn);
+    flex: 0 0 auto;
+}
+
+.dock-root .project-hub-head-copy {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    flex: 1;
+}
+
+.dock-root .project-hub-title {
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--ink);
+    line-height: 1.25;
+}
+
+.dock-root .project-hub-sub {
+    font-size: 10px;
+    color: var(--muted);
+    line-height: 1.3;
+}
+
+.dock-root .project-hub-add {
+    flex: 0 0 auto;
+    white-space: nowrap;
+}
+
+.dock-root .project-hub-list {
+    flex: 1;
+    overflow-y: auto;
+    padding: 8px;
+}
+
+.dock-root .project-hub-section-label {
+    padding: 4px 6px 5px;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--faint);
+}
+
+.dock-root .proj-switch-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 8px;
+    border-radius: 9px;
+    border: 1px solid transparent;
+    cursor: pointer;
+    transition: background 110ms ease, border-color 110ms ease;
+}
+
+.dock-root .proj-switch-row + .proj-switch-row {
+    margin-top: 2px;
+}
+
+.dock-root .proj-switch-row:hover {
+    background: var(--panel-2);
+}
+
+.dock-root .proj-switch-row.is-current {
+    background: var(--accent-soft);
+    border-color: var(--accent-ring);
+}
+
+.dock-root .proj-switch-row.is-missing .proj-switch-ico {
+    color: var(--warn);
+}
+
+.dock-root .proj-switch-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 999px;
+    flex: 0 0 auto;
+}
+
+.dock-root .proj-switch-ico {
+    width: 24px;
+    height: 24px;
+    border-radius: 7px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--panel-2);
+    color: var(--muted);
+    flex: 0 0 auto;
+}
+
+.dock-root .proj-switch-copy {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    flex: 1;
+}
+
+.dock-root .proj-switch-name-row {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    min-width: 0;
+}
+
+.dock-root .proj-switch-name {
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--ink);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.dock-root .proj-switch-path {
+    font-size: 10px;
+    color: var(--muted);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.dock-root .proj-switch-current,
+.dock-root .proj-switch-missing {
+    flex: 0 0 auto;
+    font-size: 9px;
+    font-weight: 600;
+    line-height: 1;
+    padding: 2px 5px;
+    border-radius: 999px;
+    white-space: nowrap;
+}
+
+.dock-root .proj-switch-current {
+    color: var(--accent-btn);
+    background: var(--accent-soft);
+}
+
+.dock-root .proj-switch-missing {
+    color: var(--warn);
+    background: var(--warn-bg);
+}
+
+.dock-root .proj-switch-actions {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    flex: 0 0 auto;
+}
+
+.dock-root .proj-row-btn {
+    width: 22px;
+    height: 22px;
+    border-radius: 6px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--muted);
+    cursor: pointer;
+}
+
+.dock-root .proj-row-btn:hover {
+    background: var(--panel-3);
+    color: var(--ink);
+}
+
+.dock-root .proj-switch-pin-btn.is-on {
+    color: var(--amber);
+}
+
+.dock-root .proj-row-danger:hover {
+    color: var(--err);
+    background: var(--err-bg);
+}
+
+.dock-root .project-rename-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin: 2px 4px 8px 28px;
+    padding: 6px;
+    border-radius: 8px;
+    background: var(--panel-2);
+    border: 1px solid var(--line);
+}
+
+.dock-root .project-rename-input {
+    flex: 1;
+    min-width: 0;
+    height: 28px;
+    padding: 0 8px;
+    border: 1px solid var(--line-2);
+    border-radius: 6px;
+    background: var(--panel);
+    color: var(--ink);
+    font-size: 11.5px;
+    outline: none;
+}
+
+.dock-root .project-rename-input:focus {
+    border-color: var(--accent-ring);
+}
+
+.dock-root .project-hub-empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    padding: 24px 16px;
+    text-align: center;
+}
+
+.dock-root .project-hub-empty-ico {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 40px;
+    height: 40px;
+    border-radius: 12px;
+    background: var(--panel-2);
+    color: var(--muted);
+}
+
+.dock-root .project-hub-empty-title {
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--ink);
+}
+
+.dock-root .project-hub-empty-sub {
+    font-size: 11px;
+    line-height: 1.5;
+    color: var(--muted);
+    max-width: 280px;
+}
