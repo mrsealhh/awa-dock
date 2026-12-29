@@ -12459,3 +12459,133 @@ html, body { background: #111112; }
     border-color: rgba(147, 197, 253, 0.25);
     background: rgba(59, 130, 246, 0.16);
 }
+
+/* v2.4 session dock drag: sidebar session row dragging, pointer ghost and dock menu */
+.dock-root .sess-row {
+    user-select: none;
+}
+
+.dock-root .sess-row.is-dragging {
+    opacity: 0.52;
+    background: var(--panel-2);
+    border-color: var(--accent-line, var(--line-2));
+    border-style: dashed;
+}
+
+.dock-root .sess-row.is-dragging .sess-more-btn {
+    opacity: 0;
+}
+
+.dock-root .sess-menu {
+    max-height: min(70vh, 430px);
+    overflow-y: auto;
+}
+
+.sess-menu-label {
+    padding: 4px 8px 2px;
+    font-size: 9.5px;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    color: var(--faint);
+    text-transform: uppercase;
+}
+
+.sess-drag-layer {
+    position: fixed;
+    inset: 0;
+    z-index: 95;
+    pointer-events: none;
+}
+
+.sess-drag-ghost {
+    position: absolute;
+    display: flex;
+    align-items: stretch;
+    gap: 5px;
+    width: 220px;
+    padding: 7px 10px 7px 0;
+    border-radius: 10px;
+    border: 1px solid var(--line-2);
+    border-style: dashed;
+    background: var(--panel);
+    box-shadow: var(--shadow-2);
+    opacity: 0.96;
+    pointer-events: none;
+    overflow: hidden;
+}
+
+.sess-drag-bar {
+    width: 3px;
+    border-radius: 3px;
+    margin: 2px 4px;
+    flex: 0 0 auto;
+}
+
+.sess-drag-copy {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 0;
+    flex: 1;
+}
+
+.sess-drag-title-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+}
+
+.sess-drag-title {
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--ink);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    flex: 1;
+    line-height: 1.35;
+}
+
+.sess-drag-open-dot {
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: var(--accent);
+    flex: 0 0 auto;
+}
+
+.sess-drag-meta {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    min-width: 0;
+    font-size: 10.5px;
+    color: var(--muted);
+    white-space: nowrap;
+}
+
+.sess-drag-meta .sess-status-dot {
+    width: 6px;
+    height: 6px;
+    flex: 0 0 auto;
+}
+
+.sess-drag-project {
+    font-weight: 600;
+    color: var(--ink-2);
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.sess-drag-hint {
+    margin-left: auto;
+    color: var(--faint);
+    font-size: 9.5px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.stage.is-session-dragging {
+    cursor: grabbing;
+}

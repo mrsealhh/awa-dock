@@ -1,6 +1,6 @@
 @namespace AwaDock.Components
 
-<div class="@RowClass()" role="button" tabindex="0" title="@Session.Title.Value" @onclick="Open">
+<div @ref="_rowRef" class="@RowClass()" role="button" tabindex="0" title="@Session.Title.Value" @onclick="Open" @onpointerdown="OnRowPointerDown" @onpointerup="OnRowPointerUp" @onpointercancel="OnRowPointerCancel">
     <span class="@("sess-bar acc-bg-" + Session.Accent)"></span>
     <div class="sess-copy">
         <div class="sess-title-row">
@@ -34,6 +34,10 @@
                 <text class="sess-menu-title">@Session.Title.Value</text>
                 <text class="sess-menu-sub">@Store.T("session.actions")</text>
             </div>
+            <div class="sess-menu-item menu-focus" role="button" tabindex="0" title="@(IsChatWindowOpen() ? Store.T("session.menu.focus") : Store.T("session.menu.open"))" @onclick="e => OnFocus(e)">
+                <AppIcon Name="dock" Class="ic-xs" />
+                <text>@(IsChatWindowOpen() ? Store.T("session.menu.focus") : Store.T("session.menu.open"))</text>
+            </div>
             <div class="sess-menu-item menu-rename" role="button" tabindex="0" title="@Store.T("session.menu.rename.title")" @onclick="e => OnRename(e)">
                 <AppIcon Name="pencil" Class="ic-xs" />
                 <text>@Store.T("session.menu.rename")</text>
@@ -45,6 +49,28 @@
             <div class="sess-menu-item menu-archive" role="button" tabindex="0" title="@(Session.Archived.Value ? Store.T("session.menu.unarchive.title") : Store.T("session.menu.archive.title"))" @onclick="e => OnArchive(e)">
                 <AppIcon Name="layers" Class="ic-xs" />
                 <text>@(Session.Archived.Value ? Store.T("session.menu.unarchive") : Store.T("session.menu.archive"))</text>
+            </div>
+            <div class="sess-menu-sep"></div>
+            <div class="sess-menu-label"><text>@Store.T("session.menu.dock")</text></div>
+            <div class="sess-menu-item menu-dock-right" role="button" tabindex="0" title="@Store.T("session.menu.dock.right")" @onclick="e => OnDockRight(e)">
+                <AppIcon Name="layout-cols2" Class="ic-xs" />
+                <text>@Store.T("session.menu.dock.right")</text>
+            </div>
+            <div class="sess-menu-item menu-dock-left" role="button" tabindex="0" title="@Store.T("session.menu.dock.left")" @onclick="e => OnDockLeft(e)">
+                <AppIcon Name="layout-cols2" Class="ic-xs" />
+                <text>@Store.T("session.menu.dock.left")</text>
+            </div>
+            <div class="sess-menu-item menu-dock-top" role="button" tabindex="0" title="@Store.T("session.menu.dock.top")" @onclick="e => OnDockTop(e)">
+                <AppIcon Name="layout-rows2" Class="ic-xs" />
+                <text>@Store.T("session.menu.dock.top")</text>
+            </div>
+            <div class="sess-menu-item menu-dock-bottom" role="button" tabindex="0" title="@Store.T("session.menu.dock.bottom")" @onclick="e => OnDockBottom(e)">
+                <AppIcon Name="layout-rows2" Class="ic-xs" />
+                <text>@Store.T("session.menu.dock.bottom")</text>
+            </div>
+            <div class="sess-menu-item menu-float" role="button" tabindex="0" title="@Store.T("session.menu.float")" @onclick="e => OnFloat(e)">
+                <AppIcon Name="external" Class="ic-xs" />
+                <text>@Store.T("session.menu.float")</text>
             </div>
             <div class="sess-menu-sep"></div>
             <div class="sess-menu-item sess-menu-danger menu-delete" role="button" tabindex="0" title="@Store.T("session.menu.delete.title")" @onclick="e => OnDelete(e)">
@@ -59,16 +85,57 @@
     public AppStore Store { get; set; } = null!;
     public ChatSession Session { get; set; } = null!;
 
+    readonly Ref<Element> _rowRef = new();
+
     string RowClass()
     {
         bool active = Store.ActiveChatId.Value == Session.Id;
         var w = Store.Dock.Value.Find(Session.WindowId);
         bool visible = w is not null && !w.Minimized;
+        bool dragging = Store.SessionDraggingId.Value == Session.Id;
         return "sess-row"
             + (active ? " is-active" : "")
             + (visible ? " is-open" : "")
             + (w is { Minimized: true } ? " is-min" : "")
+            + (dragging ? " is-dragging" : "")
             + (Session.Archived.Value ? " is-archived" : "");
+    }
+
+    bool IsInteractiveTarget(Element? target)
+    {
+        for (var el = target; el is not null; el = el.Parent)
+        {
+            if (el.Classes.Contains("sess-more-btn") || el.Classes.Contains("sess-menu") || el.Classes.Contains("sess-menu-item"))
+                return true;
+            string tag = el.Tag ?? string.Empty;
+            if (string.Equals(tag, "input", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(tag, "textarea", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(tag, "select", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(tag, "option", StringComparison.OrdinalIgnoreCase))
+                return true;
+            if (el.Classes.Contains("sess-row")) break;
+        }
+        return false;
+    }
+
+    void OnRowPointerDown(PointerEvent e)
+    {
+        if ((e.Button & PointerButtons.Left) == 0) return;
+        if (IsInteractiveTarget(e.Target)) return;
+        // 仅记录候选拖拽；越过阈值后再由舞台捕获指针，避免破坏普通点击打开会话。
+        Store.BeginSessionDragCandidate(Session.Id, e.PointerId, e.Position.X, e.Position.Y);
+    }
+
+    void OnRowPointerUp(PointerEvent e)
+    {
+        _rowRef.Current?.ReleasePointerCapture(e.PointerId);
+        Store.ClearSessionDragCandidate(Session.Id, e.PointerId);
+    }
+
+    void OnRowPointerCancel(PointerEvent e)
+    {
+        _rowRef.Current?.ReleasePointerCapture(e.PointerId);
+        Store.ClearSessionDragCandidate(Session.Id, e.PointerId);
     }
 
     bool IsChatWindowOpen()
@@ -101,6 +168,48 @@
     {
         e.StopPropagation();
         Store.ToggleSessionMenu(Session.Id);
+    }
+
+    void OnFocus(PointerEvent e)
+    {
+        e.StopPropagation();
+        Store.CloseSessionMenu();
+        Store.OpenChat(Session.Id);
+    }
+
+    void OnDockRight(PointerEvent e)
+    {
+        e.StopPropagation();
+        Store.CloseSessionMenu();
+        Store.DockSessionAt(Session.Id, AwaDock.Core.DockDropZone.Right);
+    }
+
+    void OnDockLeft(PointerEvent e)
+    {
+        e.StopPropagation();
+        Store.CloseSessionMenu();
+        Store.DockSessionAt(Session.Id, AwaDock.Core.DockDropZone.Left);
+    }
+
+    void OnDockTop(PointerEvent e)
+    {
+        e.StopPropagation();
+        Store.CloseSessionMenu();
+        Store.DockSessionAt(Session.Id, AwaDock.Core.DockDropZone.Top);
+    }
+
+    void OnDockBottom(PointerEvent e)
+    {
+        e.StopPropagation();
+        Store.CloseSessionMenu();
+        Store.DockSessionAt(Session.Id, AwaDock.Core.DockDropZone.Bottom);
+    }
+
+    void OnFloat(PointerEvent e)
+    {
+        e.StopPropagation();
+        Store.CloseSessionMenu();
+        Store.OpenSessionAsFloating(Session.Id);
     }
 
     void OnRename(PointerEvent e)

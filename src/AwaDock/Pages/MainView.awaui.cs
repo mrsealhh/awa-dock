@@ -16,6 +16,7 @@ public partial class MainView
     public AppStore Store { get; set; } = null!;
 
     readonly Ref<Element> _stageRef = new();
+    readonly Ref<Element> _sessionDragGhostRef = new();
     readonly State<DragGuide?> _dragGuide = new((DragGuide?)null);
     readonly State<string> _settingsTab = new("appearance");
     readonly State<string> _activeSplitterKey = new(string.Empty);
@@ -45,6 +46,7 @@ public partial class MainView
         if (SettingsTabDefs.Any(t => t.Key == key)) _settingsTab.Value = key;
     }
     UIRoot? _keyboardRoot;
+    UIHost? _hostHook;
 
     protected override void OnMount()
     {
@@ -61,6 +63,12 @@ public partial class MainView
             try { _keyboardRoot.Input.PreviewKeyDown -= OnGlobalPreviewKeyDown; } catch { }
             _keyboardRoot = null;
         }
+        if (_hostHook is not null)
+        {
+            try { _hostHook.WindowActivated -= OnHostWindowActivated; } catch { }
+            _hostHook = null;
+        }
+        if (_sessionDragActive || Store.HasSessionDragCandidate) CancelSessionDrag();
         base.OnUnmount();
     }
 
@@ -74,6 +82,26 @@ public partial class MainView
         }
         _keyboardRoot = root;
         root.Input.PreviewKeyDown += OnGlobalPreviewKeyDown;
+        try
+        {
+            var host = root.Host;
+            if (host is not null && !ReferenceEquals(host, _hostHook))
+            {
+                if (_hostHook is not null) _hostHook.WindowActivated -= OnHostWindowActivated;
+                _hostHook = host;
+                _hostHook.WindowActivated += OnHostWindowActivated;
+            }
+        }
+        catch
+        {
+        }
+    }
+
+    void OnHostWindowActivated(bool active)
+    {
+        if (active) return;
+        if (_sessionDragActive || Store.HasSessionDragCandidate || Store.SessionDraggingId.Value is not null)
+            CancelSessionDrag();
     }
 
     bool IsTextInputFocused()
@@ -152,6 +180,11 @@ public partial class MainView
         }
         if (isEsc)
         {
+            if (_sessionDragActive || Store.HasSessionDragCandidate || Store.SessionDraggingId.Value is not null)
+            {
+                CancelSessionDrag();
+                return;
+            }
             if (_dragMode != DragMode.None)
             {
                 CancelActiveDragByEscape();
@@ -176,6 +209,11 @@ public partial class MainView
     }
 
     enum DragMode { None, MoveWindow, ResizeWindow, SplitColumn, SplitRow }
+
+    bool _sessionDragActive;
+    string? _sessionDragId;
+    long _sessionDragPointerId = -1;
+    double _sessionDragX, _sessionDragY;
 
     DragMode _dragMode = DragMode.None;
     string? _dragId;
@@ -482,7 +520,9 @@ public partial class MainView
         guide.Label + (guide.Kind == "snap" ? " — " + T("snap.release") : string.Empty);
 
     string StageClass() =>
-        "stage" + (_splitDragAxis.Value.Length > 0 ? " is-split-dragging split-drag-" + _splitDragAxis.Value : string.Empty);
+        "stage"
+        + (_splitDragAxis.Value.Length > 0 ? " is-split-dragging split-drag-" + _splitDragAxis.Value : string.Empty)
+        + (Store.SessionDraggingId.Value is not null ? " is-session-dragging" : string.Empty);
 
     string SplitterClass(SplitRow sp) =>
         "splitter " + (sp.IsColumn ? "splitter-col" : "splitter-row") +
@@ -533,6 +573,22 @@ public partial class MainView
                 (t.Zone == DockDropZone.Center ? " is-center" : " is-edge"));
     }
 
+    DragGuide? GuideForPointer(double x, double y, string? sourceWindowId)
+    {
+        if (_stageWidth <= 1 || _stageHeight <= 1) return null;
+        double fx = (x - _stageLeft) / _stageWidth;
+        double fy = (y - _stageTop) / _stageHeight;
+        // 指针离开舞台：隐藏引导，不显示残留的目标预览。
+        if (fx < 0 || fx > 1 || fy < 0 || fy > 1) return null;
+        var zone = DockEngine.DetectZone(x, y, _stageLeft, _stageTop, _stageWidth, _stageHeight);
+        if (zone != SnapZone.None) return BuildSnapGuide(zone);
+        var target = DockEngine.FindDropTarget(Store.Dock.Value, fx, fy);
+        // 同一窗口不显示自我分割引导；整舞台边缘吸附 / 最大化仍由上面的 DetectZone 处理。
+        if (target is not null && target.WindowId != sourceWindowId)
+            return BuildTargetGuide(target);
+        return null;
+    }
+
     void UpdateDragGuide(PointerEvent e)
     {
         if (_dragMode != DragMode.MoveWindow || _dragId is null)
@@ -540,33 +596,174 @@ public partial class MainView
             ClearDragGuide();
             return;
         }
-        double fx = (e.Position.X - _stageLeft) / _stageWidth;
-        double fy = (e.Position.Y - _stageTop) / _stageHeight;
-        // 指针离开舞台：隐藏引导，不显示残留的目标预览。
-        if (fx < 0 || fx > 1 || fy < 0 || fy > 1)
-        {
-            ClearDragGuide();
-            return;
-        }
-        DragGuide? next = null;
-        var zone = DockEngine.DetectZone(e.Position.X, e.Position.Y, _stageLeft, _stageTop, _stageWidth, _stageHeight);
-        if (zone != SnapZone.None)
-        {
-            next = BuildSnapGuide(zone);
-        }
-        else
-        {
-            var target = DockEngine.FindDropTarget(Store.Dock.Value, fx, fy);
-            // 同一窗口不显示自我分割引导；整舞台边缘吸附 / 最大化仍由上面的 DetectZone 处理。
-            if (target is not null && target.WindowId != _dragId)
-                next = BuildTargetGuide(target);
-        }
+        var next = GuideForPointer(e.Position.X, e.Position.Y, _dragId);
         if (!Equals(_dragGuide.Value, next)) _dragGuide.Value = next;
     }
 
     void ClearDragGuide()
     {
         if (_dragGuide.Value is not null) _dragGuide.Value = null;
+    }
+
+    // ---------------------------------------------------------------- v2.4 sidebar session drag to stage
+
+    sealed record SessionDragGhost(string Title, string Project, string Accent, string Tone, bool Open);
+
+    SessionDragGhost? SessionDragGhostView()
+    {
+        string? id = Store.SessionDraggingId.Value;
+        if (id is null) return null;
+        var s = Store.Session(id);
+        if (s is null) return null;
+        var w = Store.Dock.Value.Find(s.WindowId);
+        string tone = s.Status.Value switch
+        {
+            SessionStatus.Running => "run",
+            SessionStatus.Error => "err",
+            SessionStatus.Idle => "idle",
+            _ => "ok",
+        };
+        string project = Store.ProjectByPath(s.Workspace.Value)?.Name ?? string.Empty;
+        if (project.Length == 0)
+        {
+            string ws = (s.Workspace.Value ?? string.Empty).TrimEnd('\\', '/');
+            int i = ws.LastIndexOfAny(['\\', '/']);
+            project = i >= 0 && i < ws.Length - 1 ? ws[(i + 1)..] : (ws.Length > 0 ? ws : "—");
+        }
+        return new SessionDragGhost(s.Title.Value, project, s.Accent, tone, w is not null && !w.Minimized);
+    }
+
+    string SessionDragGhostClass(SessionDragGhost ghost) =>
+        "sess-drag-ghost acc-" + ghost.Accent + (ghost.Open ? " is-open" : string.Empty);
+
+    static string Px(double v) => v.ToString("0.##", CultureInfo.InvariantCulture) + "px";
+
+    string SessionDragGhostStyle() =>
+        $"left:{Px(_sessionDragX + 14)};top:{Px(_sessionDragY + 12)};";
+
+    void UpdateSessionDragGhostPosition(double x, double y)
+    {
+        _sessionDragX = x;
+        _sessionDragY = y;
+        var el = _sessionDragGhostRef.Current;
+        if (el is null) return;
+        el.SetStyleOverride("left", Px(x + 14));
+        el.SetStyleOverride("top", Px(y + 12));
+    }
+
+    void OnRootPointerMove(PointerEvent e)
+    {
+        if (_sessionDragActive)
+        {
+            // 舞台捕获指针时由 OnStagePointerMove 更新；捕获失败时由根节点兜底。
+            if (_dragPointer == e.PointerId) return;
+            UpdateSessionDrag(e);
+            return;
+        }
+        string? candidateId = Store.SessionDragCandidateId;
+        if (candidateId is null || !Store.IsSessionDragCandidate(candidateId, e.PointerId)) return;
+        double dx = e.Position.X - Store.SessionDragCandidateX;
+        double dy = e.Position.Y - Store.SessionDragCandidateY;
+        if (dx * dx + dy * dy < 36d) return;
+        StartSessionDrag(e, candidateId);
+    }
+
+    void OnRootPointerUp(PointerEvent e)
+    {
+        if (_sessionDragActive)
+        {
+            FinishSessionDrag(e);
+            return;
+        }
+        if (Store.HasSessionDragCandidate && Store.SessionDragCandidatePointer == e.PointerId)
+            Store.ClearSessionDragCandidate();
+    }
+
+    void OnRootPointerCancel(PointerEvent e)
+    {
+        if (_sessionDragActive)
+        {
+            CancelSessionDrag();
+            return;
+        }
+        if (Store.HasSessionDragCandidate && Store.SessionDragCandidatePointer == e.PointerId)
+            Store.ClearSessionDragCandidate();
+    }
+
+    void StartSessionDrag(PointerEvent e, string sessionId)
+    {
+        _sessionDragActive = true;
+        _sessionDragId = sessionId;
+        _sessionDragPointerId = e.PointerId;
+        Store.BeginSessionDrag(sessionId);
+        var el = _stageRef.Current;
+        if (el is not null)
+        {
+            var r = el.GetBoundingClientRect();
+            if (r.Width > 1 && r.Height > 1)
+            {
+                _stageLeft = r.Left;
+                _stageTop = r.Top;
+                _stageWidth = r.Width;
+                _stageHeight = r.Height;
+                try
+                {
+                    el.SetPointerCapture(e.PointerId);
+                    _dragPointer = e.PointerId;
+                }
+                catch
+                {
+                    _dragPointer = -1;
+                }
+            }
+        }
+        UpdateSessionDrag(e);
+    }
+
+    void UpdateSessionDrag(PointerEvent e)
+    {
+        if (!_sessionDragActive || _sessionDragId is null) return;
+        UpdateSessionDragGhostPosition(e.Position.X, e.Position.Y);
+        var next = GuideForPointer(e.Position.X, e.Position.Y, "chat:" + _sessionDragId);
+        if (!Equals(_dragGuide.Value, next)) _dragGuide.Value = next;
+    }
+
+    void FinishSessionDrag(PointerEvent e)
+    {
+        if (!_sessionDragActive) return;
+        string? sessionId = _sessionDragId;
+        ReleaseStage();
+        _sessionDragActive = false;
+        _sessionDragId = null;
+        _sessionDragPointerId = -1;
+        ClearDragGuide();
+        Store.EndSessionDrag();
+        if (sessionId is null) return;
+        var guide = GuideForPointer(e.Position.X, e.Position.Y, "chat:" + sessionId);
+        if (guide is { Kind: "snap", SnapZone: not SnapZone.None } snap)
+        {
+            Store.OpenSessionAtSnap(sessionId, snap.SnapZone);
+        }
+        else if (guide is { Kind: "target", Zone: not DockDropZone.None } target)
+        {
+            Store.OpenSessionAt(sessionId, target.TargetId, target.TargetPath, target.Zone);
+        }
+        else
+        {
+            // 无效落点：只聚焦 / 打开会话，不报错也不产生脏状态。
+            Store.OpenChat(sessionId);
+        }
+    }
+
+    void CancelSessionDrag()
+    {
+        if (_sessionDragActive) ReleaseStage();
+        _sessionDragActive = false;
+        _sessionDragId = null;
+        _sessionDragPointerId = -1;
+        ClearDragGuide();
+        Store.EndSessionDrag();
+        Store.ClearSessionDragCandidate();
     }
 
     // ---------------------------------------------------------------- window button handlers
@@ -743,6 +940,11 @@ public partial class MainView
 
     void OnStagePointerMove(PointerEvent e)
     {
+        if (_sessionDragActive)
+        {
+            if (_sessionDragPointerId == e.PointerId) UpdateSessionDrag(e);
+            return;
+        }
         if (_dragMode == DragMode.None) return;
         if (_stageWidth <= 1 || _stageHeight <= 1) return;
         double fx = (e.Position.X - _stageLeft) / _stageWidth;
@@ -792,6 +994,11 @@ public partial class MainView
 
     void OnStagePointerUp(PointerEvent e)
     {
+        if (_sessionDragActive)
+        {
+            if (_sessionDragPointerId == e.PointerId) FinishSessionDrag(e);
+            return;
+        }
         if (_dragMode == DragMode.None) return;
         var mode = _dragMode;
         string? id = _dragId;
@@ -847,6 +1054,11 @@ public partial class MainView
 
     void OnStagePointerCancel()
     {
+        if (_sessionDragActive)
+        {
+            CancelSessionDrag();
+            return;
+        }
         if (_dragMode == DragMode.None) return;
         ReleaseStage();
         _dragMode = DragMode.None;

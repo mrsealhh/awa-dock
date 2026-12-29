@@ -256,6 +256,15 @@ public static class Localization
         ["session.menu.unarchive.title"] = "取消归档",
         ["session.menu.delete"] = "删除",
         ["session.menu.delete.title"] = "删除会话",
+        ["session.menu.focus"] = "聚焦窗口",
+        ["session.menu.open"] = "打开会话",
+        ["session.menu.dock"] = "窗口停靠",
+        ["session.menu.dock.right"] = "在右侧分屏打开",
+        ["session.menu.dock.left"] = "在左侧分屏打开",
+        ["session.menu.dock.top"] = "在上方打开",
+        ["session.menu.dock.bottom"] = "在下方打开",
+        ["session.menu.float"] = "作为浮窗打开",
+        ["session.drag.aria"] = "拖拽会话到工作台停靠",
 
         // ------------------------------------------------ common / toast
         ["common.close"] = "关闭",
@@ -1512,6 +1521,15 @@ public static class Localization
         ["session.menu.unarchive.title"] = "Unarchive",
         ["session.menu.delete"] = "Delete",
         ["session.menu.delete.title"] = "Delete Session",
+        ["session.menu.focus"] = "Focus Window",
+        ["session.menu.open"] = "Open Session",
+        ["session.menu.dock"] = "Dock Window",
+        ["session.menu.dock.right"] = "Open to the Right",
+        ["session.menu.dock.left"] = "Open to the Left",
+        ["session.menu.dock.top"] = "Open Above",
+        ["session.menu.dock.bottom"] = "Open Below",
+        ["session.menu.float"] = "Open as Floating Window",
+        ["session.drag.aria"] = "Drag session to dock on the workbench",
 
         // ------------------------------------------------ common / toast
         ["common.close"] = "Close",

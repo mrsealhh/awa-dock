@@ -583,6 +583,143 @@ public static partial class DockEngine
     static DockNode? FindLeafAtPath(DockNode? node, string targetPath) =>
         FindLeafAtPath(node, RootPath, targetPath);
 
+    static DockState OpenFloatingAtCascade(DockState s, string id, WindowKind kind, string title, string accent, string refId)
+    {
+        long z = NextZ(s);
+        RectF rect = CascadeRect(s.Cascade);
+        var w = new DockWindow(id, kind, title, accent, refId, true, rect.X, rect.Y, rect.W, rect.H, false, -1, z);
+        return s with
+        {
+            Windows = s.Windows.Append(w).ToArray(),
+            ActiveId = id,
+            Cascade = s.Cascade + 1,
+        };
+    }
+
+    /// <summary>
+    /// 打开或移动会话窗口到目标窗口 / 整个舞台的 5 向停靠区：未打开会话先创建窗口，
+    /// 已最小化或浮出的会话恢复并停靠；同 id 不重复叶；无效目标退回整舞台规则。
+    /// </summary>
+    public static DockState OpenOrMoveAtZone(DockState s, string id, WindowKind kind, string title, string accent, string refId, string? targetId, DockDropZone zone) =>
+        OpenOrMoveAtZone(s, id, kind, title, accent, refId, targetId, null, zone);
+
+    public static DockState OpenOrMoveAtZone(
+        DockState s,
+        string id,
+        WindowKind kind,
+        string title,
+        string accent,
+        string refId,
+        string? targetId,
+        string? targetPath,
+        DockDropZone zone)
+    {
+        if (string.IsNullOrEmpty(id)) return s;
+        bool existed = s.Find(id) is not null;
+        if (existed && zone == DockDropZone.None) return Focus(s, id);
+
+        DockState next = s;
+        if (!existed)
+        {
+            if (zone == DockDropZone.None)
+            {
+                next = Open(s, id, kind, title, accent, refId);
+            }
+            else
+            {
+                bool hasStageLeaves = TreeLeaves(s).Any(l => l.WindowId is { } wid && s.Find(wid) is not null);
+                next = hasStageLeaves
+                    ? OpenFloatingAtCascade(s, id, kind, title, accent, refId)
+                    : Open(s, id, kind, title, accent, refId);
+            }
+        }
+        if (next.Find(id) is null) return s;
+        if (zone == DockDropZone.None) return next;
+
+        string? resolvedPath = null;
+        string? resolvedWindow = null;
+        var normRoot = NormalizeTree(next, TreeRoot(next));
+        if (!string.IsNullOrEmpty(targetPath))
+        {
+            var leaf = FindLeafAtPath(normRoot, targetPath!);
+            if (leaf is not null && leaf.WindowId != id)
+            {
+                resolvedPath = targetPath;
+                resolvedWindow = leaf.WindowId;
+            }
+        }
+        if (resolvedPath is null && !string.IsNullOrEmpty(targetId) && targetId != id &&
+            next.Find(targetId) is { Minimized: false, Floating: false })
+        {
+            string? path = FindWindowPath(normRoot, RootPath, targetId!);
+            if (path is not null)
+            {
+                resolvedPath = path;
+                resolvedWindow = targetId;
+            }
+        }
+
+        DockState docked;
+        if (resolvedPath is not null)
+        {
+            docked = resolvedWindow is not null
+                ? DockTo(next, id, resolvedWindow, zone)
+                : DockToPath(next, id, resolvedPath, zone);
+        }
+        else
+        {
+            docked = DockToStage(next, id, zone);
+        }
+
+        if (docked.Find(id) is not { Minimized: false, Floating: false })
+            docked = DockToStage(next, id, zone);
+        var normalized = NormalizeTree(docked, TreeRoot(docked));
+        if (normalized is not null) docked = ApplyTree(docked, normalized);
+        return docked with { ActiveId = id };
+    }
+
+    /// <summary>按舞台外围吸附区打开 / 移动窗口；空舞台或首个窗口保持整舞台正常落位。</summary>
+    public static DockState OpenOrMoveAtSnap(DockState s, string id, WindowKind kind, string title, string accent, string refId, SnapZone zone)
+    {
+        if (string.IsNullOrEmpty(id) || zone == SnapZone.None) return s;
+        DockState next = s;
+        if (s.Find(id) is null)
+        {
+            bool hasStageLeaves = TreeLeaves(s).Any(l => l.WindowId is { } wid && s.Find(wid) is not null);
+            next = hasStageLeaves
+                ? OpenFloatingAtCascade(s, id, kind, title, accent, refId)
+                : Open(s, id, kind, title, accent, refId);
+        }
+        if (next.Find(id) is null) return s;
+        bool hasVisibleDockedOthers = TreeLeaves(next)
+            .Any(l => l.WindowId is { } wid && wid != id && next.Find(wid) is { Minimized: false });
+        if (!hasVisibleDockedOthers)
+        {
+            var placed = DockToStage(next, id, DockDropZone.Center);
+            return placed with { ActiveId = id };
+        }
+        var snapped = Snap(next, id, zone);
+        return snapped.Find(id) is null ? next : snapped with { ActiveId = id };
+    }
+
+    /// <summary>打开（未打开时）并强制为浮窗；已打开窗口恢复或浮出，不新增重复窗口。</summary>
+    public static DockState OpenOrFloat(DockState s, string id, WindowKind kind, string title, string accent, string refId)
+    {
+        if (string.IsNullOrEmpty(id)) return s;
+        bool existed = s.Find(id) is not null;
+        DockState next = existed ? s : Open(s, id, kind, title, accent, refId);
+        var w = next.Find(id);
+        if (w is null) return s;
+        if (w.Minimized)
+        {
+            next = Focus(next, id);
+            w = next.Find(id);
+            if (w is null) return next;
+        }
+        if (w.Floating) return next;
+        return Float(next, id);
+    }
+
     /// <summary>调整分割树指定分割节点的比例（夹紧到可读范围）。</summary>
     public static DockState SetTreeRatio(DockState s, string path, double ratio)
     {
