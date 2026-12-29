@@ -16,7 +16,7 @@ namespace AwaDock.Tests;
 
 public sealed class ModelProfilesTests
 {
-    sealed class FakeAcpHost : IHostServices
+    class FakeAcpHost : IHostServices
     {
         readonly DemoHostServices _inner = new("FakeDesktop");
 
@@ -67,6 +67,60 @@ public sealed class ModelProfilesTests
         public Task<UpdateDownloadResult> DownloadUpdateAsync(UpdateRelease release, Action<UpdateProgress>? onProgress, CancellationToken ct) => Task.FromResult(new UpdateDownloadResult(false, string.Empty, string.Empty, "unsupported"));
         public Task<bool> ApplyUpdateAndRestartAsync(string downloadedExePath, CancellationToken ct) => Task.FromResult(false);
         public void ExitForRestart() { }
+    }
+
+    sealed class FakeVaultHost : FakeAcpHost, ISecretVaultHost
+    {
+        public Dictionary<string, string> Secrets { get; } = new(StringComparer.OrdinalIgnoreCase);
+        public string Kind { get; set; } = "windows-credential";
+        public bool FailStore;
+        public bool FailDelete;
+        public bool FailList;
+        public int StoreCalls;
+        public int GetCalls;
+        public int DeleteCalls;
+        public int ListCalls;
+        public string LastStoreKey = string.Empty;
+        public string LastStoreSecret = string.Empty;
+
+        public Task<SecretVaultResult> StoreSecretAsync(string key, string secret, CancellationToken ct)
+        {
+            ct.ThrowIfCancellationRequested();
+            StoreCalls++;
+            LastStoreKey = key;
+            LastStoreSecret = secret;
+            if (FailStore) return Task.FromResult(SecretVaultResult.Fail("磁盘已满"));
+            Secrets[key] = secret;
+            return Task.FromResult(SecretVaultResult.Success());
+        }
+
+        public Task<SecretVaultSecretResult> GetSecretAsync(string key, CancellationToken ct)
+        {
+            ct.ThrowIfCancellationRequested();
+            GetCalls++;
+            if (Secrets.TryGetValue(key, out string? value))
+                return Task.FromResult(new SecretVaultSecretResult(true, value, string.Empty));
+            return Task.FromResult(new SecretVaultSecretResult(false, null, "未找到已保存的凭据"));
+        }
+
+        public Task<SecretVaultResult> DeleteSecretAsync(string key, CancellationToken ct)
+        {
+            ct.ThrowIfCancellationRequested();
+            DeleteCalls++;
+            if (FailDelete) return Task.FromResult(SecretVaultResult.Fail("访问被拒绝"));
+            Secrets.Remove(key);
+            return Task.FromResult(SecretVaultResult.Success());
+        }
+
+        public Task<SecretVaultKeysResult> ListSecretKeysAsync(CancellationToken ct)
+        {
+            ct.ThrowIfCancellationRequested();
+            ListCalls++;
+            if (FailList) return Task.FromResult(SecretVaultKeysResult.Fail("枚举失败"));
+            var keys = Secrets.Keys.ToList();
+            keys.Sort(StringComparer.OrdinalIgnoreCase);
+            return Task.FromResult(SecretVaultKeysResult.Success(keys));
+        }
     }
 
     static IReadOnlyList<AcpConfigOption> SampleOptions()
@@ -617,5 +671,329 @@ public sealed class ModelProfilesTests
         string loadedKey = prefs.GetString(AppStore.ProfilesPreferenceKey, string.Empty) ?? string.Empty;
         Assert.False(string.IsNullOrWhiteSpace(loadedKey));
         Assert.Contains("prof-main", loadedKey);
+    }
+
+    [Fact]
+    public void AddApiKeyAccount_ViaUi_StoresInVaultAndNeverLeaksSecret()
+    {
+        const string secret = "sk-vault-secret-998877";
+        var host = new FakeVaultHost();
+        var prefs = new MemoryPreferencesStore();
+        var store = NewStore(prefs, host);
+        var root = MountStore(store, ["--settings"]);
+
+        Click(root, Assert.Single(ByClass(root, "account-add")));
+        TypeInto(root, "account-label-input", "团队 API Key");
+        Click(root, Assert.Single(ByClass(root, "account-provider-deepseek")));
+        Click(root, Assert.Single(ByClass(root, "account-auth-apikey")));
+        var secretInput = Assert.IsType<InputElement>(Assert.Single(ByClass(root, "account-secret-input")));
+        Assert.Equal("password", secretInput.GetAttribute("type"));
+        TypeInto(root, "account-secret-input", secret);
+        Assert.Equal(secret, store.AccountDraftApiKey.Value);
+        TypeInto(root, "account-note-input", "安全保存测试");
+        Click(root, Assert.Single(ByClass(root, "account-save")));
+
+        Assert.Empty(ByClass(root, "account-form"));
+        Assert.Equal(4, store.Profiles.Value.Accounts.Count);
+        var added = store.Profiles.Value.Accounts.Single(a => a.Label == "团队 API Key");
+        Assert.Equal(AccountAuthType.ApiKey, added.AuthType);
+        Assert.True(added.HasSavedSecret);
+        Assert.Equal("windows-credential", added.SecretKind);
+        Assert.Equal("AwaDock:account:" + added.Id, added.SecretKeyName);
+        Assert.Equal(1, host.StoreCalls);
+        Assert.Equal("AwaDock:account:" + added.Id, host.LastStoreKey);
+        Assert.Equal(secret, host.Secrets["AwaDock:account:" + added.Id]);
+        Assert.Equal(string.Empty, store.AccountDraftApiKey.Value);
+        Assert.Equal("ok", store.ToastKind.Value);
+        Assert.Contains("已保存账户", store.Toast.Value);
+        Assert.DoesNotContain(secret, store.Toast.Value);
+
+        // 偏好、诊断、Toast、SupportBundle 与页面都不包含密钥明文
+        string saved = prefs.GetString(AppStore.ProfilesPreferenceKey, string.Empty) ?? string.Empty;
+        Assert.Contains("\"authType\":\"ApiKey\"", saved);
+        Assert.Contains("\"hasSavedSecret\":true", saved);
+        Assert.Contains("AwaDock:account:" + added.Id, saved);
+        Assert.DoesNotContain(secret, saved);
+        Assert.DoesNotContain(secret, store.Toast.Value);
+        Assert.All(store.DiagnosticEntries.Value, e =>
+        {
+            Assert.DoesNotContain(secret, e.Title);
+            Assert.DoesNotContain(secret, e.Detail);
+        });
+        string bundleMd = store.BuildSupportBundleText(AppStore.SupportBundleModeMarkdown);
+        string bundleJson = store.BuildSupportBundleText(AppStore.SupportBundleModeJson);
+        store.GenerateSupportBundle(AppStore.SupportBundleModeJson);
+        Assert.DoesNotContain(secret, bundleMd);
+        Assert.DoesNotContain(secret, bundleJson);
+        Assert.DoesNotContain(secret, store.SupportBundlePreview.Value);
+        string pageText = TreeText(root);
+        Assert.Contains("团队 API Key", pageText);
+        Assert.Contains("API Key（安全保存）", pageText);
+        Assert.Contains("密钥已保存", pageText);
+        Assert.DoesNotContain(secret, pageText);
+
+        // 重载偏好只恢复安全引用元数据，不恢复明文
+        var reloaded = NewStore(prefs, new FakeVaultHost());
+        reloaded.EnsureProfilesLoaded();
+        var restored = reloaded.Profiles.Value.Accounts.Single(a => a.Id == added.Id);
+        Assert.True(restored.HasSavedSecret);
+        Assert.Equal("AwaDock:account:" + added.Id, restored.SecretKeyName);
+        string reloadedJson = prefs.GetString(AppStore.ProfilesPreferenceKey, string.Empty) ?? string.Empty;
+        Assert.DoesNotContain(secret, reloadedJson);
+    }
+
+    [Fact]
+    public void EditApiKeyAccount_BlankKeepsSavedSecret_NewKeyOverwrites()
+    {
+        const string first = "sk-first-secret-0001";
+        const string second = "sk-second-secret-0002";
+        var host = new FakeVaultHost();
+        var prefs = new MemoryPreferencesStore();
+        var store = NewStore(prefs, host);
+        var add = store.AddAccount("可编辑 Key", "openai", AccountAuthType.ApiKey, "", "备注", first);
+        Assert.True(add.Ok);
+        string id = add.Id!;
+        string key = "AwaDock:account:" + id;
+        Assert.Equal(first, host.Secrets[key]);
+        var root = MountStore(store, ["--settings"]);
+
+        var row = RowWith(root, "account-row", "可编辑 Key");
+        Click(root, Assert.Single(ByClass(row, "account-edit")));
+        Assert.Single(ByClass(root, "account-form"));
+        Assert.Contains("已保存到系统凭据管理器", TreeText(Assert.Single(ByClass(root, "account-secret-row"))));
+        var secretInput = Assert.IsType<InputElement>(Assert.Single(ByClass(root, "account-secret-input")));
+        Assert.Equal("password", secretInput.GetAttribute("type"));
+        Assert.Equal("留空保持当前密钥", secretInput.GetAttribute("placeholder"));
+        Assert.Equal(string.Empty, store.AccountDraftApiKey.Value);
+
+        // 留空保存：只修改其他字段，不重新写入密钥
+        TypeInto(root, "account-label-input", "可编辑 Key 2");
+        TypeInto(root, "account-note-input", "修改备注");
+        Click(root, Assert.Single(ByClass(root, "account-save")));
+        Assert.Empty(ByClass(root, "account-form"));
+        var kept = store.Profiles.Value.Accounts.Single(a => a.Id == id);
+        Assert.Equal("可编辑 Key 2", kept.Label);
+        Assert.Equal("修改备注", kept.Note);
+        Assert.True(kept.HasSavedSecret);
+        Assert.Equal(key, kept.SecretKeyName);
+        Assert.Equal(first, host.Secrets[key]);
+        Assert.Equal(1, host.StoreCalls);
+        Assert.True(host.ListCalls >= 1);
+
+        // 输入新密钥覆盖保存
+        row = RowWith(root, "account-row", "可编辑 Key 2");
+        Click(root, Assert.Single(ByClass(row, "account-edit")));
+        TypeInto(root, "account-secret-input", second);
+        Click(root, Assert.Single(ByClass(root, "account-save")));
+        Assert.Empty(ByClass(root, "account-form"));
+        Assert.Equal(2, host.StoreCalls);
+        Assert.Equal(second, host.Secrets[key]);
+        string saved = prefs.GetString(AppStore.ProfilesPreferenceKey, string.Empty) ?? string.Empty;
+        Assert.DoesNotContain(first, saved);
+        Assert.DoesNotContain(second, saved);
+        Assert.All(store.DiagnosticEntries.Value, e => Assert.DoesNotContain(second, e.Title + " " + e.Detail));
+    }
+
+    [Fact]
+    public async Task ClearAndDeleteApiKeyAccount_RemovesVaultCredentialAndShowsClearedBadge()
+    {
+        const string secret = "sk-clear-delete-9999";
+        var host = new FakeVaultHost();
+        var prefs = new MemoryPreferencesStore();
+        var store = NewStore(prefs, host);
+        var add = await store.AddAccountAsync("待清除 Key", "deepseek", AccountAuthType.ApiKey, "", "", secret);
+        Assert.True(add.Ok);
+        string id = add.Id!;
+        string key = "AwaDock:account:" + id;
+        Assert.True(host.Secrets.ContainsKey(key));
+        var root = MountStore(store, ["--settings"]);
+
+        var row = RowWith(root, "account-row", "待清除 Key");
+        Click(root, Assert.Single(ByClass(row, "account-edit")));
+        Assert.Single(ByClass(root, "account-secret-row"));
+        Assert.True(Click(root, Assert.Single(ByClass(root, "account-secret-clear"))));
+        Assert.False(host.Secrets.ContainsKey(key));
+        Assert.Equal(1, host.DeleteCalls);
+        var cleared = store.Profiles.Value.Accounts.Single(a => a.Id == id);
+        Assert.False(cleared.HasSavedSecret);
+        Assert.Equal(string.Empty, cleared.SecretKeyName);
+        Assert.Equal(string.Empty, cleared.SecretKind);
+        Assert.Contains("已清除保存的 API Key", store.Toast.Value);
+        Assert.Contains("已清除", TreeText(Assert.Single(ByClass(root, "account-secret-row"))));
+        Assert.DoesNotContain(secret, prefs.GetString(AppStore.ProfilesPreferenceKey, string.Empty) ?? string.Empty);
+
+        // 清除后留空保存应失败，不假装仍已保存
+        Click(root, Assert.Single(ByClass(root, "account-save")));
+        Assert.Contains("请填写 API Key", TreeText(Assert.Single(ByClass(root, "account-form-error"))));
+        Assert.Equal(4, store.Profiles.Value.Accounts.Count);
+        Assert.False(store.Profiles.Value.Accounts.Single(a => a.Id == id).HasSavedSecret);
+
+        // 重新输入密钥后可保存，然后删除账户应同步清理凭据
+        TypeInto(root, "account-secret-input", "sk-reentered-7777");
+        Click(root, Assert.Single(ByClass(root, "account-save")));
+        Assert.Empty(ByClass(root, "account-form"));
+        Assert.True(host.Secrets.ContainsKey(key));
+        row = RowWith(root, "account-row", "待清除 Key");
+        Click(root, Assert.Single(ByClass(row, "account-delete")));
+        Assert.DoesNotContain(store.Profiles.Value.Accounts, a => a.Id == id);
+        Assert.False(host.Secrets.ContainsKey(key));
+        Assert.Contains("已删除账户", store.Toast.Value);
+        Assert.DoesNotContain("sk-reentered-7777", prefs.GetString(AppStore.ProfilesPreferenceKey, string.Empty) ?? string.Empty);
+    }
+
+    [Fact]
+    public async Task ApiKeyAccount_UnsupportedHostOrVaultFailure_DoesNotPretendSaved()
+    {
+        // 宿主未实现保险库：清晰报错且不创建账户
+        var prefs = new MemoryPreferencesStore();
+        var noVault = NewStore(prefs, new FakeAcpHost());
+        var rejected = await noVault.AddAccountAsync("无保险库", "openai", AccountAuthType.ApiKey, "", "", "sk-should-not-save");
+        Assert.False(rejected.Ok);
+        Assert.Contains("不支持安全凭据保险库", rejected.Message);
+        Assert.Equal(3, noVault.Profiles.Value.Accounts.Count);
+        Assert.Equal("warn", noVault.ToastKind.Value);
+        Assert.DoesNotContain("sk-should-not-save", noVault.Toast.Value);
+        string unchanged = prefs.GetString(AppStore.ProfilesPreferenceKey, string.Empty) ?? string.Empty;
+        Assert.DoesNotContain("sk-should-not-save", unchanged);
+
+        // 保险库写入失败：不写入偏好/账户，不假装已保存
+        var host = new FakeVaultHost { FailStore = true };
+        var store = NewStore(new MemoryPreferencesStore(), host);
+        var failed = await store.AddAccountAsync("写入失败", "openai", AccountAuthType.ApiKey, "", "", "sk-store-fails");
+        Assert.False(failed.Ok);
+        Assert.Contains("保存 API Key 失败", failed.Message);
+        Assert.Contains("磁盘已满", failed.Message);
+        Assert.Equal(3, store.Profiles.Value.Accounts.Count);
+        Assert.Empty(host.Secrets);
+        Assert.DoesNotContain("sk-store-fails", store.Toast.Value);
+
+        // 新增 API Key 账户必须提供密钥
+        host.FailStore = false;
+        var missing = await store.AddAccountAsync("缺少密钥", "openai", AccountAuthType.ApiKey);
+        Assert.False(missing.Ok);
+        Assert.Contains("请填写 API Key", missing.Message);
+        Assert.Equal(3, store.Profiles.Value.Accounts.Count);
+
+        // 校验凭据存在性：保险库丢失凭据后校验失败并同步清除已保存标记
+        var added = await store.AddAccountAsync("可校验", "openai", AccountAuthType.ApiKey, "", "", "sk-verify-1234");
+        Assert.True(added.Ok);
+        string id = added.Id!;
+        string key = "AwaDock:account:" + id;
+        Assert.True(await store.AccountSecretExistsAsync(id));
+        var okVerify = await store.VerifyAccountSecretAsync(id);
+        Assert.True(okVerify.Ok);
+        host.Secrets.Remove(key);
+        Assert.False(await store.AccountSecretExistsAsync(id));
+        var missingVerify = await store.VerifyAccountSecretAsync(id);
+        Assert.False(missingVerify.Ok);
+        Assert.Contains("未找到已保存的 API Key", missingVerify.Message);
+        Assert.False(store.Profiles.Value.Accounts.Single(a => a.Id == id).HasSavedSecret);
+
+        // 编辑时已有凭据丢失且未重新输入：拒绝保存
+        host.Secrets.Remove(key);
+        var addAgain = await store.AddAccountAsync("再校验", "openai", AccountAuthType.ApiKey, "", "", "sk-verify-5678");
+        Assert.True(addAgain.Ok);
+        string key2 = "AwaDock:account:" + addAgain.Id!;
+        host.Secrets.Remove(key2);
+        var stale = await store.UpdateAccountAsync(addAgain.Id!, "再校验 2", "openai", AccountAuthType.ApiKey, "", "");
+        Assert.False(stale.Ok);
+        Assert.Contains("未找到已保存的 API Key", stale.Message);
+        Assert.Equal("再校验", store.Profiles.Value.Accounts.Single(a => a.Id == addAgain.Id).Label);
+
+        // 清除失败：不删除元数据，给出错误
+        host.FailDelete = true;
+        var clearFailed = await store.ClearAccountSecretAsync(added.Id!);
+        Assert.False(clearFailed.Ok);
+        Assert.Contains("清除已保存的 API Key 失败", clearFailed.Message);
+    }
+
+    [Fact]
+    public async Task DeleteApiKeyAccount_WhenVaultDeleteFails_StillDeletesAndWarns()
+    {
+        const string secret = "sk-delete-warn-3333";
+        var host = new FakeVaultHost();
+        var prefs = new MemoryPreferencesStore();
+        var store = NewStore(prefs, host);
+        var add = await store.AddAccountAsync("删除告警", "openai", AccountAuthType.ApiKey, "", "", secret);
+        Assert.True(add.Ok);
+        Assert.NotNull(add.Id);
+        host.FailDelete = true;
+        var removed = await store.RemoveAccountAsync(add.Id!);
+        Assert.True(removed.Ok);
+        Assert.DoesNotContain(store.Profiles.Value.Accounts, a => a.Id == add.Id);
+        Assert.Contains("清理已保存密钥失败", removed.Message);
+        Assert.Equal("warn", store.ToastKind.Value);
+        Assert.Contains("清理已保存密钥失败", store.Toast.Value);
+        Assert.Contains(store.DiagnosticEntries.Value, e => e.Level == LogLevel.Warn && e.Source == "profiles");
+        Assert.All(store.DiagnosticEntries.Value, e => Assert.DoesNotContain(secret, e.Title + " " + e.Detail));
+        Assert.Equal(1, host.DeleteCalls);
+    }
+
+    [Fact]
+    public async Task ApiKeyAccount_BindsToProfileAndAppliesToAcpSession()
+    {
+        var host = new FakeVaultHost();
+        IReadOnlyList<AcpConfigOption> current = SampleOptions();
+        host.ConfigHandler = (_, _, _, cid, val) =>
+        {
+            current = current.Select(o => string.Equals(o.Id, cid, StringComparison.Ordinal) ? o with { CurrentValue = val } : o).ToList();
+            return new AcpConfigChangeResult(true, current, string.Empty);
+        };
+        var prefs = new MemoryPreferencesStore();
+        var store = new AppStore { SkipDemoDelay = true };
+        store.AttachPreferences(prefs, host);
+        store.ActiveBackendId.Value = AgentEventParser.BackendOpenCode;
+        var acc = await store.AddAccountAsync("DeepSeek 安全 Key", "deepseek", AccountAuthType.ApiKey, "", "", "sk-acp-binding-2468");
+        Assert.True(acc.Ok);
+        var prof = store.AddProfile("DeepSeek ACP", ModelRole.Main, "deepseek", acc.Id!, "deepseek/deepseek-v4-pro", "high", "build");
+        Assert.True(prof.Ok);
+        var session = store.NewSession();
+        store.ApplyEvent(session, new AgentEvent(AgentEventKind.SessionInit, ExternalSessionId: "ses_apikey_1",
+            Model: "old-model", ConfigOptions: SampleOptions()));
+        var applied = await store.ApplyProfileToSessionAsync(session, prof.Id);
+        Assert.True(applied.Ok);
+        Assert.True(applied.AppliedToAcp);
+        Assert.Equal(3, host.ConfigCalls);
+        Assert.Equal("deepseek/deepseek-v4-pro", session.ConfigOptions.Value.Single(o => o.Id == "model").CurrentValue);
+        Assert.Equal("high", session.ConfigOptions.Value.Single(o => o.Id == "effort").CurrentValue);
+        Assert.Equal("build", session.ConfigOptions.Value.Single(o => o.Id == "mode").CurrentValue);
+        Assert.True(store.Profiles.Value.Accounts.Single(a => a.Id == acc.Id).HasSavedSecret);
+        string saved = prefs.GetString(AppStore.ProfilesPreferenceKey, string.Empty) ?? string.Empty;
+        Assert.Contains(acc.Id!, saved);
+        Assert.DoesNotContain("sk-acp-binding-2468", saved);
+    }
+
+    [Fact]
+    public async Task DemoHostServices_MemoryVault_IsSessionOnlyAndDisposedClears()
+    {
+        const string secret = "sk-memory-only-5555";
+        using var host = new DemoHostServices("Browser") { SeedDemoData = false };
+        Assert.Equal("memory", host.Kind);
+        var prefs = new MemoryPreferencesStore();
+        var store = new AppStore { SkipDemoDelay = true };
+        store.AttachPreferences(prefs, host);
+        var added = await store.AddAccountAsync("演示 Key", "deepseek", AccountAuthType.ApiKey, "", "", secret);
+        Assert.True(added.Ok);
+        string id = added.Id!;
+        Assert.Equal("memory", store.Profiles.Value.Accounts.Single(a => a.Id == id).SecretKind);
+        Assert.True(await store.AccountSecretExistsAsync(id));
+        var got = await host.GetSecretAsync("AwaDock:account:" + id, CancellationToken.None);
+        Assert.True(got.Found);
+        Assert.Equal(secret, got.Secret);
+        Assert.DoesNotContain(secret, got.ToString());
+        string saved = prefs.GetString(AppStore.ProfilesPreferenceKey, string.Empty) ?? string.Empty;
+        Assert.DoesNotContain(secret, saved);
+
+        var stub = NewStore(new MemoryPreferencesStore(), new FakeAcpHost());
+        stub.EnsureProfilesLoaded();
+        stub.Profiles.Value = store.Profiles.Value;
+        var root = MountStore(stub, ["--settings"]);
+        Assert.Contains("API Key 已保存到演示内存保险库", TreeText(root));
+        Assert.DoesNotContain(secret, TreeText(root));
+
+        host.Dispose();
+        Assert.Equal(0, host.SecretCount);
+        var afterDispose = await host.GetSecretAsync("AwaDock:account:" + id, CancellationToken.None);
+        Assert.False(afterDispose.Found);
     }
 }

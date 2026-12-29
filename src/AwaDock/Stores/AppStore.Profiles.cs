@@ -2,8 +2,10 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json;
+using System.Threading;
 using System.Threading.Tasks;
 using AwaDock.Core;
+using AwaDock.Services;
 using AwAUI.Platform;
 using AwAUI.UI;
 
@@ -32,6 +34,8 @@ public sealed partial class AppStore
     public State<string> AccountDraftProvider { get; } = new("opencode");
     public State<AccountAuthType> AccountDraftAuth { get; } = new(AccountAuthType.CliLogin);
     public State<string> AccountDraftEnvVar { get; } = new(string.Empty);
+    public State<string> AccountDraftApiKey { get; } = new(string.Empty);
+    public State<bool> AccountSecretClearedNotice { get; } = new(false);
     public State<string> AccountDraftNote { get; } = new(string.Empty);
     public State<string> AccountFormError { get; } = new(string.Empty);
     public State<bool> ProfileFormOpen { get; } = new(false);
@@ -138,70 +142,392 @@ public sealed partial class AppStore
 
     // ---------------------------------------------------------------- accounts
 
-    public ProfileOpResult AddAccount(string label, string providerId, AccountAuthType authType, string envVar = "", string note = "")
+    /// <summary>当前宿主是否提供安全凭据保险库（桌面端 Windows 凭据管理器 / 演示内存保险库）。</summary>
+    public bool SupportsSecretVault => _host is ISecretVaultHost;
+
+    public AccountEntry? AccountById(string? id)
     {
         EnsureProfilesLoaded();
-        lock (_profilesLock)
+        if (string.IsNullOrWhiteSpace(id)) return null;
+        var doc = Profiles.Value;
+        for (int i = 0; i < doc.Accounts.Count; i++)
         {
-            var doc = Profiles.Value;
-            if (doc.Accounts.Count >= ModelProfiles.MaxAccounts)
-                return FailProfile(FormatT("profiles.err.maxAccounts", ModelProfiles.MaxAccounts));
-            var errors = ModelProfiles.ValidateAccountInput(label, providerId, authType, envVar);
-            if (errors.Count > 0) return FailProfile(errors[0]);
-            string id = GenerateId("acc", label, doc.Accounts.Select(a => a.Id));
-            var next = doc.Clone();
-            string env = ModelProfiles.NormalizeEnvVar(envVar);
-            string cleanedProvider = providerId.Trim().ToLowerInvariant();
-            next.Accounts.Add(new AccountEntry(
-                id,
-                label.Trim(),
-                cleanedProvider,
-                authType,
-                env,
-                (note ?? string.Empty).Trim(),
-                "ready"));
-            return SaveProfilesLocked(next, FormatT("profiles.toast.accountSaved", label.Trim()), id);
+            if (string.Equals(doc.Accounts[i].Id, id.Trim(), StringComparison.OrdinalIgnoreCase)) return doc.Accounts[i];
+        }
+        return null;
+    }
+
+    public bool AccountHasSavedSecret(string? id) => AccountById(id)?.HasSavedSecret == true;
+
+    static bool KeyListContains(IReadOnlyList<string>? keys, string target)
+    {
+        if (keys is null) return false;
+        for (int i = 0; i < keys.Count; i++)
+        {
+            if (string.Equals(keys[i], target, StringComparison.OrdinalIgnoreCase)) return true;
+        }
+        return false;
+    }
+
+    /// <summary>绝不把密钥或可能夹带密钥的外部错误文本回显到 Toast / 诊断。</summary>
+    static string SafeVaultMessage(string? message, string? secret = null)
+    {
+        string text = (message ?? string.Empty).Trim();
+        if (text.Length == 0) text = "凭据保险库操作失败";
+        if (!string.IsNullOrEmpty(secret) && text.Contains(secret, StringComparison.Ordinal))
+            text = "凭据保险库操作失败";
+        return DiagnosticLog.Clip(text, 160);
+    }
+
+    /// <summary>检查账户在宿主保险库中的密钥是否存在（只查询键名，不读取明文）。</summary>
+    public async Task<bool> AccountSecretExistsAsync(string id, CancellationToken ct = default)
+    {
+        EnsureProfilesLoaded();
+        var acc = AccountById(id);
+        if (acc is null || acc.AuthType != AccountAuthType.ApiKey) return false;
+        if (_host is not ISecretVaultHost vault) return false;
+        string target = ModelProfiles.AccountSecretKey(acc.Id);
+        try
+        {
+            var keys = await vault.ListSecretKeysAsync(ct).ConfigureAwait(true);
+            return keys is not null && keys.Ok && KeyListContains(keys.Keys, target);
+        }
+        catch
+        {
+            return false;
         }
     }
 
-    public ProfileOpResult UpdateAccount(string id, string label, string providerId, AccountAuthType authType, string envVar = "", string note = "")
+    /// <summary>检查凭据是否已配置，并把偏好中的 HasSavedSecret 元数据与保险库实际状态同步。</summary>
+    public async Task<ProfileOpResult> VerifyAccountSecretAsync(string id, CancellationToken ct = default)
     {
         EnsureProfilesLoaded();
+        var acc = AccountById(id);
+        if (acc is null) return FailProfile(T("profiles.err.accountMissing"));
+        if (acc.AuthType != AccountAuthType.ApiKey || !acc.HasSavedSecret)
+            return FailProfile(T("profiles.err.noSavedSecret"));
+        if (_host is not ISecretVaultHost vault) return FailProfile(T("profiles.err.vaultUnsupported"));
+        string target = ModelProfiles.AccountSecretKey(acc.Id);
+        bool exists;
+        try
+        {
+            var keys = await vault.ListSecretKeysAsync(ct).ConfigureAwait(true);
+            exists = keys is not null && keys.Ok && KeyListContains(keys.Keys, target);
+        }
+        catch
+        {
+            exists = false;
+        }
         lock (_profilesLock)
         {
             var doc = Profiles.Value;
             int idx = -1;
             for (int i = 0; i < doc.Accounts.Count; i++)
             {
-                if (string.Equals(doc.Accounts[i].Id, id, StringComparison.OrdinalIgnoreCase)) { idx = i; break; }
+                if (string.Equals(doc.Accounts[i].Id, acc.Id, StringComparison.OrdinalIgnoreCase)) { idx = i; break; }
             }
-            if (idx < 0) return FailProfile(T("profiles.err.accountMissing"));
-            var errors = ModelProfiles.ValidateAccountInput(label, providerId, authType, envVar);
-            if (errors.Count > 0) return FailProfile(errors[0]);
-            string newProvider = providerId.Trim().ToLowerInvariant();
-            var old = doc.Accounts[idx];
-            if (!string.Equals(old.ProviderId, newProvider, StringComparison.OrdinalIgnoreCase))
+            if (idx < 0) return new ProfileOpResult(false, T("profiles.err.accountMissing"));
+            var current = doc.Accounts[idx];
+            if (!exists)
             {
-                int refs = doc.Profiles.Count(p => string.Equals(p.AccountId, old.Id, StringComparison.OrdinalIgnoreCase));
-                if (refs > 0)
-                    return FailProfile(FormatT("profiles.err.accountReferencedProvider", refs));
+                if (current.HasSavedSecret || current.SecretKeyName.Length > 0 || current.SecretKind.Length > 0)
+                {
+                    var next = doc.Clone();
+                    next.Accounts[idx] = current with { HasSavedSecret = false, SecretKind = string.Empty, SecretKeyName = string.Empty };
+                    var normalized = next.Normalize();
+                    Profiles.Value = normalized;
+                    SaveProfilesLocked(normalized);
+                }
+                return new ProfileOpResult(false, T("profiles.err.vaultSecretMissing"));
             }
+            if (!current.HasSavedSecret || !string.Equals(current.SecretKeyName, target, StringComparison.OrdinalIgnoreCase) ||
+                !string.Equals(current.SecretKind, vault.Kind, StringComparison.OrdinalIgnoreCase))
+            {
+                var next = doc.Clone();
+                next.Accounts[idx] = current with
+                {
+                    HasSavedSecret = true,
+                    SecretKind = vault.Kind,
+                    SecretKeyName = target,
+                };
+                var normalized = next.Normalize();
+                Profiles.Value = normalized;
+                SaveProfilesLocked(normalized);
+            }
+        }
+        return new ProfileOpResult(true, string.Empty, acc.Id);
+    }
+
+    public ProfileOpResult AddAccount(string label, string providerId, AccountAuthType authType, string envVar = "", string note = "", string? apiKey = null) =>
+        AddAccountAsync(label, providerId, authType, envVar, note, apiKey).GetAwaiter().GetResult();
+
+    public async Task<ProfileOpResult> AddAccountAsync(string label, string providerId, AccountAuthType authType, string envVar = "", string note = "", string? apiKey = null, CancellationToken ct = default)
+    {
+        return await SaveAccountCoreAsync(null, label, providerId, authType, envVar, note, apiKey, ct).ConfigureAwait(true);
+    }
+
+    public ProfileOpResult UpdateAccount(string id, string label, string providerId, AccountAuthType authType, string envVar = "", string note = "", string? apiKey = null) =>
+        UpdateAccountAsync(id, label, providerId, authType, envVar, note, apiKey).GetAwaiter().GetResult();
+
+    public async Task<ProfileOpResult> UpdateAccountAsync(string id, string label, string providerId, AccountAuthType authType, string envVar = "", string note = "", string? apiKey = null, CancellationToken ct = default)
+    {
+        return await SaveAccountCoreAsync(id, label, providerId, authType, envVar, note, apiKey, ct).ConfigureAwait(true);
+    }
+
+    async Task<ProfileOpResult> SaveAccountCoreAsync(
+        string? editingId,
+        string label,
+        string providerId,
+        AccountAuthType authType,
+        string envVar,
+        string note,
+        string? apiKey,
+        CancellationToken ct)
+    {
+        EnsureProfilesLoaded();
+        bool isAdd = string.IsNullOrWhiteSpace(editingId);
+        string accountId;
+        AccountEntry? old = null;
+        string cleanedProvider = (providerId ?? string.Empty).Trim().ToLowerInvariant();
+        lock (_profilesLock)
+        {
+            var doc = Profiles.Value;
+            if (isAdd)
+            {
+                if (doc.Accounts.Count >= ModelProfiles.MaxAccounts)
+                    return FailProfile(FormatT("profiles.err.maxAccounts", ModelProfiles.MaxAccounts));
+                var errors = ModelProfiles.ValidateAccountInput(label, providerId, authType, envVar);
+                if (errors.Count > 0) return FailProfile(errors[0]);
+                accountId = GenerateId("acc", label, doc.Accounts.Select(a => a.Id));
+            }
+            else
+            {
+                int idx = -1;
+                for (int i = 0; i < doc.Accounts.Count; i++)
+                {
+                    if (string.Equals(doc.Accounts[i].Id, editingId, StringComparison.OrdinalIgnoreCase)) { idx = i; break; }
+                }
+                if (idx < 0) return FailProfile(T("profiles.err.accountMissing"));
+                old = doc.Accounts[idx];
+                var errors = ModelProfiles.ValidateAccountInput(label, providerId, authType, envVar);
+                if (errors.Count > 0) return FailProfile(errors[0]);
+                if (!string.Equals(old.ProviderId, cleanedProvider, StringComparison.OrdinalIgnoreCase))
+                {
+                    int refs = doc.Profiles.Count(p => string.Equals(p.AccountId, old.Id, StringComparison.OrdinalIgnoreCase));
+                    if (refs > 0)
+                        return FailProfile(FormatT("profiles.err.accountReferencedProvider", refs));
+                }
+                accountId = old.Id;
+            }
+        }
+
+        string secretInput = (apiKey ?? string.Empty).Trim();
+        if (secretInput.Length > ModelProfiles.MaxSecretLength)
+            return FailProfile(FormatT("profiles.err.apiKeyTooLong", ModelProfiles.MaxSecretLength));
+
+        bool hasSavedSecret = false;
+        string secretKind = string.Empty;
+        string secretKeyName = string.Empty;
+        string target = ModelProfiles.AccountSecretKey(accountId);
+        if (authType == AccountAuthType.ApiKey)
+        {
+            if (_host is not ISecretVaultHost vault)
+                return FailProfile(T("profiles.err.vaultUnsupported"));
+            if (secretInput.Length > 0)
+            {
+                SecretVaultResult stored;
+                try
+                {
+                    stored = await vault.StoreSecretAsync(target, secretInput, ct).ConfigureAwait(true)
+                        ?? SecretVaultResult.Fail("凭据保险库未返回结果");
+                }
+                catch (OperationCanceledException)
+                {
+                    return FailProfile(FormatT("profiles.err.vaultStoreFailed", "已取消"));
+                }
+                catch (Exception ex)
+                {
+                    stored = SecretVaultResult.Fail(SafeVaultMessage(ex.Message, secretInput));
+                }
+                if (stored is null || !stored.Ok)
+                    return FailProfile(FormatT("profiles.err.vaultStoreFailed", SafeVaultMessage(stored?.Message, secretInput)));
+                hasSavedSecret = true;
+                secretKind = vault.Kind;
+                secretKeyName = target;
+            }
+            else
+            {
+                if (isAdd || old is null || old.AuthType != AccountAuthType.ApiKey || !old.HasSavedSecret)
+                    return FailProfile(T("profiles.err.apiKeyRequired"));
+                bool exists;
+                try
+                {
+                    var keys = await vault.ListSecretKeysAsync(ct).ConfigureAwait(true);
+                    exists = keys is not null && keys.Ok && KeyListContains(keys.Keys, target);
+                }
+                catch
+                {
+                    exists = false;
+                }
+                if (!exists) return FailProfile(T("profiles.err.vaultSecretMissing"));
+                hasSavedSecret = true;
+                secretKind = vault.Kind;
+                secretKeyName = target;
+            }
+        }
+
+        string cleanupKey = string.Empty;
+        ProfileOpResult result;
+        lock (_profilesLock)
+        {
+            var doc = Profiles.Value;
             var next = doc.Clone();
-            next.Accounts[idx] = new AccountEntry(
-                old.Id,
-                label.Trim(),
-                newProvider,
-                authType,
-                ModelProfiles.NormalizeEnvVar(envVar),
-                (note ?? string.Empty).Trim(),
-                old.Status.Length > 0 ? old.Status : "ready");
-            return SaveProfilesLocked(next, FormatT("profiles.toast.accountSaved", label.Trim()), old.Id);
+            if (isAdd)
+            {
+                if (next.Accounts.Count >= ModelProfiles.MaxAccounts)
+                    return FailProfile(FormatT("profiles.err.maxAccounts", ModelProfiles.MaxAccounts));
+                next.Accounts.Add(new AccountEntry(
+                    accountId,
+                    label.Trim(),
+                    cleanedProvider,
+                    authType,
+                    ModelProfiles.NormalizeEnvVar(envVar),
+                    (note ?? string.Empty).Trim(),
+                    "ready",
+                    secretKind,
+                    hasSavedSecret,
+                    secretKeyName));
+            }
+            else
+            {
+                int idx = -1;
+                for (int i = 0; i < next.Accounts.Count; i++)
+                {
+                    if (string.Equals(next.Accounts[i].Id, accountId, StringComparison.OrdinalIgnoreCase)) { idx = i; break; }
+                }
+                if (idx < 0) return FailProfile(T("profiles.err.accountMissing"));
+                var current = next.Accounts[idx];
+                if (!string.Equals(current.ProviderId, cleanedProvider, StringComparison.OrdinalIgnoreCase))
+                {
+                    int refs = next.Profiles.Count(p => string.Equals(p.AccountId, current.Id, StringComparison.OrdinalIgnoreCase));
+                    if (refs > 0)
+                        return FailProfile(FormatT("profiles.err.accountReferencedProvider", refs));
+                }
+                if (old is not null && old.HasSavedSecret && old.AuthType == AccountAuthType.ApiKey &&
+                    (authType != AccountAuthType.ApiKey || !hasSavedSecret))
+                {
+                    cleanupKey = ModelProfiles.AccountSecretKey(old.Id);
+                }
+                next.Accounts[idx] = new AccountEntry(
+                    current.Id,
+                    label.Trim(),
+                    cleanedProvider,
+                    authType,
+                    ModelProfiles.NormalizeEnvVar(envVar),
+                    (note ?? string.Empty).Trim(),
+                    current.Status.Length > 0 ? current.Status : "ready",
+                    secretKind,
+                    hasSavedSecret,
+                    secretKeyName);
+            }
+            result = SaveProfilesLocked(next, FormatT("profiles.toast.accountSaved", label.Trim()), accountId);
+            AccountDraftApiKey.Value = string.Empty;
+            AccountSecretClearedNotice.Value = false;
+        }
+
+        if (cleanupKey.Length > 0)
+        {
+            string? cleanupError = await TryDeleteVaultSecretAsync(cleanupKey, ct).ConfigureAwait(true);
+            if (cleanupError is not null)
+            {
+                string warning = FormatT("profiles.toast.secretCleanupFailed", cleanupError);
+                LogDiagnostic(LogLevel.Warn, "profiles", warning, "account=" + accountId);
+            }
+        }
+        return result;
+    }
+
+    /// <summary>删除保险库中的密钥；成功或不存在返回 null，失败返回安全错误消息（不含密钥）。</summary>
+    async Task<string?> TryDeleteVaultSecretAsync(string targetKey, CancellationToken ct = default)
+    {
+        if (_host is not ISecretVaultHost vault)
+            return T("profiles.err.vaultUnsupported");
+        try
+        {
+            var deleted = await vault.DeleteSecretAsync(targetKey, ct).ConfigureAwait(true);
+            if (deleted is null || !deleted.Ok)
+                return SafeVaultMessage(deleted?.Message);
+            return null;
+        }
+        catch (Exception ex)
+        {
+            return SafeVaultMessage(ex.Message);
         }
     }
 
-    public ProfileOpResult RemoveAccount(string id)
+    public ProfileOpResult ClearAccountSecret(string id) =>
+        ClearAccountSecretAsync(id).GetAwaiter().GetResult();
+
+    public ProfileOpResult VerifyAccountSecret(string id) =>
+        VerifyAccountSecretAsync(id).GetAwaiter().GetResult();
+
+    /// <summary>清除账户已保存的 API Key：同步删除保险库凭据并清除偏好中的安全引用元数据。</summary>
+    public async Task<ProfileOpResult> ClearAccountSecretAsync(string id, CancellationToken ct = default)
     {
         EnsureProfilesLoaded();
+        AccountEntry? acc = AccountById(id);
+        if (acc is null) return FailProfile(T("profiles.err.accountMissing"));
+        if (acc.AuthType != AccountAuthType.ApiKey) return FailProfile(T("profiles.err.noSavedSecret"));
+        if (_host is not ISecretVaultHost vault) return FailProfile(T("profiles.err.vaultUnsupported"));
+        string target = ModelProfiles.AccountSecretKey(acc.Id);
+        SecretVaultResult deleted;
+        try
+        {
+            deleted = await vault.DeleteSecretAsync(target, ct).ConfigureAwait(true)
+                ?? SecretVaultResult.Fail("凭据保险库未返回结果");
+        }
+        catch (OperationCanceledException)
+        {
+            return FailProfile(FormatT("profiles.err.vaultDeleteFailed", "已取消"));
+        }
+        catch (Exception ex)
+        {
+            deleted = SecretVaultResult.Fail(SafeVaultMessage(ex.Message));
+        }
+        if (!deleted.Ok)
+            return FailProfile(FormatT("profiles.err.vaultDeleteFailed", SafeVaultMessage(deleted.Message)));
+
+        lock (_profilesLock)
+        {
+            var doc = Profiles.Value;
+            int idx = -1;
+            for (int i = 0; i < doc.Accounts.Count; i++)
+            {
+                if (string.Equals(doc.Accounts[i].Id, acc.Id, StringComparison.OrdinalIgnoreCase)) { idx = i; break; }
+            }
+            if (idx < 0) return FailProfile(T("profiles.err.accountMissing"));
+            var current = doc.Accounts[idx];
+            var next = doc.Clone();
+            next.Accounts[idx] = current with
+            {
+                HasSavedSecret = false,
+                SecretKind = string.Empty,
+                SecretKeyName = string.Empty,
+            };
+            AccountSecretClearedNotice.Value = true;
+            AccountDraftApiKey.Value = string.Empty;
+            return SaveProfilesLocked(next, FormatT("profiles.toast.secretCleared", current.Label), current.Id);
+        }
+    }
+
+    public ProfileOpResult RemoveAccount(string id) =>
+        RemoveAccountAsync(id).GetAwaiter().GetResult();
+
+    public async Task<ProfileOpResult> RemoveAccountAsync(string id, CancellationToken ct = default)
+    {
+        EnsureProfilesLoaded();
+        AccountEntry removed;
+        ProfileOpResult result;
         lock (_profilesLock)
         {
             var doc = Profiles.Value;
@@ -214,10 +540,30 @@ public sealed partial class AppStore
             int refs = doc.Profiles.Count(p => string.Equals(p.AccountId, id, StringComparison.OrdinalIgnoreCase));
             if (refs > 0)
                 return FailProfile(FormatT("profiles.err.accountReferencedDelete", refs));
+            removed = doc.Accounts[idx];
             var next = doc.Clone();
             next.Accounts.RemoveAt(idx);
-            return SaveProfilesLocked(next, T("profiles.toast.accountDeleted"));
+            if (string.Equals(AccountEditingId.Value, removed.Id, StringComparison.OrdinalIgnoreCase))
+            {
+                AccountDraftApiKey.Value = string.Empty;
+                AccountSecretClearedNotice.Value = false;
+            }
+            result = SaveProfilesLocked(next, T("profiles.toast.accountDeleted"));
         }
+
+        if (removed.AuthType == AccountAuthType.ApiKey || removed.HasSavedSecret)
+        {
+            string target = ModelProfiles.AccountSecretKey(removed.Id);
+            string? cleanupError = await TryDeleteVaultSecretAsync(target, ct).ConfigureAwait(true);
+            if (cleanupError is not null)
+            {
+                string warning = FormatT("profiles.toast.secretCleanupFailed", cleanupError);
+                LogDiagnostic(LogLevel.Warn, "profiles", warning, "account=" + removed.Id);
+                ShowToast(warning, "warn");
+                return result with { Message = warning };
+            }
+        }
+        return result;
     }
 
     // ---------------------------------------------------------------- profiles
@@ -340,22 +686,47 @@ public sealed partial class AppStore
     public ProfileOpResult ResetProfilesToDefaults()
     {
         EnsureProfilesLoaded();
+        var secretKeys = new List<string>();
+        ProfileOpResult result;
         lock (_profilesLock)
         {
             LastApplyNote.Value = string.Empty;
             ProfilePanelError.Value = string.Empty;
             AccountFormOpen.Value = false;
             AccountEditingId.Value = string.Empty;
+            AccountDraftApiKey.Value = string.Empty;
+            AccountSecretClearedNotice.Value = false;
             AccountFormError.Value = string.Empty;
             ProfileFormOpen.Value = false;
             ProfileEditingId.Value = string.Empty;
             ProfileFormError.Value = string.Empty;
+            var oldDoc = Profiles.Value;
+            for (int i = 0; i < oldDoc.Accounts.Count; i++)
+            {
+                var acc = oldDoc.Accounts[i];
+                if (acc.AuthType == AccountAuthType.ApiKey && acc.HasSavedSecret)
+                    secretKeys.Add(ModelProfiles.AccountSecretKey(acc.Id));
+            }
             var defaults = ModelProfilesDocument.CreateDefaults();
             Profiles.Value = defaults;
             SaveProfilesLocked(defaults);
             ShowToast(T("profiles.toast.reset"), "ok");
-            return new ProfileOpResult(true, T("profiles.toast.reset"));
+            result = new ProfileOpResult(true, T("profiles.toast.reset"));
         }
+        for (int i = 0; i < secretKeys.Count; i++)
+        {
+            try
+            {
+                string? err = TryDeleteVaultSecretAsync(secretKeys[i]).GetAwaiter().GetResult();
+                if (err is not null)
+                    LogDiagnostic(LogLevel.Warn, "profiles", FormatT("profiles.toast.secretCleanupFailed", err));
+            }
+            catch
+            {
+                LogDiagnostic(LogLevel.Warn, "profiles", T("profiles.err.vaultUnsupported"));
+            }
+        }
+        return result;
     }
 
     public ModelProfile? ProfileById(string? id)

@@ -109,10 +109,42 @@
                     </div>
                     <text class="profiles-field-hint">@AccountProviderHint()</text>
                 </div>
-                <div class="profiles-field">
-                    <text class="profiles-field-label">@Store.T("profiles.account.env")</text>
-                    <input class="profiles-input account-env-input" value="@Store.AccountDraftEnvVar.Value" @oninput="OnAccountEnvInput" placeholder="@AccountEnvPlaceholder()" />
-                </div>
+                @if (Store.AccountDraftAuth.Value != AccountAuthType.ApiKey)
+                {
+                    <div class="profiles-field">
+                        <text class="profiles-field-label">@Store.T("profiles.account.env")</text>
+                        <input class="profiles-input account-env-input" value="@Store.AccountDraftEnvVar.Value" @oninput="OnAccountEnvInput" placeholder="@AccountEnvPlaceholder()" />
+                    </div>
+                }
+                @if (Store.AccountDraftAuth.Value == AccountAuthType.ApiKey)
+                {
+                    <div class="profiles-field account-secret-field">
+                        <text class="profiles-field-label">@Store.T("profiles.account.apikey")</text>
+                        <input class="profiles-input account-secret-input" type="password" value="@Store.AccountDraftApiKey.Value" @oninput="OnAccountApiKeyInput" placeholder="@AccountSecretPlaceholder()" autocomplete="new-password" />
+                        <text class="profiles-field-hint">@Store.T("profiles.account.apikey.hint")</text>
+                        @if (AccountHasSavedSecret())
+                        {
+                            <div class="account-secret-row">
+                                <span class="account-secret-badge is-saved"><AppIcon Name="shield" Class="ic-xs" /><text>@AccountSavedSecretLabel()</text></span>
+                                <div class="mini-btn account-secret-clear" role="button" tabindex="0" title="@Store.T("profiles.account.secret.clear.title")" @onclick="ClearAccountSecret">
+                                    <AppIcon Name="trash" Class="ic-xs" /><text>@Store.T("profiles.account.secret.clear")</text>
+                                </div>
+                            </div>
+                        }
+                        else if (Store.AccountSecretClearedNotice.Value)
+                        {
+                            <div class="account-secret-row">
+                                <span class="account-secret-badge is-cleared"><AppIcon Name="check-circle" Class="ic-xs" /><text>@Store.T("profiles.account.secret.cleared")</text></span>
+                            </div>
+                        }
+                        else if (Store.AccountEditingId.Value.Length > 0)
+                        {
+                            <div class="account-secret-row">
+                                <span class="account-secret-badge is-missing"><AppIcon Name="alert" Class="ic-xs" /><text>@Store.T("profiles.account.secret.notSaved")</text></span>
+                            </div>
+                        }
+                    </div>
+                }
                 <div class="profiles-field">
                     <text class="profiles-field-label">@Store.T("profiles.account.note")</text>
                     <input class="profiles-input account-note-input" value="@Store.AccountDraftNote.Value" @oninput="OnAccountNoteInput" placeholder="@Store.T("profiles.account.note.placeholder")" />
@@ -151,6 +183,7 @@
                                 <text class="account-label">@acc.Label</text>
                                 <span class="account-provider">@Store.LocalizeProviderName(acc.ProviderId)</span>
                                 <span class="account-auth">@Store.LocalizeAuth(acc.AuthType)</span>
+                                <span class="@AccountSecurityClass(acc)">@AccountSecurityLabel(acc)</span>
                             </div>
                             <text class="account-meta">@AccountMeta(acc)</text>
                             @if (acc.Note.Length > 0)
@@ -407,6 +440,13 @@
 
     string AccountMeta(AccountEntry acc)
     {
+        if (acc.AuthType == AccountAuthType.ApiKey)
+        {
+            if (!acc.HasSavedSecret) return Store.T("profiles.account.meta.apiKeyMissing");
+            return acc.SecretKind == "memory"
+                ? Store.T("profiles.account.meta.apiKeyMemory")
+                : Store.T("profiles.account.meta.apiKeySaved");
+        }
         string baseText = acc.AuthType switch
         {
             AccountAuthType.CliLogin => Store.T("profiles.account.meta.cli"),
@@ -417,6 +457,54 @@
         if (acc.AuthType == AccountAuthType.EnvKey)
             return acc.EnvVar.Length > 0 ? Store.FormatT("profiles.account.meta.envVar", acc.EnvVar) : Store.T("profiles.account.meta.noEnv");
         return acc.EnvVar.Length > 0 ? baseText + " · " + Store.FormatT("profiles.account.meta.envVarSuffix", acc.EnvVar) : baseText;
+    }
+
+    string AccountSecurityLabel(AccountEntry acc) => acc.AuthType switch
+    {
+        AccountAuthType.ApiKey => Store.T(acc.HasSavedSecret ? "profiles.account.badge.secretSaved" : "profiles.account.badge.secretMissing"),
+        AccountAuthType.EnvKey => Store.T("profiles.account.badge.env"),
+        AccountAuthType.CliLogin => Store.T("profiles.account.badge.cli"),
+        AccountAuthType.OAuth => Store.T("profiles.account.badge.oauth"),
+        _ => Store.T("profiles.account.badge.none"),
+    };
+
+    string AccountSecurityClass(AccountEntry acc)
+    {
+        string state = acc.AuthType switch
+        {
+            AccountAuthType.ApiKey => acc.HasSavedSecret ? "is-saved" : "is-missing",
+            AccountAuthType.EnvKey => "is-env",
+            AccountAuthType.CliLogin => "is-cli",
+            AccountAuthType.OAuth => "is-oauth",
+            _ => "is-none",
+        };
+        return "account-security " + state;
+    }
+
+    AccountEntry? EditingAccount()
+    {
+        if (Store.AccountEditingId.Value.Length == 0) return null;
+        var accounts = Store.Profiles.Value.Accounts;
+        for (int i = 0; i < accounts.Count; i++)
+            if (string.Equals(accounts[i].Id, Store.AccountEditingId.Value, StringComparison.OrdinalIgnoreCase)) return accounts[i];
+        return null;
+    }
+
+    bool AccountHasSavedSecret() => EditingAccount()?.HasSavedSecret == true;
+
+    string AccountSavedSecretLabel()
+    {
+        var acc = EditingAccount();
+        return acc is not null && acc.SecretKind == "memory"
+            ? Store.T("profiles.account.secret.savedMemory")
+            : Store.T("profiles.account.secret.saved");
+    }
+
+    string AccountSecretPlaceholder()
+    {
+        if (Store.AccountEditingId.Value.Length > 0 && AccountHasSavedSecret())
+            return Store.T("profiles.account.apikey.placeholder.keep");
+        return Store.T("profiles.account.apikey.placeholder.required");
     }
 
     List<AccountEntry> AccountsForSelectedProvider()
@@ -471,6 +559,8 @@
         Store.AccountDraftProvider.Value = "opencode";
         Store.AccountDraftAuth.Value = AccountAuthType.CliLogin;
         Store.AccountDraftEnvVar.Value = string.Empty;
+        Store.AccountDraftApiKey.Value = string.Empty;
+        Store.AccountSecretClearedNotice.Value = false;
         Store.AccountDraftNote.Value = string.Empty;
         Store.AccountFormError.Value = string.Empty;
         Store.ProfilePanelError.Value = string.Empty;
@@ -484,14 +574,20 @@
         Store.AccountDraftProvider.Value = acc.ProviderId;
         Store.AccountDraftAuth.Value = acc.AuthType;
         Store.AccountDraftEnvVar.Value = acc.EnvVar;
+        Store.AccountDraftApiKey.Value = string.Empty;
+        Store.AccountSecretClearedNotice.Value = false;
         Store.AccountDraftNote.Value = acc.Note;
         Store.AccountFormError.Value = string.Empty;
         Store.ProfilePanelError.Value = string.Empty;
         Store.AccountFormOpen.Value = true;
+        if (acc.AuthType == AccountAuthType.ApiKey && acc.HasSavedSecret)
+            _ = Store.VerifyAccountSecretAsync(acc.Id);
     }
 
     void CloseAccountForm()
     {
+        Store.AccountDraftApiKey.Value = string.Empty;
+        Store.AccountSecretClearedNotice.Value = false;
         Store.AccountFormOpen.Value = false;
         Store.AccountEditingId.Value = string.Empty;
         Store.AccountFormError.Value = string.Empty;
@@ -506,23 +602,27 @@
     void SelectAccountAuth(AccountAuthType auth)
     {
         Store.AccountDraftAuth.Value = auth;
+        Store.AccountSecretClearedNotice.Value = false;
+        if (auth != AccountAuthType.ApiKey) Store.AccountDraftApiKey.Value = string.Empty;
         Store.ProfilePanelError.Value = string.Empty;
     }
 
     void OnAccountLabelInput(InputEvent e) => Store.AccountDraftLabel.Value = e.Value ?? string.Empty;
     void OnAccountEnvInput(InputEvent e) => Store.AccountDraftEnvVar.Value = e.Value ?? string.Empty;
+    void OnAccountApiKeyInput(InputEvent e) => Store.AccountDraftApiKey.Value = e.Value ?? string.Empty;
     void OnAccountNoteInput(InputEvent e) => Store.AccountDraftNote.Value = e.Value ?? string.Empty;
 
-    void SaveAccount()
+    async void SaveAccount()
     {
         ProfileOpResult result;
+        string apiKey = Store.AccountDraftApiKey.Value;
         if (Store.AccountEditingId.Value.Length > 0)
         {
-            result = Store.UpdateAccount(Store.AccountEditingId.Value, Store.AccountDraftLabel.Value, Store.AccountDraftProvider.Value, Store.AccountDraftAuth.Value, Store.AccountDraftEnvVar.Value, Store.AccountDraftNote.Value);
+            result = await Store.UpdateAccountAsync(Store.AccountEditingId.Value, Store.AccountDraftLabel.Value, Store.AccountDraftProvider.Value, Store.AccountDraftAuth.Value, Store.AccountDraftEnvVar.Value, Store.AccountDraftNote.Value, apiKey);
         }
         else
         {
-            result = Store.AddAccount(Store.AccountDraftLabel.Value, Store.AccountDraftProvider.Value, Store.AccountDraftAuth.Value, Store.AccountDraftEnvVar.Value, Store.AccountDraftNote.Value);
+            result = await Store.AddAccountAsync(Store.AccountDraftLabel.Value, Store.AccountDraftProvider.Value, Store.AccountDraftAuth.Value, Store.AccountDraftEnvVar.Value, Store.AccountDraftNote.Value, apiKey);
         }
         if (!result.Ok)
         {
@@ -531,15 +631,32 @@
         }
         if (Store.ProfileFormOpen.Value && string.Equals(Store.ProfileDraftProvider.Value, Store.AccountDraftProvider.Value, StringComparison.OrdinalIgnoreCase) && Store.ProfileDraftAccount.Value.Length == 0)
             Store.ProfileDraftAccount.Value = result.Id ?? string.Empty;
+        Store.AccountDraftApiKey.Value = string.Empty;
+        Store.AccountSecretClearedNotice.Value = false;
         Store.AccountFormError.Value = string.Empty;
         Store.AccountFormOpen.Value = false;
         Store.AccountEditingId.Value = string.Empty;
     }
 
-    void DeleteAccount(string id)
+    async void ClearAccountSecret()
+    {
+        string id = Store.AccountEditingId.Value;
+        if (id.Length == 0) return;
+        Store.AccountFormError.Value = string.Empty;
+        Store.ProfilePanelError.Value = string.Empty;
+        var result = await Store.ClearAccountSecretAsync(id);
+        if (!result.Ok)
+        {
+            Store.AccountFormError.Value = result.Message;
+            return;
+        }
+        Store.AccountDraftApiKey.Value = string.Empty;
+    }
+
+    async void DeleteAccount(string id)
     {
         Store.ProfilePanelError.Value = string.Empty;
-        var result = Store.RemoveAccount(id);
+        var result = await Store.RemoveAccountAsync(id);
         if (!result.Ok)
         {
             Store.ProfilePanelError.Value = result.Message;
@@ -547,6 +664,8 @@
         }
         if (string.Equals(Store.AccountEditingId.Value, id, StringComparison.OrdinalIgnoreCase))
         {
+            Store.AccountDraftApiKey.Value = string.Empty;
+            Store.AccountSecretClearedNotice.Value = false;
             Store.AccountFormOpen.Value = false;
             Store.AccountEditingId.Value = string.Empty;
         }
@@ -737,6 +856,8 @@
     {
         Store.ProfilePanelError.Value = string.Empty;
         Store.AccountFormError.Value = string.Empty;
+        Store.AccountDraftApiKey.Value = string.Empty;
+        Store.AccountSecretClearedNotice.Value = false;
         Store.ProfileFormError.Value = string.Empty;
         Store.AccountFormOpen.Value = false;
         Store.ProfileFormOpen.Value = false;

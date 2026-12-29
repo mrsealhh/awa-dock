@@ -15,7 +15,7 @@ public enum ProviderKind
     Custom,
 }
 
-/// <summary>账户认证方式：界面只记录登录态类型或环境变量名，绝不保存密钥明文。</summary>
+/// <summary>账户认证方式：登录态/环境变量只记录引用；API Key 只通过宿主凭据保险库的安全引用保存，绝不保存明文。</summary>
 [JsonConverter(typeof(JsonStringEnumConverter<AccountAuthType>))]
 public enum AccountAuthType
 {
@@ -23,6 +23,7 @@ public enum AccountAuthType
     OAuth,
     EnvKey,
     None,
+    ApiKey,
 }
 
 /// <summary>模型配置在会话流程中承担的角色。</summary>
@@ -44,7 +45,10 @@ public sealed record ProviderPreset(
     string AuthHint,
     string EnvVarHint);
 
-/// <summary>统一模型与账户中心里的一个账户条目（只记录登录态/环境变量名，不保存密钥）。</summary>
+/// <summary>
+/// 统一模型与账户中心里的一个账户条目。只记录登录态类型、环境变量名或安全引用元数据，
+/// 绝不包含 API Key 明文；明文仅短暂存在于宿主凭据保险库。
+/// </summary>
 public sealed record AccountEntry(
     string Id,
     string Label,
@@ -52,7 +56,10 @@ public sealed record AccountEntry(
     AccountAuthType AuthType,
     string EnvVar = "",
     string Note = "",
-    string Status = "");
+    string Status = "",
+    string SecretKind = "",
+    bool HasSavedSecret = false,
+    string SecretKeyName = "");
 
 /// <summary>可复用的模型配置（模型 + 提供方 + 账户 + 思考强度 + 模式）。</summary>
 public sealed record ModelProfile(
@@ -105,6 +112,10 @@ public static class ModelProfiles
     public const int MaxModelLength = 120;
     public const int MaxEnvVarLength = 64;
     public const int MaxNoteLength = 240;
+    public const int MaxSecretLength = 4096;
+    public const int MaxSecretKindLength = 32;
+    public const int MaxSecretKeyLength = 96;
+    public const string AccountSecretKeyPrefix = "AwaDock:account:";
     public const string CustomProviderId = "custom";
 
     public static readonly IReadOnlyList<ProviderPreset> Providers =
@@ -140,6 +151,7 @@ public static class ModelProfiles
         AccountAuthType.CliLogin,
         AccountAuthType.OAuth,
         AccountAuthType.EnvKey,
+        AccountAuthType.ApiKey,
         AccountAuthType.None,
     ];
 
@@ -194,8 +206,13 @@ public static class ModelProfiles
         AccountAuthType.CliLogin => "CLI 登录态",
         AccountAuthType.OAuth => "OAuth",
         AccountAuthType.EnvKey => "环境变量 Key",
+        AccountAuthType.ApiKey => "API Key（安全保存）",
         _ => "无认证",
     };
+
+    /// <summary>账户凭据在保险库中的约定引用键名：AwaDock:account:&lt;id&gt;。</summary>
+    public static string AccountSecretKey(string accountId) =>
+        AccountSecretKeyPrefix + (accountId ?? string.Empty).Trim();
 
     public static string KindLabel(ProviderKind kind) => kind switch
     {
@@ -339,7 +356,14 @@ public static class ModelProfiles
                 string envVar = NormalizeEnvVar(raw.EnvVar);
                 string note = Clean(raw.Note, MaxNoteLength);
                 string status = Clean(raw.Status, 32);
-                accounts.Add(new AccountEntry(id, label, providerId, auth, envVar, note, status));
+                // 安全引用元数据只保留键名与状态；即使旧/损坏 JSON 携带其它字段也不会进入文档。
+                // ApiKey 之外的认证方式不保留已保存密钥标记；引用键名始终按账户 id 规范化，拒绝指向其它凭据。
+                bool hasSavedSecret = auth == AccountAuthType.ApiKey && raw.HasSavedSecret;
+                string secretKind = hasSavedSecret ? Clean(raw.SecretKind, MaxSecretKindLength) : string.Empty;
+                if (hasSavedSecret && secretKind.Length == 0) secretKind = "vault";
+                string secretKeyName = hasSavedSecret ? AccountSecretKey(id) : string.Empty;
+                accounts.Add(new AccountEntry(id, label, providerId, auth, envVar, note, status,
+                    secretKind, hasSavedSecret, secretKeyName));
                 accountProvider[id] = providerId;
             }
         }
