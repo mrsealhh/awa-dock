@@ -114,8 +114,38 @@
                         </div>
                     </div>
 
+                    <div class="side-filter">
+                        <div class="@("side-filter-box" + (Store.HasSidebarFilter ? " has-value" : ""))">
+                            <span class="side-filter-ico"><AppIcon Name="search" Class="ic-xs" /></span>
+                            <input class="side-filter-input" value="@Store.SidebarFilterQuery.Value" @oninput="OnSidebarFilterInput" @onkeydown="OnSidebarFilterKey" placeholder="@Store.T("sidebar.filter.placeholder")" aria-label="@Store.T("sidebar.filter.aria")" />
+                            @if (Store.HasSidebarFilter)
+                            {
+                                <div class="side-filter-clear" role="button" tabindex="0" title="@Store.T("sidebar.filter.clear.title")" aria-label="@Store.T("sidebar.filter.clear")" @onclick="OnSidebarFilterClear">
+                                    <AppIcon Name="x" Class="ic-xs" />
+                                </div>
+                            }
+                        </div>
+                        @if (Store.HasSidebarFilter)
+                        {
+                            <div class="side-filter-meta">
+                                <span class="side-filter-count">@Store.FormatT("sidebar.filter.count", Store.SidebarFilterMatchCount(), Store.Sessions.Value.Count)</span>
+                            </div>
+                        }
+                    </div>
+
                     <div class="side-scroll">
-                        @if (Store.ProjectSessionGroups().Count == 0)
+                        @if (Store.HasSidebarFilter && Store.SidebarFilterMatchCount() == 0)
+                        {
+                            <div class="side-filter-empty">
+                                <span class="proj-list-empty-ico"><AppIcon Name="search" Class="ic-lg" /></span>
+                                <text class="proj-list-empty-title">@Store.T("sidebar.filter.empty.title")</text>
+                                <text class="proj-list-empty-sub">@Store.T("sidebar.filter.empty.sub")</text>
+                                <div class="mini-btn mini-btn-on side-filter-empty-clear" role="button" tabindex="0" @onclick="OnSidebarFilterClear">
+                                    <AppIcon Name="x" Class="ic-xs" /><text>@Store.T("sidebar.filter.clear")</text>
+                                </div>
+                            </div>
+                        }
+                        else if (!Store.HasSidebarFilter && Store.ProjectSessionGroups().Count == 0)
                         {
                             <div class="proj-list-empty">
                                 <span class="proj-list-empty-ico"><AppIcon Name="folder-open" Class="ic-lg" /></span>
@@ -126,9 +156,12 @@
                                 </div>
                             </div>
                         }
-                        @foreach (var g in Store.ProjectSessionGroups())
+                        @foreach (var g in Store.SidebarProjectGroups())
                         {
-                            <div @key="g.Id" class="@ProjectHeadClass(g)" role="button" tabindex="0" title="@Store.FormatT("sidebar.project.switch.title", g.Name)" @onclick="() => Store.OpenProjectAsync(g.Path)">
+                            <div @key="g.Id" class="@(ProjectHeadClass(g) + (Store.IsSidebarGroupExpanded(g.Id) ? "" : " is-collapsed"))" role="button" tabindex="0" title="@Store.FormatT("sidebar.project.switch.title", g.Name)" @onclick="() => Store.OpenProjectAsync(g.Path)">
+                                <div class="@("proj-collapse-btn" + (Store.IsSidebarGroupExpanded(g.Id) ? "" : " is-collapsed"))" role="button" tabindex="0" title="@(Store.IsSidebarGroupExpanded(g.Id) ? Store.T("sidebar.project.collapse.title") : Store.T("sidebar.project.expand.title"))" aria-label="@(Store.IsSidebarGroupExpanded(g.Id) ? Store.T("sidebar.project.collapse.title") : Store.T("sidebar.project.expand.title"))" aria-expanded="@(Store.IsSidebarGroupExpanded(g.Id) ? "true" : "false")" @onclick="e => OnProjectCollapse(e, g)">
+                                    <AppIcon Name="@(Store.IsSidebarGroupExpanded(g.Id) ? "chevron-down" : "chevron-right")" Class="ic-xs" />
+                                </div>
                                 <span class="proj-ico"><AppIcon Name="@(g.IsMissing ? "alert" : "folder")" Class="ic-xs" /></span>
                                 <div class="proj-copy">
                                     <div class="proj-name-row">
@@ -148,6 +181,10 @@
                                     </div>
                                     <text class="proj-path">@g.Path</text>
                                 </div>
+                                @if (!Store.IsSidebarGroupExpanded(g.Id))
+                                {
+                                    <span class="proj-count-badge" title="@Store.FormatT("sidebar.project.collapsed.count.title", g.Sessions.Count)">@g.Sessions.Count</span>
+                                }
                                 @if (g.Branch.Length > 0)
                                 {
                                     <span class="proj-branch"><AppIcon Name="git-branch" Class="ic-xs" /><text>@g.Branch</text></span>
@@ -170,40 +207,43 @@
                                     </div>
                                 </div>
                             </div>
-                            @foreach (var s in g.Sessions)
+                            @if (Store.IsSidebarGroupExpanded(g.Id))
                             {
-                                <SessionRow @key="s.Id" Store="Store" Session="s" />
-                            }
-                            @if (g.Sessions.Count == 0)
-                            {
-                                <div class="proj-empty-sessions">
-                                    <text class="proj-empty-text">@Store.T("sidebar.project.empty")</text>
-                                    <div class="proj-empty-new" role="button" tabindex="0" @onclick="e => OnProjectNewSession(e, g)">
-                                        <AppIcon Name="plus" Class="ic-xs" /><text>@Store.T("sidebar.project.empty.action")</text>
+                                @foreach (var s in g.Sessions)
+                                {
+                                    <SessionRow @key="s.Id" Store="Store" Session="s" />
+                                }
+                                @if (g.Sessions.Count == 0)
+                                {
+                                    <div class="proj-empty-sessions">
+                                        <text class="proj-empty-text">@Store.T("sidebar.project.empty")</text>
+                                        <div class="proj-empty-new" role="button" tabindex="0" @onclick="e => OnProjectNewSession(e, g)">
+                                            <AppIcon Name="plus" Class="ic-xs" /><text>@Store.T("sidebar.project.empty.action")</text>
+                                        </div>
                                     </div>
-                                </div>
+                                }
                             }
                         }
-                        @if (Store.ProjectSessionGroups().Count > 0)
+                        @if (!Store.HasSidebarFilter && Store.ProjectSessionGroups().Count > 0)
                         {
                             <div class="side-project-add" role="button" tabindex="0" title="@Store.T("sidebar.project.add.title")" @onclick="() => Store.AddProjectAsync()">
                                 <AppIcon Name="plus" Class="ic-xs" /><text>@Store.T("sidebar.project.add")</text>
                             </div>
                         }
 
-                        @if (Store.ArchivedCount() > 0)
+                        @if (Store.FilteredArchivedCount() > 0)
                         {
                             <div class="@("archived-toggle" + (Store.ShowArchived.Value ? " is-open" : ""))" role="button" tabindex="0" title="@Store.T("sidebar.archived.toggle.title")" aria-label="@Store.T("sidebar.archived.toggle.title")" @onclick="Store.ToggleShowArchived">
                                 <AppIcon Name="clock" Class="ic-xs" />
                                 <text class="archived-toggle-text">@(Store.ShowArchived.Value ? Store.T("sidebar.archived.hide") : Store.T("sidebar.archived.show"))</text>
-                                <span class="archived-count">@Store.ArchivedCount()</span>
+                                <span class="archived-count">@Store.FilteredArchivedCount()</span>
                                 <span class="archived-grow"></span>
                                 <AppIcon Name="@(Store.ShowArchived.Value ? "chevron-down" : "chevron-right")" Class="ic-xs archived-chev" />
                             </div>
                             @if (Store.ShowArchived.Value)
                             {
                                 <div class="archived-group">
-                                    @foreach (var s in Store.ArchivedSessions())
+                                    @foreach (var s in Store.FilteredArchivedSessions())
                                     {
                                         <SessionRow @key="s.Id" Store="Store" Session="s" />
                                     }

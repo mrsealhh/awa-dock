@@ -5,6 +5,12 @@
     <div class="sess-copy">
         <div class="sess-title-row">
             <text class="sess-title">@Session.Title.Value</text>
+            @if (Store.IsSessionPinned(Session.Id))
+            {
+                <span class="sess-pin-badge" title="@Store.T("session.pinned.badge.title")" aria-label="@Store.T("session.pinned.badge.title")">
+                    <AppIcon Name="star-fill" Class="ic-xs" />
+                </span>
+            }
             @if (Session.Archived.Value)
             {
                 <span class="sess-archived-badge">@Store.T("sidebar.archived.badge")</span>
@@ -37,6 +43,10 @@
             <div class="sess-menu-item menu-focus" role="button" tabindex="0" title="@(IsChatWindowOpen() ? Store.T("session.menu.focus") : Store.T("session.menu.open"))" @onclick="e => OnFocus(e)">
                 <AppIcon Name="dock" Class="ic-xs" />
                 <text>@(IsChatWindowOpen() ? Store.T("session.menu.focus") : Store.T("session.menu.open"))</text>
+            </div>
+            <div class="sess-menu-item menu-pin" role="button" tabindex="0" title="@(Store.IsSessionPinned(Session.Id) ? Store.T("session.menu.unpin.title") : Store.T("session.menu.pin.title"))" @onclick="e => OnPin(e)">
+                <AppIcon Name="@(Store.IsSessionPinned(Session.Id) ? "star-fill" : "star")" Class="ic-xs" />
+                <text>@(Store.IsSessionPinned(Session.Id) ? Store.T("session.menu.unpin") : Store.T("session.menu.pin"))</text>
             </div>
             <div class="sess-menu-item menu-rename" role="button" tabindex="0" title="@Store.T("session.menu.rename.title")" @onclick="e => OnRename(e)">
                 <AppIcon Name="pencil" Class="ic-xs" />
@@ -98,7 +108,8 @@
             + (visible ? " is-open" : "")
             + (w is { Minimized: true } ? " is-min" : "")
             + (dragging ? " is-dragging" : "")
-            + (Session.Archived.Value ? " is-archived" : "");
+            + (Session.Archived.Value ? " is-archived" : "")
+            + (Store.IsSessionPinned(Session.Id) ? " is-pinned" : "");
     }
 
     bool IsInteractiveTarget(Element? target)
@@ -210,6 +221,13 @@
         e.StopPropagation();
         Store.CloseSessionMenu();
         Store.OpenSessionAsFloating(Session.Id);
+    }
+
+    void OnPin(PointerEvent e)
+    {
+        e.StopPropagation();
+        Store.CloseSessionMenu();
+        Store.ToggleSessionPin(Session.Id);
     }
 
     void OnRename(PointerEvent e)
