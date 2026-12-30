@@ -1,5 +1,27 @@
 ﻿# Changelog
 
+## v3.0.0 — 2026-12-30
+
+### 自定义无边框窗口与窗口样式
+- 桌面端改用 `WindowDecorations.None` 单层自绘窗口 chrome，移除系统原生标题栏；自绘标题栏支持拖拽、双击最大化/还原、最小化 / 最大化还原 / 关闭按钮与按坐标命中的四边/四角缩放（最大化时禁用缩放）。
+- 设置 → 外观新增「窗口外观」三张样式卡片：云母玻璃（Windows 11 原生 Mica）、亚克力（Acrylic）、经典纯色；不可用自动回退纯色；深浅主题同步 `Window.SetTheme`，圆角 10px/边框/半透明玻璃层次；偏好持久化到 `awadock.window.style.v1`。
+- 应用内标题栏与「关于」页品牌图标替换为当前 `assets/icon.png` logo，并嵌入 `icon-256.png` 作为窗口/托盘图标资源。
+
+### 窗口角落停靠与置顶
+- 新增 Core `WindowDockMath`：四角停靠（左上/右上/左下/右下）、工作区/多显示器选择、负坐标/DPI/极小工作区夹紧与取消停靠。
+- 标题栏新增停靠 popover（2×2 角落卡片 + 置顶开关 + 取消停靠）；新增 `WindowShellController` / `IWindowShellHost` / `AwAuiWindowShellHost`，启动恢复；偏好 `awadock.window.corner.v1` / `awadock.window.topmost.v1`，接入「重置界面偏好」。
+- 命令面板新增窗口贴靠/取消停靠/切换置顶/窗口样式命令与中英文文案。
+
+### 常驻托盘与右键卡片快捷面板
+- 新增 Windows 常驻托盘 `DesktopTrayService`：独立 STA 线程 + 隐藏顶层消息窗口 + `Shell_NotifyIconW`（v4），从当前 exe 图标提取 `assets/app.ico`，左键显示/恢复并激活主窗口，处理 Explorer `TaskbarCreated` 重注册与失败重试，退出时 `NIM_DELETE`/销毁图标/退出线程。
+- 右键打开自绘卡片快捷面板（AwAUI 无边框 Acrylic 小窗，单例、失焦/Esc 关闭）：头部当前 logo/版本/项目/状态、快捷操作（显示主窗口/新建会话/专注模式/切换主题）、窗口样式三卡片、2×2 角落停靠 + 取消停靠 + 置顶开关、最近会话、设置/退出。
+- 新增 `TrayPanelMath` 处理物理像素→逻辑 DIP、多显示器/负坐标/小工作区夹紧；托盘事件经 UI Dispatcher 派发；Browser/Headless/非 Windows 安全降级。
+- 新增 `TrayIntegrationController` / `ITrayHost` / `ITrayPanelHost` / `AppStore.Tray`，`.tray-panel-root` 精致卡片样式与中英文文案。
+
+### 图标与校验
+- `assets/app.ico` 由当前 `assets/icon.png` 重新生成多尺寸版本（16/20/24/32/40/48/64/128/256），`tools/make_icon.py` 同步更新。
+- 合计 **1153 core + 551 headless UI = 1704 条全部通过**；新增 `WindowDockMathTests`、`WindowShellTests`、`TrayPanelMathTests`、`TrayPanelTests`、`DesktopTrayTests` 等回归；Localization 词条 **1709** 条中英对齐；版本号升级至 v3.0.0。
+
 ## v2.9.0 — 2026-12-30
 
 ### 渲染缓存预算与生命周期释放
