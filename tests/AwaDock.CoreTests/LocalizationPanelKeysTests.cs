@@ -27,6 +27,10 @@ public sealed class LocalizationPanelKeysTests
         new object[] { "diag.center" },
         new object[] { "diag.exportMd" },
         new object[] { "diag.exportJson" },
+        new object[] { "diag.memory.title" },
+        new object[] { "diag.memory.summary" },
+        new object[] { "diag.memory.trim" },
+        new object[] { "diag.memory.trimToast" },
         new object[] { "terminal.tab.terminal" },
         new object[] { "terminal.tab.diag" },
     };

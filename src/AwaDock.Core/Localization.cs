@@ -1714,6 +1714,17 @@ public static class Localization
         ["palette.cmd.session.retry.hint"] = "重新发送上轮提示词并继续会话",
         ["palette.cmd.session.reconnect.title"] = "重新连接当前会话",
         ["palette.cmd.session.reconnect.hint"] = "重新连接 ACP 会话并检查连接状态",
+        // ------------------------------------------------ v2.8 memory & cache diagnostics
+        ["diag.memory.title"] = "内存与缓存",
+        ["diag.memory.aria"] = "内存与缓存诊断",
+        ["diag.memory.summary"] = "托管内存 {0} · 会话 {1} · 消息 {2} · 标签 {3}",
+        ["diag.memory.detail"] = "编辑器历史 {0} 字符 · 预览 {1} · 终端 {2} 行",
+        ["diag.memory.trim"] = "立即释放缓存",
+        ["diag.memory.trim.title"] = "清理会话历史、编辑器快照、预览缓存与空闲 ACP 连接",
+        ["diag.memory.trim.aria"] = "立即释放内存缓存",
+        ["diag.memory.trimmedTitle"] = "已释放内存缓存",
+        ["diag.memory.trimDetail"] = "会话 {0} 个 · 消息 {1} 条；编辑器 {2} 项（{3} 字符）；预览 {4} 项（{5} 字节）；ACP 连接 {6} 条；终端 {7} 行；其它缓存 {8} 项",
+        ["diag.memory.trimToast"] = "已释放缓存：消息 {0} 条 · 编辑器 {1} 项 · 预览 {2} 项 · ACP 连接 {3} 条 · 终端 {4} 行",
     };
 
     static readonly Dictionary<string, string> EnStrings = new(StringComparer.Ordinal)
@@ -3407,6 +3418,17 @@ public static class Localization
         ["palette.cmd.session.retry.hint"] = "Resend the last prompt and continue the session",
         ["palette.cmd.session.reconnect.title"] = "Reconnect Current Session",
         ["palette.cmd.session.reconnect.hint"] = "Reconnect the ACP session and check connection state",
+        // ------------------------------------------------ v2.8 memory & cache diagnostics
+        ["diag.memory.title"] = "Memory & Cache",
+        ["diag.memory.aria"] = "Memory and cache diagnostics",
+        ["diag.memory.summary"] = "Managed memory {0} · Sessions {1} · Messages {2} · Tabs {3}",
+        ["diag.memory.detail"] = "Editor history {0} chars · Previews {1} · Terminal {2} lines",
+        ["diag.memory.trim"] = "Release Cache Now",
+        ["diag.memory.trim.title"] = "Trim session history, editor snapshots, preview caches and idle ACP connections",
+        ["diag.memory.trim.aria"] = "Release memory caches now",
+        ["diag.memory.trimmedTitle"] = "Memory cache released",
+        ["diag.memory.trimDetail"] = "Sessions {0} · messages {1}; editor {2} items ({3} chars); previews {4} ({5} bytes); ACP connections {6}; terminal {7} lines; other caches {8}",
+        ["diag.memory.trimToast"] = "Cache released: {0} messages · {1} editor items · {2} previews · {3} ACP connections · {4} terminal lines",
     };
 
     /// <summary>把语言代码归一化为受支持的语言（zh-CN / en-US）；未知值回退 zh-CN。</summary>

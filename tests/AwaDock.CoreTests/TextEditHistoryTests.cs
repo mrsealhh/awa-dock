@@ -146,6 +146,32 @@ public sealed class TextEditHistoryTests
     }
 
     [Fact]
+    public void Defaults_AreTightMemoryBudget_AndTrimTo60Steps()
+    {
+        Assert.Equal(60, TextEditHistory.DefaultMaxSteps);
+        Assert.Equal(2 * 1024 * 1024, TextEditHistory.DefaultMaxTotalChars);
+        var history = new TextEditHistory();
+        Assert.Equal(60, history.MaxSteps);
+        Assert.Equal(2 * 1024 * 1024, history.MaxTotalChars);
+        for (int i = 0; i < 80; i++) history.Push("draft-" + i);
+        Assert.Equal(60, history.UndoCount);
+        Assert.Contains("draft-79", history.Current);
+        Assert.True(history.TotalChars < TextEditHistory.DefaultMaxTotalChars);
+    }
+
+    [Fact]
+    public void DefaultCharBudget_EvictsOldestSnapshots()
+    {
+        var history = new TextEditHistory();
+        string block = new string('x', 1024 * 1024);
+        for (int i = 0; i < 5; i++) history.Push(block + i);
+        Assert.True(history.TotalChars <= TextEditHistory.DefaultMaxTotalChars);
+        Assert.True(history.UndoCount >= 1 && history.UndoCount <= 2);
+        Assert.True(history.Undo(out string previous));
+        Assert.StartsWith(block, previous);
+    }
+
+    [Fact]
     public void UndoRedo_KeepsSnapshotsUnderBudget()
     {
         var history = new TextEditHistory(maxSteps: 2, maxTotalChars: 100);

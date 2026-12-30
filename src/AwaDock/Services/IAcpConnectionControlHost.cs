@@ -49,4 +49,10 @@ public interface IAcpConnectionControlHost
         string workspace,
         string? externalSessionId,
         CancellationToken ct);
+
+    /// <summary>
+    /// 立即释放当前空闲的连接缓存并返回关闭的连接数（活跃 / 运行中的连接保持不动）。
+    /// 默认实现返回 0，兼容旧宿主与测试 Fake。
+    /// </summary>
+    int TrimAcpConnections() => 0;
 }

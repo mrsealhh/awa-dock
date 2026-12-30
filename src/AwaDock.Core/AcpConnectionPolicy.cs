@@ -55,8 +55,10 @@ public readonly record struct AcpConnectionSnapshot(AcpConnectionKey Key, long L
 /// </summary>
 public static class AcpConnectionPolicy
 {
-    public const int DefaultMaxConnections = 8;
-    public static readonly TimeSpan DefaultIdleTimeout = TimeSpan.FromMinutes(15);
+    public const int DefaultMaxConnections = 3;
+    public static readonly TimeSpan DefaultIdleTimeout = TimeSpan.FromSeconds(90);
+    /// <summary>后台空闲清理扫描间隔（秒级，确保空闲连接在超时后很快释放）。</summary>
+    public static readonly TimeSpan DefaultIdleSweepInterval = TimeSpan.FromSeconds(20);
     public static readonly TimeSpan CancelGracePeriod = TimeSpan.FromSeconds(5);
     public static readonly TimeSpan GracefulShutdownTimeout = TimeSpan.FromMilliseconds(600);
 

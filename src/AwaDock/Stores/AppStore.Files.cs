@@ -385,7 +385,11 @@ public sealed partial class AppStore
         if (tab is null)
         {
             ClearLegacyFileState();
-            if (reloadImage) ResetImagePreview();
+            if (reloadImage)
+            {
+                ResetImagePreview();
+                ResetDocumentPreview();
+            }
             SyncEditorToolsForActiveTab();
             return;
         }
@@ -471,7 +475,8 @@ public sealed partial class AppStore
             Conflict = null,
             RestoredDraft = false,
         };
-        ResetEditorHistory(updated.Id, initialDraft);
+        if (editing) ResetEditorHistory(updated.Id, initialDraft);
+        else RemoveEditorHistory(updated.Id);
         ReplaceTab(updated);
         if (string.Equals(ActiveTabId.Value, updated.Id, StringComparison.Ordinal))
             HydrateActive(reloadImage: true);
@@ -510,7 +515,7 @@ public sealed partial class AppStore
             SaveError = string.Empty,
             Conflict = null,
         };
-        ResetEditorHistory(tabId, string.Empty);
+        RemoveEditorHistory(tabId);
         ReplaceTab(loading);
         if (string.Equals(ActiveTabId.Value, tabId, StringComparison.Ordinal))
             HydrateActive(reloadImage: false);
@@ -809,7 +814,7 @@ public sealed partial class AppStore
         var tab = ActiveTab();
         if (tab is null || tab.IsSaving) return;
         var updated = tab with { IsEditing = false, Draft = string.Empty, SaveError = string.Empty, Conflict = null, RestoredDraft = false };
-        ResetEditorHistory(tab.Id, string.Empty);
+        RemoveEditorHistory(tab.Id);
         ReplaceTab(updated);
         PendingFilePath.Value = string.Empty;
         HydrateActive();
@@ -1093,7 +1098,7 @@ public sealed partial class AppStore
         if (tab is not null && (tab.IsEditing || tab.IsDirty || tab.Conflict is not null))
         {
             var updated = tab with { IsEditing = false, Draft = string.Empty, SaveError = string.Empty, Conflict = null, RestoredDraft = false };
-            ResetEditorHistory(tab.Id, string.Empty);
+            RemoveEditorHistory(tab.Id);
             ReplaceTab(updated);
             HydrateActive();
             SyncEditorDrafts(immediate: true);
@@ -2114,5 +2119,6 @@ public sealed partial class AppStore
         if (!string.IsNullOrWhiteSpace(_editorTabsWorkspace))
             _ = RestoreEditorDraftsForWorkspaceAsync(_editorTabsWorkspace);
         _ = EnsureWorkspaceFilesLoadedAsync(force: true);
+        AutoTrimDormantSessionMemory();
     }
 }

@@ -133,10 +133,52 @@ public sealed class AcpConnectionPolicyTests
     [Fact]
     public void Constants_MatchRuntimePolicy()
     {
-        Assert.Equal(8, AcpConnectionPolicy.DefaultMaxConnections);
-        Assert.Equal(TimeSpan.FromMinutes(15), AcpConnectionPolicy.DefaultIdleTimeout);
+        Assert.Equal(3, AcpConnectionPolicy.DefaultMaxConnections);
+        Assert.Equal(TimeSpan.FromSeconds(90), AcpConnectionPolicy.DefaultIdleTimeout);
+        Assert.True(AcpConnectionPolicy.DefaultIdleSweepInterval > TimeSpan.Zero);
+        Assert.True(AcpConnectionPolicy.DefaultIdleSweepInterval <= TimeSpan.FromSeconds(30));
         Assert.Equal(TimeSpan.FromSeconds(5), AcpConnectionPolicy.CancelGracePeriod);
         Assert.True(AcpConnectionPolicy.GracefulShutdownTimeout > TimeSpan.Zero);
         Assert.True(AcpConnectionPolicy.GracefulShutdownTimeout < AcpConnectionPolicy.CancelGracePeriod);
+    }
+
+    [Fact]
+    public void IdleExpired_Default90Seconds_KeepsWarmAndExpiresAtBoundary()
+    {
+        long now = 50_000_000;
+        var key = AcpConnectionKey.Create("opencode", @"C:\a", "s", windows: true);
+        var warm = new AcpConnectionSnapshot(key, now - 89_999, false);
+        var boundary = new AcpConnectionSnapshot(key, now - 90_000, false);
+        Assert.False(AcpConnectionPolicy.IsIdleExpired(warm, now, AcpConnectionPolicy.DefaultIdleTimeout));
+        Assert.True(AcpConnectionPolicy.IsIdleExpired(boundary, now, AcpConnectionPolicy.DefaultIdleTimeout));
+        Assert.Empty(AcpConnectionPolicy.SelectIdleExpired(new[] { warm }, now, AcpConnectionPolicy.DefaultIdleTimeout));
+        Assert.Equal(new[] { key }, AcpConnectionPolicy.SelectIdleExpired(new[] { boundary }, now, AcpConnectionPolicy.DefaultIdleTimeout));
+    }
+
+    [Fact]
+    public void CapacityEvictions_DefaultMax3_EvictsLeastRecentlyUsedTwo()
+    {
+        var keys = Enumerable.Range(0, 5)
+            .Select(i => AcpConnectionKey.Create("opencode", @"C:\w" + i, "s" + i, windows: true))
+            .ToArray();
+        var entries = keys
+            .Select((k, i) => new AcpConnectionSnapshot(k, i * 100, false))
+            .ToArray();
+        var evicted = AcpConnectionPolicy.SelectCapacityEvictions(entries, AcpConnectionPolicy.DefaultMaxConnections);
+        Assert.Equal(new[] { keys[0], keys[1] }, evicted);
+    }
+
+    [Fact]
+    public void IdleExpired_WithDefault90Seconds_SkipsActiveConnections()
+    {
+        var active = AcpConnectionKey.Create("opencode", @"C:\a", "active", windows: true);
+        var idle = AcpConnectionKey.Create("opencode", @"C:\b", "idle", windows: true);
+        long now = 1_000_000;
+        var entries = new[]
+        {
+            new AcpConnectionSnapshot(active, now - 600_000, true),
+            new AcpConnectionSnapshot(idle, now - 91_000, false),
+        };
+        Assert.Equal(new[] { idle }, AcpConnectionPolicy.SelectIdleExpired(entries, now, AcpConnectionPolicy.DefaultIdleTimeout));
     }
 }

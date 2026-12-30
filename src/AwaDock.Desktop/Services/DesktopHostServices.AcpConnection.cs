@@ -360,6 +360,12 @@ public sealed partial class DesktopHostServices
         try { _acpConnections.DisposeAllBestEffort(); } catch { }
     }
 
+    /// <summary>立即释放空闲 ACP 连接缓存（内存与缓存手动清理入口调用）；运行中的连接保持不动。</summary>
+    public int TrimAcpConnections()
+    {
+        try { return _acpConnections.TrimIdleConnectionsNow(); } catch { return 0; }
+    }
+
     public void Dispose()
     {
         DisposeAcpConnections();

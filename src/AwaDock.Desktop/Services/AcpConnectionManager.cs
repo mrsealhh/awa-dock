@@ -66,12 +66,22 @@ internal sealed class AcpConnectionManager : IDisposable
     readonly Dictionary<AcpConnectionKey, KeyGate> _gates = new();
     readonly int _maxConnections;
     readonly TimeSpan _idleTimeout;
+    Timer? _trimTimer;
     bool _disposed;
 
     public AcpConnectionManager(int maxConnections = AcpConnectionPolicy.DefaultMaxConnections, TimeSpan? idleTimeout = null)
     {
         _maxConnections = maxConnections > 0 ? maxConnections : AcpConnectionPolicy.DefaultMaxConnections;
         _idleTimeout = idleTimeout ?? AcpConnectionPolicy.DefaultIdleTimeout;
+        // 后台定期扫描空闲连接：默认 20 秒扫描一次，空闲超过 90 秒即释放并终止子进程树。
+        var sweep = AcpConnectionPolicy.DefaultIdleSweepInterval;
+        if (sweep > TimeSpan.Zero)
+            _trimTimer = new Timer(_ => OnTrimTimer(), null, sweep, sweep);
+    }
+
+    void OnTrimTimer()
+    {
+        try { Trim(); } catch { }
     }
 
     public int Count
@@ -257,9 +267,31 @@ internal sealed class AcpConnectionManager : IDisposable
         var evicted = new List<Entry>();
         lock (_lock)
         {
+            if (_disposed) return;
             CollectTrimLocked(evicted);
         }
         DisposeEntries(evicted);
+    }
+
+    /// <summary>立即释放全部空闲（非活跃）连接并返回关闭数量；活跃 / 运行中的连接不会被动到。</summary>
+    public int TrimIdleConnectionsNow()
+    {
+        var evicted = new List<Entry>();
+        lock (_lock)
+        {
+            if (_disposed || _entries.Count == 0) return 0;
+            var keys = new List<AcpConnectionKey>();
+            foreach (var kv in _entries)
+            {
+                if (Volatile.Read(ref kv.Value.Active) <= 0) keys.Add(kv.Key);
+            }
+            for (int i = 0; i < keys.Count; i++)
+            {
+                if (_entries.Remove(keys[i], out var entry)) evicted.Add(entry);
+            }
+        }
+        DisposeEntries(evicted);
+        return evicted.Count;
     }
 
     void CollectTrimLocked(List<Entry> evicted, AcpConnectionKey? protect = null)
@@ -318,11 +350,22 @@ internal sealed class AcpConnectionManager : IDisposable
     public void DisposeAllBestEffort()
     {
         List<Entry> entries;
+        Timer? timer;
+        List<KeyGate> gates;
         lock (_lock)
         {
             entries = new List<Entry>(_entries.Values);
             _entries.Clear();
+            timer = _trimTimer;
+            _trimTimer = null;
+            gates = new List<KeyGate>(_gates.Values);
+            _gates.Clear();
             _disposed = true;
+        }
+        try { timer?.Dispose(); } catch { }
+        for (int i = 0; i < gates.Count; i++)
+        {
+            try { gates[i].Semaphore.Dispose(); } catch { }
         }
         for (int i = 0; i < entries.Count; i++)
         {
