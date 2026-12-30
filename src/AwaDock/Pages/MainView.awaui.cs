@@ -19,6 +19,7 @@ public partial class MainView
     readonly Ref<Element> _sessionDragGhostRef = new();
     readonly State<DragGuide?> _dragGuide = new((DragGuide?)null);
     readonly State<string> _settingsTab = new("appearance");
+    readonly State<bool> _settingsResetConfirm = new(false);
     readonly State<string> _activeSplitterKey = new(string.Empty);
     readonly State<string> _splitDragAxis = new(string.Empty);
 
@@ -32,18 +33,99 @@ public partial class MainView
         ("about", "settings.tab.about", "info"),
     ];
 
-    sealed record SettingsTabItem(string Key, string Label, string Icon);
+    sealed record SettingsTabItem(string Key, string Label, string Icon, int Count);
 
-    IReadOnlyList<SettingsTabItem> SettingsTabs() =>
-        SettingsTabDefs.Select(t => new SettingsTabItem(t.Key, T(t.LabelKey), t.Icon)).ToList();
+    IReadOnlyList<SettingsTabItem> SettingsTabs()
+    {
+        bool searching = Store.HasSettingsSearch;
+        return SettingsTabDefs
+            .Select(t => new SettingsTabItem(t.Key, T(t.LabelKey), t.Icon, searching ? Store.SettingsTabMatchCount(t.Key) : 0))
+            .ToList();
+    }
 
     string SettingsTabClass(string key) => "settings-tab" + (_settingsTab.Value == key ? " is-active" : string.Empty);
 
-    string SettingsPaneClass(string key) => "settings-pane" + (_settingsTab.Value == key ? " is-active" : string.Empty);
+    string SettingsPaneClass(string key) =>
+        "settings-pane" + (!Store.HasSettingsSearch && _settingsTab.Value == key ? " is-active" : string.Empty);
 
     void SetSettingsTab(string key)
     {
-        if (SettingsTabDefs.Any(t => t.Key == key)) _settingsTab.Value = key;
+        if (!SettingsTabDefs.Any(t => t.Key == key)) return;
+        _settingsTab.Value = key;
+        if (Store.HasSettingsSearch) Store.ClearSettingsSearch();
+        if (key != "about") _settingsResetConfirm.Value = false;
+    }
+
+    // ---------------------------------------------------------------- v2.7 settings search / reset
+
+    bool SettingsSearchActive() => Store.HasSettingsSearch;
+
+    void OnSettingsSearchInput(InputEvent e) => Store.SetSettingsSearchQuery(e.Value);
+
+    void ClearSettingsSearch() => Store.ClearSettingsSearch();
+
+    string SettingsSearchQueryText() => (Store.SettingsSearchQuery.Value ?? string.Empty).Trim();
+
+    string SettingsSearchMeta()
+    {
+        if (!Store.HasSettingsSearch) return T("settings.search.hint");
+        return Store.FormatT("settings.search.count", Store.FilteredSettingsEntries().Count);
+    }
+
+    void OnSettingsSearchKey(KeyEvent e)
+    {
+        if (e.IsComposing) return;
+        bool isEsc = e.PhysicalKey == PhysicalKey.Escape || e.Key is "Escape" or "Esc";
+        bool isEnter = e.PhysicalKey == PhysicalKey.Enter || e.Key == "Enter";
+        if (isEsc)
+        {
+            e.PreventDefault();
+            e.StopPropagation();
+            Store.ClearSettingsSearch();
+            return;
+        }
+        if (isEnter)
+        {
+            e.PreventDefault();
+            e.StopPropagation();
+            ActivateFirstSettingsSearchResult();
+        }
+    }
+
+    void ActivateFirstSettingsSearchResult()
+    {
+        if (!Store.HasSettingsSearch) return;
+        var results = Store.FilteredSettingsEntries();
+        if (results.Count > 0) OpenSettingsSearchEntry(results[0]);
+    }
+
+    void OpenSettingsSearchEntry(SettingsSearchEntry entry)
+    {
+        Store.ClearSettingsSearch();
+        _settingsResetConfirm.Value = false;
+        SetSettingsTab(entry.TabKey);
+    }
+
+    (string Key, string LabelKey, string Icon) SettingsTabDef(string key)
+    {
+        foreach (var def in SettingsTabDefs)
+            if (def.Key == key) return def;
+        return ("about", "settings.tab.about", "info");
+    }
+
+    string SettingsTabLabelText(string key) => T(SettingsTabDef(key).LabelKey);
+
+    string SettingsTabIconName(string key) => SettingsTabDef(key).Icon;
+
+    void OpenSettingsResetConfirm() => _settingsResetConfirm.Value = true;
+
+    void CancelSettingsResetConfirm() => _settingsResetConfirm.Value = false;
+
+    void ConfirmSettingsReset()
+    {
+        if (!_settingsResetConfirm.Value) return;
+        _settingsResetConfirm.Value = false;
+        Store.ResetInterfacePreferences();
     }
     UIRoot? _keyboardRoot;
     UIHost? _hostHook;
@@ -168,14 +250,20 @@ public partial class MainView
             return;
         }
 
-        // 对话框打开时：Esc 仅关闭帮助中心（其他对话框沿用各自输入框 / 按钮的既有行为），
-        // 其余全局快捷键让位给对话框内容，避免误关其他对话框或叠加面板。
+        // 对话框打开时：Esc 仅关闭帮助中心；设置弹窗搜索激活时 Esc 优先清空搜索且不关闭弹窗
+        // （其他对话框沿用各自输入框 / 按钮的既有行为），其余全局快捷键让位给对话框内容，
+        // 避免误关其他对话框或叠加面板。
         if (Store.Dialog.Value is not null)
         {
             if (isEsc && Store.Dialog.Value == "help")
             {
                 e.PreventDefault();
                 Store.CloseDialog();
+            }
+            else if (isEsc && Store.Dialog.Value == "settings" && Store.HasSettingsSearch)
+            {
+                e.PreventDefault();
+                Store.ClearSettingsSearch();
             }
             return;
         }
@@ -1392,10 +1480,15 @@ public partial class MainView
         Store.CloseDialog();
     }
 
-    void OpenSettings() => Store.OpenDialog("settings");
+    void OpenSettings()
+    {
+        _settingsResetConfirm.Value = false;
+        Store.OpenDialog("settings");
+    }
 
     void OpenSettingsUpdate()
     {
+        _settingsResetConfirm.Value = false;
         SetSettingsTab("update");
         Store.OpenDialog("settings");
     }

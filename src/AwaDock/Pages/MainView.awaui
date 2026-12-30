@@ -622,6 +622,19 @@
                     </div>
                     <div class="win-btn" role="button" tabindex="0" title="@Store.T("common.close")" @onclick="Store.CloseDialog"><AppIcon Name="x" Class="ic-sm" /></div>
                 </div>
+                <div class="settings-search-bar">
+                    <div class="settings-search">
+                        <span class="settings-search-ico"><AppIcon Name="search" Class="ic-sm" /></span>
+                        <input class="settings-search-input" value="@Store.SettingsSearchQuery.Value" @oninput="OnSettingsSearchInput" @onkeydown="OnSettingsSearchKey" placeholder="@Store.T("settings.search.placeholder")" aria-label="@Store.T("settings.search.aria")" />
+                        @if (SettingsSearchActive())
+                        {
+                            <div class="settings-search-clear" role="button" tabindex="0" title="@Store.T("settings.search.clear.title")" aria-label="@Store.T("settings.search.clear")" @onclick="ClearSettingsSearch">
+                                <AppIcon Name="x" Class="ic-xs" />
+                            </div>
+                        }
+                    </div>
+                    <text class="settings-search-meta">@SettingsSearchMeta()</text>
+                </div>
                 <div class="modal-body settings-body">
                     <div class="settings-nav" role="tablist" aria-label="@Store.T("settings.nav.aria")">
                         @foreach (var tab in SettingsTabs())
@@ -629,10 +642,48 @@
                             <div @key="tab.Key" class="@SettingsTabClass(tab.Key) settings-tab" role="tab" tabindex="0" aria-label="@tab.Label" title="@tab.Label" @onclick="() => SetSettingsTab(tab.Key)">
                                 <span class="settings-tab-ico"><AppIcon Name="@tab.Icon" Class="ic-sm" /></span>
                                 <text>@tab.Label</text>
+                                @if (tab.Count > 0)
+                                {
+                                    <span class="settings-tab-count" title="@Store.FormatT("settings.search.tabCount", tab.Count)">@tab.Count</span>
+                                }
                             </div>
                         }
                     </div>
                     <div class="settings-content">
+                    @if (SettingsSearchActive())
+                    {
+                        var searchResults = Store.FilteredSettingsEntries();
+                        @if (searchResults.Count == 0)
+                        {
+                            <div class="settings-search-empty">
+                                <span class="settings-search-empty-ico"><AppIcon Name="search" Class="ic-lg" /></span>
+                                <text class="settings-search-empty-title">@Store.T("settings.search.noResults.title")</text>
+                                <text class="settings-search-empty-sub">@Store.FormatT("settings.search.noResults.sub", SettingsSearchQueryText())</text>
+                                <div class="mini-btn settings-search-empty-clear" role="button" tabindex="0" @onclick="ClearSettingsSearch">
+                                    <AppIcon Name="x" Class="ic-xs" /><text>@Store.T("settings.search.clear")</text>
+                                </div>
+                            </div>
+                        }
+                        else
+                        {
+                            <div class="settings-search-results" aria-label="@Store.T("settings.search.results.aria")">
+                                @foreach (var entry in searchResults)
+                                {
+                                    <div @key="entry.Key" class="settings-search-result" role="button" tabindex="0" @onclick="() => OpenSettingsSearchEntry(entry)">
+                                        <span class="settings-search-result-ico"><AppIcon Name="@SettingsTabIconName(entry.TabKey)" Class="ic-sm" /></span>
+                                        <div class="settings-search-result-copy">
+                                            <div class="settings-search-result-head">
+                                                <text class="settings-search-result-title">@Store.T(entry.TitleKey)</text>
+                                                <span class="settings-search-result-tab">@SettingsTabLabelText(entry.TabKey)</span>
+                                            </div>
+                                            <text class="settings-search-result-summary">@Store.T(entry.SummaryKey)</text>
+                                        </div>
+                                        <span class="settings-search-result-go"><AppIcon Name="chevron-right" Class="ic-xs" /></span>
+                                    </div>
+                                }
+                            </div>
+                        }
+                    }
                     <div class="@SettingsPaneClass("appearance") settings-pane" role="tabpanel">
                     <div class="modal-section">
                         <text class="modal-section-title">@Store.T("settings.theme.section")</text>
@@ -919,6 +970,55 @@
                             <div class="mini-btn" role="button" tabindex="0" @onclick="() => OpenLink(AppStore.RepoUrl)"><AppIcon Name="star" Class="ic-xs" /><text>@Store.T("settings.about.github")</text></div>
                             <div class="mini-btn" role="button" tabindex="0" @onclick="() => OpenLink(AppStore.PagesUrl)"><AppIcon Name="globe" Class="ic-xs" /><text>@Store.T("settings.about.online")</text></div>
                             <div class="mini-btn" role="button" tabindex="0" @onclick="() => OpenLink(AppStore.AwaUiUrl)"><AppIcon Name="sparkles" Class="ic-xs" /><text>@Store.T("settings.about.awaui")</text></div>
+                        </div>
+                    </div>
+                    <div class="modal-section settings-reset-section">
+                        <text class="modal-section-title">@Store.T("settings.reset.section")</text>
+                        <div class="settings-reset-card">
+                            <div class="settings-reset-head">
+                                <span class="settings-reset-ico"><AppIcon Name="refresh" Class="ic-sm" /></span>
+                                <div class="settings-reset-copy">
+                                    <text class="settings-reset-title">@Store.T("settings.reset.title")</text>
+                                    <text class="settings-reset-summary">@Store.T("settings.reset.summary")</text>
+                                </div>
+                                @if (!_settingsResetConfirm.Value)
+                                {
+                                    <div class="mini-btn settings-reset-open" role="button" tabindex="0" title="@Store.T("settings.reset.title")" @onclick="OpenSettingsResetConfirm">
+                                        <AppIcon Name="refresh" Class="ic-xs" /><text>@Store.T("settings.reset.button")</text>
+                                    </div>
+                                }
+                            </div>
+                            <div class="settings-reset-cols">
+                                <div class="settings-reset-col settings-reset-will">
+                                    <text class="settings-reset-col-title">@Store.T("settings.reset.willReset")</text>
+                                    <text class="settings-reset-item">@Store.T("settings.reset.willReset.item.ui")</text>
+                                    <text class="settings-reset-item">@Store.T("settings.reset.willReset.item.sidebar")</text>
+                                    <text class="settings-reset-item">@Store.T("settings.reset.willReset.item.layout")</text>
+                                </div>
+                                <div class="settings-reset-col settings-reset-keep">
+                                    <text class="settings-reset-col-title">@Store.T("settings.reset.keepTitle")</text>
+                                    <text class="settings-reset-item">@Store.T("settings.reset.keep.item.data")</text>
+                                    <text class="settings-reset-item">@Store.T("settings.reset.keep.item.config")</text>
+                                    <text class="settings-reset-item">@Store.T("settings.reset.keep.item.prefs")</text>
+                                </div>
+                            </div>
+                            @if (_settingsResetConfirm.Value)
+                            {
+                                <div class="settings-reset-confirm" role="alertdialog" aria-label="@Store.T("settings.reset.confirm.title")">
+                                    <div class="settings-reset-confirm-copy">
+                                        <text class="settings-reset-confirm-title">@Store.T("settings.reset.confirm.title")</text>
+                                        <text class="settings-reset-confirm-desc">@Store.T("settings.reset.confirm.desc")</text>
+                                    </div>
+                                    <div class="settings-reset-confirm-actions">
+                                        <div class="mini-btn settings-reset-cancel" role="button" tabindex="0" @onclick="CancelSettingsResetConfirm">
+                                            <text>@Store.T("settings.reset.confirm.cancel")</text>
+                                        </div>
+                                        <div class="mini-btn settings-reset-danger settings-reset-confirm-ok" role="button" tabindex="0" @onclick="ConfirmSettingsReset">
+                                            <AppIcon Name="alert" Class="ic-xs" /><text>@Store.T("settings.reset.confirm.ok")</text>
+                                        </div>
+                                    </div>
+                                </div>
+                            }
                         </div>
                     </div>
                     </div>
