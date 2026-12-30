@@ -116,18 +116,6 @@ public sealed partial class AppStore
 
     // ---------------------------------------------------------------- 目录树状态（v2.4）
 
-    /// <summary>按当前文件列表构建目录树（可带筛选关键字；过滤时命中路径的父目录自动展开）。</summary>
-    public WorkspaceFileTree BuildFileTree(string? filter = null) => WorkspaceFileTree.Build(WorkspaceFiles.Value, filter);
-
-    /// <summary>返回当前目录树的可见行（目录 + 文件），供 FilesPanel 渲染。</summary>
-    public IReadOnlyList<WorkspaceFileTreeRow> GetVisibleFileRows(string? filter = null)
-    {
-        // 读取公开 State，确保渲染阶段订阅展开集合变化并能触发重绘。
-        var expanded = ExpandedFolders.Value;
-        var tree = WorkspaceFileTree.Build(WorkspaceFiles.Value, filter);
-        return tree.GetVisibleRows(expanded);
-    }
-
     public bool IsFolderExpanded(string? relativePath)
     {
         string path = CoreWorkspace.ToDisplayPath(relativePath);
@@ -180,7 +168,7 @@ public sealed partial class AppStore
     public void ExpandAllFolders()
     {
         if (_disposed) return;
-        foreach (string dir in WorkspaceFileTree.CollectDirectoryPaths(WorkspaceFiles.Value))
+        foreach (string dir in BuildFileTree().AllDirectoryPaths)
         {
             _knownFolderSet.Add(dir);
             _expandedFolderSet.Add(dir);
@@ -280,7 +268,7 @@ public sealed partial class AppStore
 
     void SyncFolderTreeState(string workspace)
     {
-        var dirs = new HashSet<string>(WorkspaceFileTree.CollectDirectoryPaths(WorkspaceFiles.Value), StringComparer.OrdinalIgnoreCase);
+        var dirs = new HashSet<string>(BuildFileTree().AllDirectoryPaths, StringComparer.OrdinalIgnoreCase);
         foreach (string folder in _createdFolders) dirs.Add(folder);
         _expandedFolderSet.RemoveWhere(p => !dirs.Contains(p));
         _knownFolderSet.RemoveWhere(p => !dirs.Contains(p));
@@ -305,7 +293,7 @@ public sealed partial class AppStore
 
     void PruneFolderTreeState()
     {
-        var dirs = new HashSet<string>(WorkspaceFileTree.CollectDirectoryPaths(WorkspaceFiles.Value), StringComparer.OrdinalIgnoreCase);
+        var dirs = new HashSet<string>(BuildFileTree().AllDirectoryPaths, StringComparer.OrdinalIgnoreCase);
         foreach (string folder in _createdFolders) dirs.Add(folder);
         _expandedFolderSet.RemoveWhere(p => !dirs.Contains(p));
         _knownFolderSet.RemoveWhere(p => !dirs.Contains(p));
@@ -562,6 +550,7 @@ public sealed partial class AppStore
             if (workspaceChanged) ClearFolderTreeState();
             var mergedList = MergeCreatedFolders(list);
             WorkspaceFiles.Value = mergedList;
+            InvalidateFileTreeCache();
             _filesLoaded = true;
             _filesLoadedWorkspace = ws;
             SyncFolderTreeState(ws);
@@ -603,6 +592,7 @@ public sealed partial class AppStore
             _filesLoaded = false;
             FilesError.Value = string.IsNullOrWhiteSpace(ex.Message) ? T("files.err.readList") : ex.Message;
             WorkspaceFiles.Value = Array.Empty<WorkspaceFileEntry>();
+            InvalidateFileTreeCache();
         }
         finally
         {
@@ -1689,6 +1679,7 @@ public sealed partial class AppStore
         copy.Add(new WorkspaceFileEntry(path, name, true, 0, null));
         copy.Sort(CompareFileEntries);
         WorkspaceFiles.Value = copy;
+        InvalidateFileTreeCache();
     }
 
     void RenameEntriesForPrefix(string oldPrefix, string newPrefix)
@@ -1717,6 +1708,7 @@ public sealed partial class AppStore
         if (!changed) return;
         copy.Sort(CompareFileEntries);
         WorkspaceFiles.Value = copy;
+        InvalidateFileTreeCache();
     }
 
     void RemapFolderPrefixSets(string oldPrefix, string newPrefix)
@@ -1751,7 +1743,11 @@ public sealed partial class AppStore
             }
             copy.Add(list[i]);
         }
-        if (removed) WorkspaceFiles.Value = copy;
+        if (removed)
+        {
+            WorkspaceFiles.Value = copy;
+            InvalidateFileTreeCache();
+        }
     }
 
     void RenameTabsForPathPrefix(string oldPrefix, string newPrefix)
@@ -1826,6 +1822,7 @@ public sealed partial class AppStore
         copy.Add(entry);
         copy.Sort(CompareFileEntries);
         WorkspaceFiles.Value = copy;
+        InvalidateFileTreeCache();
     }
 
     void RenameFileEntry(string oldPath, string newPath)
@@ -1850,6 +1847,7 @@ public sealed partial class AppStore
         copy[index] = copy[index] with { RelativePath = newPath, Name = name, Language = CoreWorkspace.LanguageFor(newPath) };
         copy.Sort(CompareFileEntries);
         WorkspaceFiles.Value = copy;
+        InvalidateFileTreeCache();
     }
 
     static int CompareFileEntries(WorkspaceFileEntry a, WorkspaceFileEntry b)
@@ -1872,7 +1870,11 @@ public sealed partial class AppStore
             }
             copy.Add(list[i]);
         }
-        if (removed) WorkspaceFiles.Value = copy;
+        if (removed)
+        {
+            WorkspaceFiles.Value = copy;
+            InvalidateFileTreeCache();
+        }
     }
 
     void RenameTabsForPath(string oldPath, string newPath)
@@ -1974,6 +1976,7 @@ public sealed partial class AppStore
         var copy = new List<WorkspaceFileEntry>(list);
         copy[index] = copy[index] with { SizeBytes = size };
         WorkspaceFiles.Value = copy;
+        InvalidateFileTreeCache();
     }
 
     // ---------------------------------------------------------------- 图片预览
@@ -2101,6 +2104,7 @@ public sealed partial class AppStore
         FilesLoading.Value = false;
         FileContentLoading.Value = false;
         WorkspaceFiles.Value = Array.Empty<WorkspaceFileEntry>();
+        InvalidateFileTreeCache();
         OpenFileTabs.Value = Array.Empty<OpenFileTab>();
         ActiveTabId.Value = string.Empty;
         PendingCloseTabId.Value = string.Empty;
