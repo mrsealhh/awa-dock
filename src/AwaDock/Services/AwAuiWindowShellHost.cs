@@ -16,6 +16,7 @@ public sealed class AwAuiWindowShellHost : IWindowShellHost, IDisposable
     readonly UIHost _host;
     readonly WindowImpl _window;
     readonly List<Action> _pendingVisible = new();
+    readonly Func<Point, WindowHitTestKind> _nonClientHitTest;
     bool _disposed;
     bool _frameHooked;
 
@@ -23,6 +24,8 @@ public sealed class AwAuiWindowShellHost : IWindowShellHost, IDisposable
     {
         _host = host ?? throw new ArgumentNullException(nameof(host));
         _window = host.Window ?? throw new ArgumentException("UIHost has no native window", nameof(host));
+        _nonClientHitTest = ResolveNonClientHitTest;
+        try { _host.NonClientHitTest = _nonClientHitTest; } catch { }
         try { _host.WindowStateChanged += OnHostWindowStateChanged; } catch { }
         try
         {
@@ -34,6 +37,16 @@ public sealed class AwAuiWindowShellHost : IWindowShellHost, IDisposable
 
     public bool IsAvailable => !_disposed && _window is not null;
     public bool IsMaximized => WindowStateNow == WindowState.Maximized;
+
+    WindowHitTestKind ResolveNonClientHitTest(Point point)
+    {
+        if (_disposed) return WindowHitTestKind.Client;
+        if (WindowStateNow == WindowState.Maximized) return WindowHitTestKind.Client;
+        Size size;
+        try { size = _window.ClientSize; }
+        catch { return WindowHitTestKind.Client; }
+        return WindowResizeHitTest.Resolve(point.X, point.Y, size.Width, size.Height, maximized: false);
+    }
 
     WindowState WindowStateNow
     {
@@ -295,6 +308,12 @@ public sealed class AwAuiWindowShellHost : IWindowShellHost, IDisposable
     {
         if (_disposed) return;
         _disposed = true;
+        try
+        {
+            if (ReferenceEquals(_host.NonClientHitTest, _nonClientHitTest))
+                _host.NonClientHitTest = null;
+        }
+        catch { }
         try { _host.WindowStateChanged -= OnHostWindowStateChanged; } catch { }
         if (_frameHooked)
         {

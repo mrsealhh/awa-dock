@@ -476,6 +476,12 @@
                                                 <span class="@("win-state-dot " + WinTone(w))"></span>
                                             </div>
                                             <div class="win-actions">
+                                                @if (w.Kind == WindowKind.Chat)
+                                                {
+                                                    <div class="win-btn win-detach-btn" role="button" tabindex="0" title="@Store.T("window.detach.title")" aria-label="@Store.T("window.detach.title")" @onclick="() => OnDetachWindow(w.RefId)">
+                                                        <AppIcon Name="window-acrylic" Class="ic-xs" />
+                                                    </div>
+                                                }
                                                 <div class="win-btn" role="button" tabindex="0" title="@Store.T("window.float.title")" @onclick="() => OnFloatWindow(w.Id)">
                                                     <AppIcon Name="external" Class="ic-xs" />
                                                 </div>
@@ -522,6 +528,12 @@
                                             <span class="@("win-state-dot " + WinTone(w))"></span>
                                         </div>
                                         <div class="win-actions">
+                                            @if (w.Kind == WindowKind.Chat)
+                                            {
+                                                <div class="win-btn win-detach-btn" role="button" tabindex="0" title="@Store.T("window.detach.title")" aria-label="@Store.T("window.detach.title")" @onclick="() => OnDetachWindow(w.RefId)">
+                                                    <AppIcon Name="window-acrylic" Class="ic-xs" />
+                                                </div>
+                                            }
                                             @if (!IsMaximizedWindow(w))
                                             {
                                                 <div class="win-btn" role="button" tabindex="0" title="@Store.T("window.maximize.title")" @onclick="() => OnMaximizeWindow(w.Id)">

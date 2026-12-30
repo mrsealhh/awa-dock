@@ -1,0 +1,187 @@
+@namespace AwaDock.Components
+@using AwaDock.Core
+
+<div class="@RootClass()">
+    <div class="app-frame detached-frame">
+        <div class="titlebar detached-titlebar" @onpointerdown="OnTitlebarPointerDown">
+            <div class="detached-brand">
+                <div class="brand-mark"><AppIcon Name="logo" Class="brand-logo" /></div>
+                <div class="detached-title-copy">
+                    <text class="detached-title">@SessionTitle()</text>
+                    <div class="detached-subline">
+                        <span class="@("sess-status-dot " + StatusTone())"></span>
+                        <text class="detached-status">@StatusText()</text>
+                        <span class="detached-meta-sep"></span>
+                        <text class="detached-backend">@BackendLabel()</text>
+                    </div>
+                </div>
+            </div>
+            <div class="titlebar-grow"></div>
+            <div class="detached-actions" role="group" aria-label="@Store.T("window.chrome.controls")">
+                <div class="detached-title-btn detached-btn-reattach" role="button" tabindex="0" title="@Store.T("detached.reattach.title")" aria-label="@Store.T("detached.reattach.title")" @onclick="OnReattach">
+                    <AppIcon Name="dock" Class="ic-sm" />
+                    <text class="detached-reattach-label">@Store.T("detached.reattach")</text>
+                </div>
+                <div class="detached-title-btn detached-btn-min" role="button" tabindex="0" title="@Store.T("window.chrome.minimize")" aria-label="@Store.T("window.chrome.minimize")" @onclick="OnMinimize">
+                    <AppIcon Name="minus" Class="ic-sm" />
+                </div>
+                <div class="detached-title-btn detached-btn-max" role="button" tabindex="0" title="@(Maximized.Value ? Store.T("window.chrome.restore") : Store.T("window.chrome.maximize"))" aria-label="@(Maximized.Value ? Store.T("window.chrome.restore") : Store.T("window.chrome.maximize"))" @onclick="OnToggleMaximize">
+                    <AppIcon Name="@(Maximized.Value ? "restore" : "maximize")" Class="ic-sm" />
+                </div>
+                <div class="detached-title-btn detached-title-close" role="button" tabindex="0" title="@Store.T("window.chrome.close")" aria-label="@Store.T("window.chrome.close")" @onclick="OnClose">
+                    <AppIcon Name="x" Class="ic-sm" />
+                </div>
+            </div>
+        </div>
+        <div class="detached-session-body">
+            @if (Store.Session(SessionId) is { } session)
+            {
+                <ChatPane Store="Store" Session="session" @key="session.Id" />
+            }
+            else
+            {
+                <div class="detached-session-missing">
+                    <AppIcon Name="alert" Class="ic-lg" />
+                    <text>@Store.T("detached.missing")</text>
+                </div>
+            }
+        </div>
+    </div>
+</div>
+
+@code {
+    public AppStore Store { get; set; } = null!;
+    public string SessionId { get; set; } = string.Empty;
+    public State<bool> Maximized { get; } = new(false);
+
+    public Action? DragMoveRequested { get; set; }
+    public Action? ToggleMaximizeRequested { get; set; }
+    public Action? MinimizeRequested { get; set; }
+    public Action? CloseRequested { get; set; }
+    public Action? ReattachRequested { get; set; }
+
+    long _lastTitlebarClickTick;
+    double _lastTitlebarClickX, _lastTitlebarClickY;
+
+    ChatSession? CurrentSession() => Store?.Session(SessionId);
+
+    string RootClass() =>
+        "dock-root detached-session-root"
+        + (Store.Dark.Value ? " dark" : string.Empty)
+        + (Store.CompactMode.Value ? " is-compact" : string.Empty)
+        + " win-style-" + AppStore.NormalizeWindowStyle(Store.WindowStyle.Value)
+        + (Store.WindowGlassActive.Value ? " window-glass" : string.Empty)
+        + (Maximized.Value ? " is-maximized" : string.Empty);
+
+    string SessionTitle()
+    {
+        var s = CurrentSession();
+        return s?.Title.Value ?? Store.T("detached.missing");
+    }
+
+    string BackendLabel()
+    {
+        var s = CurrentSession();
+        return s?.BackendLabel.Value ?? string.Empty;
+    }
+
+    string StatusTone()
+    {
+        var s = CurrentSession();
+        if (s is null) return "idle";
+        return s.Status.Value switch
+        {
+            SessionStatus.Running => "run",
+            SessionStatus.Error => "err",
+            SessionStatus.Idle when s.Interrupted.Value => "err",
+            SessionStatus.Idle => "idle",
+            _ => "ok",
+        };
+    }
+
+    string StatusText()
+    {
+        var s = CurrentSession();
+        if (s is null) return string.Empty;
+        return s.Status.Value switch
+        {
+            SessionStatus.Running => Store.T("session.status.running"),
+            SessionStatus.Error => Store.T("session.status.error"),
+            SessionStatus.Idle when s.Interrupted.Value => Store.T("session.status.interrupted"),
+            SessionStatus.Idle => Store.T("session.status.idle"),
+            _ => Store.T("session.status.done"),
+        };
+    }
+
+    bool IsTitlebarInteractiveTarget(Element? target)
+    {
+        var cur = target;
+        while (cur is not null)
+        {
+            if (cur.Classes.Contains("detached-title-btn") ||
+                cur.Classes.Contains("detached-actions"))
+                return true;
+            if (cur.Classes.Contains("detached-titlebar")) break;
+            cur = cur.Parent;
+        }
+        return false;
+    }
+
+    void OnTitlebarPointerDown(PointerEvent e)
+    {
+        if ((e.Button & PointerButtons.Left) == 0) return;
+        if (IsTitlebarInteractiveTarget(e.Target)) return;
+        long now = Environment.TickCount64;
+        bool doubleClick = e.ClickCount >= 2 ||
+            (now - _lastTitlebarClickTick <= 500 &&
+             Math.Abs(e.Position.X - _lastTitlebarClickX) <= 6 &&
+             Math.Abs(e.Position.Y - _lastTitlebarClickY) <= 6);
+        if (doubleClick)
+        {
+            _lastTitlebarClickTick = 0;
+            e.PreventDefault();
+            OnToggleMaximize();
+            return;
+        }
+        _lastTitlebarClickTick = now;
+        _lastTitlebarClickX = e.Position.X;
+        _lastTitlebarClickY = e.Position.Y;
+        e.PreventDefault();
+        if (DragMoveRequested is not null)
+        {
+            DragMoveRequested();
+            return;
+        }
+        try { Root?.Host?.TopLevel?.BeginDragMove(); } catch { }
+    }
+
+    void OnReattach()
+    {
+        if (ReattachRequested is not null) ReattachRequested();
+        else Store.ReattachSession(SessionId);
+    }
+
+    void OnClose()
+    {
+        if (CloseRequested is not null) CloseRequested();
+        else Store.CloseDetachedSession(SessionId);
+    }
+
+    void OnMinimize()
+    {
+        if (MinimizeRequested is not null) MinimizeRequested();
+        else
+        {
+            try { Root?.Host?.TopLevel?.Minimize(); } catch { }
+        }
+    }
+
+    void OnToggleMaximize()
+    {
+        if (ToggleMaximizeRequested is not null) ToggleMaximizeRequested();
+        else
+        {
+            try { Root?.Host?.TopLevel?.ToggleMaximize(); } catch { }
+        }
+    }
+}

@@ -59,6 +59,9 @@ public sealed class App : Application
         options.Size = new Size(width, height);
         // v3.0：去掉系统标题栏，使用自绘单层窗口 chrome；材质 / 置顶 / 停靠偏好由 WindowShellController 恢复。
         options.Decorations = WindowDecorations.None;
+        options.Resizable = true;
+        options.MinWidth = 900;
+        options.MinHeight = 560;
         options.Backdrop = WindowBackdrop.Mica;
         options.CornerPreference = WindowCornerPreference.Round;
         options.BackdropCornerRadius = 10;

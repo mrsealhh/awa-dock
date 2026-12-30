@@ -29,6 +29,7 @@ public sealed class MainPage : Component
         bool fresh = Array.IndexOf(StartArgs, "--fresh") >= 0;
         if (Platform is not null) Host.AttachPlatform(Platform);
         _store.AttachPreferences(fresh ? null : Platform?.Preferences, Host);
+        _store.AttachSessionWindows(Platform);
         _store.AttachTray(Platform, Host);
         if (StartArgs is { Length: > 0 })
         {
