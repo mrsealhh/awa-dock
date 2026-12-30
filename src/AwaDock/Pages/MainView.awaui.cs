@@ -5,6 +5,7 @@ using System.Globalization;
 using System.Linq;
 using AwaDock.Components;
 using AwaDock.Core;
+using AwaDock.Services;
 using AwaDock.Stores;
 using AwAUI.Platform;
 using AwAUI.UI;
@@ -134,6 +135,8 @@ public partial class MainView
     }
     UIRoot? _keyboardRoot;
     UIHost? _hostHook;
+    RenderMemoryTrimCoordinator? _renderTrimCoordinator;
+    UiHostRenderMemoryTrimHost? _renderTrimHost;
 
     protected override void OnMount()
     {
@@ -150,6 +153,7 @@ public partial class MainView
             try { _keyboardRoot.Input.PreviewKeyDown -= OnGlobalPreviewKeyDown; } catch { }
             _keyboardRoot = null;
         }
+        DisposeRenderMemoryTrim();
         if (_hostHook is not null)
         {
             try { _hostHook.WindowActivated -= OnHostWindowActivated; } catch { }
@@ -175,13 +179,49 @@ public partial class MainView
             var host = root.Host;
             if (host is not null && !ReferenceEquals(host, _hostHook))
             {
+                DisposeRenderMemoryTrim();
                 if (_hostHook is not null) _hostHook.WindowActivated -= OnHostWindowActivated;
                 _hostHook = host;
                 _hostHook.WindowActivated += OnHostWindowActivated;
+                AttachRenderMemoryTrim(host);
             }
         }
         catch
         {
+        }
+    }
+
+    void AttachRenderMemoryTrim(UIHost host)
+    {
+        try
+        {
+            var trimHost = new UiHostRenderMemoryTrimHost(host);
+            var coordinator = new RenderMemoryTrimCoordinator(host, trimHost);
+            coordinator.Attach();
+            _renderTrimHost = trimHost;
+            _renderTrimCoordinator = coordinator;
+            Store.AttachRenderMemoryTrimHost(trimHost);
+        }
+        catch
+        {
+            DisposeRenderMemoryTrim();
+        }
+    }
+
+    void DisposeRenderMemoryTrim()
+    {
+        if (_renderTrimCoordinator is not null)
+        {
+            try { _renderTrimCoordinator.Dispose(); } catch { }
+            _renderTrimCoordinator = null;
+        }
+        if (_renderTrimHost is not null)
+        {
+            if (Store is not null)
+            {
+                try { Store.DetachRenderMemoryTrimHost(_renderTrimHost); } catch { }
+            }
+            _renderTrimHost = null;
         }
     }
 

@@ -72,6 +72,7 @@ public sealed partial class AppStore : IDisposable
 
     PreferencesStore? _prefs;
     IHostServices? _host;
+    IRenderMemoryTrimHost? _renderTrimHost;
     int _sessionSeq;
     int _itemSeq;
     int _closedSeq;

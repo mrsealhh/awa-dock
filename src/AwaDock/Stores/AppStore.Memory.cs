@@ -18,7 +18,10 @@ public sealed record RuntimeMemoryStats(
     long EditorHistoryChars,
     int PreviewBytes,
     string PreviewText,
-    int TerminalLineCount);
+    int TerminalLineCount,
+    long RenderRetainedImageBytes = 0,
+    long RenderRetainedImageBudgetBytes = 0,
+    string RenderCacheText = "");
 
 /// <summary>一次“立即释放缓存”的结果摘要。</summary>
 public sealed record MemoryTrimSummary(
@@ -31,7 +34,8 @@ public sealed record MemoryTrimSummary(
     int EditorCharsReleased = 0,
     int PreviewBytesReleased = 0,
     int TerminalLinesTrimmed = 0,
-    int AuxiliaryCachesCleared = 0);
+    int AuxiliaryCachesCleared = 0,
+    int RenderCachesTrimmed = 0);
 
 /// <summary>
 /// 运行时内存压榨：休眠会话历史裁剪、编辑器撤销历史 / 预览 / 搜索 / 时间旅行 / 终端的按需清理，
@@ -101,6 +105,22 @@ public sealed partial class AppStore
 
         int previewBytes = EstimatePreviewBytes();
         int terminalLines = (InteractiveTerminal.Value?.Count ?? 0) + (Terminal.Value?.Count ?? 0);
+        long renderRetained = 0;
+        long renderBudget = 0;
+        string renderText = "—";
+        var renderHost = _renderTrimHost;
+        if (renderHost is not null)
+        {
+            try
+            {
+                renderRetained = Math.Max(0, renderHost.RetainedImageBytes);
+                renderBudget = Math.Max(0, renderHost.RetainedImageBudgetBytes);
+            }
+            catch
+            {
+            }
+            renderText = FormatMemorySize(renderRetained) + " / " + FormatMemorySize(renderBudget);
+        }
         return new RuntimeMemoryStats(
             managed,
             FormatMemorySize(managed),
@@ -111,7 +131,19 @@ public sealed partial class AppStore
             editorChars,
             previewBytes,
             FormatMemorySize(previewBytes),
-            terminalLines);
+            terminalLines,
+            renderRetained,
+            renderBudget,
+            renderText);
+    }
+
+    /// <summary>绑定桌面端 UIHost 渲染缓存释放适配器；传 null 解除绑定（Headless / 浏览器安全降级）。</summary>
+    public void AttachRenderMemoryTrimHost(IRenderMemoryTrimHost? host) => _renderTrimHost = host;
+
+    /// <summary>仅当当前绑定仍是该适配器时解除，避免旧视图卸载误清掉新绑定。</summary>
+    public void DetachRenderMemoryTrimHost(IRenderMemoryTrimHost host)
+    {
+        if (ReferenceEquals(_renderTrimHost, host)) _renderTrimHost = null;
     }
 
     int EstimatePreviewBytes()
@@ -256,6 +288,14 @@ public sealed partial class AppStore
             try { connectionsClosed = Math.Max(0, control.TrimAcpConnections()); } catch { }
         }
 
+        // 渲染层激进释放：UIHost.TrimMemory(true) 释放后端纹理/图层/字形缓存并清空解码图片保留缓存。
+        int renderTrimmed = 0;
+        var renderHost = _renderTrimHost;
+        if (renderHost is not null)
+        {
+            try { if (renderHost.TrimRenderMemory(aggressive: true)) renderTrimmed = 1; } catch { }
+        }
+
         var summary = new MemoryTrimSummary(
             sessionsTrimmed,
             itemsRemoved,
@@ -266,7 +306,8 @@ public sealed partial class AppStore
             editorCharsReleased,
             previewBytesReleased,
             terminalTrimmed,
-            auxiliaryCleared);
+            auxiliaryCleared,
+            renderTrimmed);
 
         MemoryStatsRevision.Value = MemoryStatsRevision.Value + 1;
         try { GC.Collect(2, GCCollectionMode.Optimized, blocking: false, compacting: false); } catch { }
@@ -281,7 +322,8 @@ public sealed partial class AppStore
             summary.PreviewBytesReleased,
             summary.ConnectionsClosed,
             summary.TerminalLinesTrimmed,
-            summary.AuxiliaryCachesCleared);
+            summary.AuxiliaryCachesCleared,
+            summary.RenderCachesTrimmed);
         LogDiagnostic(LogLevel.Success, "memory", T("diag.memory.trimmedTitle"), detail);
         ShowToast(
             FormatT("diag.memory.trimToast",

@@ -218,7 +218,7 @@
     string MemoryDetail()
     {
         var stats = Store.BuildMemoryStats();
-        return Store.FormatT("diag.memory.detail", stats.EditorHistoryChars, stats.PreviewText, stats.TerminalLineCount);
+        return Store.FormatT("diag.memory.detail", stats.EditorHistoryChars, stats.PreviewText, stats.TerminalLineCount, stats.RenderCacheText);
     }
 
     void TrimMemory() => Store.TrimMemoryCaches();
