@@ -46,6 +46,13 @@
                 <AppIcon Name="trash" Class="ic-xs" />
             </div>
         }
+        @if (ShowDetach)
+        {
+            <div class="terminal-detach-btn" role="button" tabindex="0" title="@Store.T("dock.detach.title")" aria-label="@Store.T("dock.detach.title")" @onclick="OnDetach">
+                <AppIcon Name="detach-window" Class="ic-xs" />
+                <text class="terminal-detach-label">@Store.T("dock.detach")</text>
+            </div>
+        }
     </div>
     @if (IsDiagnostics())
     {
@@ -96,6 +103,7 @@
 
 @code {
     public AppStore Store { get; set; } = null!;
+    public bool ShowDetach { get; set; }
 
     readonly Ref<Element> _bodyRef = new();
     readonly Ref<Element> _inputRef = new();
@@ -252,5 +260,10 @@
         if (string.IsNullOrWhiteSpace(Store.TerminalInput.Value)) return;
         if (Store.TerminalSessionBusy.Value) return;
         Store.SubmitTerminalInput();
+    }
+
+    void OnDetach()
+    {
+        Store.DetachTool("terminal");
     }
 }

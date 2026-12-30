@@ -165,9 +165,10 @@ public sealed class ToolHubTests
         Assert.Single(ByClass(root, "toolhub-manifest"));
         Assert.Contains("tool_search", text);
         Assert.Contains("尚未固定任何工具", text);
-        // 与 files / extensions 相同：同样提供「弹出为浮窗」与收起按钮
-        Assert.Equal(2, ByClass(root, "dock-btn").Count);
+        // 与 files / extensions 相同：同样提供「弹出为浮窗」「独立窗口」与收起按钮
+        Assert.Equal(3, ByClass(root, "dock-btn").Count);
         Assert.Single(ByClass(root, "dock-popout"));
+        Assert.Single(ByClass(root, "dock-detach"));
         Assert.Single(ByClass(root, "dock-collapse"));
 
         // 再次点击 rail 收起，再点重新展开

@@ -482,6 +482,12 @@
                                                         <AppIcon Name="window-acrylic" Class="ic-xs" />
                                                     </div>
                                                 }
+                                                else if (CanDetachToolWindow(w))
+                                                {
+                                                    <div class="win-btn win-detach-btn win-detach-tool-btn" role="button" tabindex="0" title="@Store.T("window.detach.title")" aria-label="@Store.T("window.detach.title")" @onclick="() => OnDetachToolWindow(w)">
+                                                        <AppIcon Name="detach-window" Class="ic-xs" />
+                                                    </div>
+                                                }
                                                 <div class="win-btn" role="button" tabindex="0" title="@Store.T("window.float.title")" @onclick="() => OnFloatWindow(w.Id)">
                                                     <AppIcon Name="external" Class="ic-xs" />
                                                 </div>
@@ -532,6 +538,12 @@
                                             {
                                                 <div class="win-btn win-detach-btn" role="button" tabindex="0" title="@Store.T("window.detach.title")" aria-label="@Store.T("window.detach.title")" @onclick="() => OnDetachWindow(w.RefId)">
                                                     <AppIcon Name="window-acrylic" Class="ic-xs" />
+                                                </div>
+                                            }
+                                            else if (CanDetachToolWindow(w))
+                                            {
+                                                <div class="win-btn win-detach-btn win-detach-tool-btn" role="button" tabindex="0" title="@Store.T("window.detach.title")" aria-label="@Store.T("window.detach.title")" @onclick="() => OnDetachToolWindow(w)">
+                                                    <AppIcon Name="detach-window" Class="ic-xs" />
                                                 </div>
                                             }
                                             @if (!IsMaximizedWindow(w))
@@ -602,7 +614,7 @@
                     }
 
                     @* 右侧工具面板 *@
-                    @if (!Store.FocusMode.Value && Store.RightOpen.Value)
+                    @if (!Store.FocusMode.Value && Store.RightOpen.Value && !Store.IsToolDetached(Store.RightTool.Value))
                     {
                         <div @ref="_rightDockRef" class="right-dock">
                             <div class="dock-head">
@@ -613,6 +625,9 @@
                                 </div>
                                 <div class="dock-btn dock-popout" role="button" tabindex="0" title="@Store.T("dock.popout.title")" aria-label="@Store.T("dock.popout.title")" @onclick="() => Store.PopOutTool(Store.RightTool.Value)">
                                     <AppIcon Name="external" Class="ic-xs" />
+                                </div>
+                                <div class="dock-btn dock-detach" role="button" tabindex="0" title="@Store.T("dock.detach.title")" aria-label="@Store.T("dock.detach.title")" @onclick="() => Store.DetachTool(Store.RightTool.Value)">
+                                    <AppIcon Name="detach-window" Class="ic-xs" />
                                 </div>
                                 <div class="dock-btn dock-collapse" role="button" tabindex="0" title="@Store.T("dock.collapse.title")" aria-label="@Store.T("dock.collapse.title")" @onclick="Store.ToggleRight">
                                     <AppIcon Name="x" Class="ic-xs" />
@@ -654,11 +669,11 @@
                 </div>
 
                 @* 底部命令面板 *@
-                @if (!Store.FocusMode.Value && Store.BottomOpen.Value)
+                @if (!Store.FocusMode.Value && Store.BottomOpen.Value && !Store.IsToolDetached("terminal"))
                 {
                     <div @ref="_bottomDockRef" class="bottom-dock">
                         <div class="@BottomResizerClass()" role="separator" aria-orientation="horizontal" aria-label="@Store.T("resizer.bottom.aria")" title="@Store.T("resizer.bottom.title")" tabindex="0" @onpointerdown="OnBottomResizePointerDown" @onkeydown="OnBottomResizeKeyDown"></div>
-                        <TerminalPanel Store="Store" />
+                        <TerminalPanel Store="Store" ShowDetach="true" />
                     </div>
                 }
             </div>

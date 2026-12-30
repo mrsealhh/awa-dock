@@ -1693,6 +1693,20 @@ public partial class MainView
 
     void OnDetachWindow(string sessionId) => Store.DetachSession(sessionId);
 
+    bool CanDetachToolWindow(DockWindow w) =>
+        w.Kind != WindowKind.Chat && AppStore.TryGetToolId(w.Kind, out _);
+
+    void OnDetachToolWindow(DockWindow w)
+    {
+        if (w.Kind == WindowKind.Chat)
+        {
+            OnDetachWindow(w.RefId);
+            return;
+        }
+        if (AppStore.TryGetToolId(w.Kind, out string tool))
+            Store.DetachTool(tool);
+    }
+
     void OnTabClose(PointerEvent e, string id)
     {
         e.StopPropagation();
@@ -2114,8 +2128,9 @@ public partial class MainView
 
     string RailClass(RailItem r)
     {
-        bool active = r.Tool == "terminal" ? Store.BottomOpen.Value : (Store.RightOpen.Value && Store.RightTool.Value == r.Tool);
-        return "rail-btn" + (active ? " is-on" : "") + (r.Tool == "terminal" ? " rail-btn-bottom" : "");
+        bool detached = Store.IsToolDetached(r.Tool);
+        bool active = !detached && (r.Tool == "terminal" ? Store.BottomOpen.Value : (Store.RightOpen.Value && Store.RightTool.Value == r.Tool));
+        return "rail-btn" + (active ? " is-on" : "") + (detached ? " is-detached" : "") + (r.Tool == "terminal" ? " rail-btn-bottom" : "");
     }
 
     void OpenLink(string url)
@@ -2129,6 +2144,11 @@ public partial class MainView
 
     void OnRailClick(RailItem r)
     {
+        if (Store.IsToolDetached(r.Tool))
+        {
+            Store.ActivateDetachedTool(r.Tool);
+            return;
+        }
         if (r.Tool == "terminal") Store.ToggleBottom();
         else
         {
