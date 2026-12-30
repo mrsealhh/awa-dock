@@ -23,7 +23,11 @@ public sealed record UpdateRelease(
 }
 
 /// <summary>一次检查更新的结果；Supported=false 表示当前宿主不支持应用内更新。</summary>
-public sealed record UpdateCheckResult(bool Supported, bool HasUpdate, UpdateRelease? Release, string Message);
+public sealed record UpdateCheckResult(bool Supported, bool HasUpdate, UpdateRelease? Release, string Message)
+{
+    /// <summary>是否为临时性失败（网络 / 超时 / 限流等），后台可自动重试且不应清除已发现的更新。</summary>
+    public bool TransientFailure { get; init; }
+}
 
 /// <summary>下载并校验更新包的结果。</summary>
 public sealed record UpdateDownloadResult(bool Ok, string FilePath, string Sha256, string Message);

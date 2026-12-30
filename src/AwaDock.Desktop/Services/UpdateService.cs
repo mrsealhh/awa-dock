@@ -20,16 +20,23 @@ namespace AwaDock.Desktop.Services;
 public sealed class UpdateService
 {
     const string RepoApiLatest = "https://api.github.com/repos/mrsealhh/awa-dock/releases/latest";
-    const string ReleasesPage = "https://github.com/mrsealhh/awa-dock/releases";
+    const string ReleasesPage = UpdateFeed.ReleasesBaseUrl;
     const int CheckTimeoutSeconds = 20;
+    const int EnrichTimeoutSeconds = 8;
+
+    /// <summary>检查更新失败时的统一友好文案（可自动重试，不阻断已发现的新版本）。</summary>
+    public const string TransientFailureMessage = "暂时无法检查更新，将自动重试；也可前往 Releases 页面查看";
 
     static readonly HttpClient Http = CreateHttpClient();
 
     static HttpClient CreateHttpClient()
     {
+        // 默认自动跟随 301/302/307/308 重定向：releases/latest 会跳到 releases/tag/<tag>。
         var handler = new HttpClientHandler
         {
             AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate,
+            AllowAutoRedirect = true,
+            MaxAutomaticRedirections = 8,
         };
         var client = new HttpClient(handler) { Timeout = Timeout.InfiniteTimeSpan };
         return client;
@@ -46,56 +53,194 @@ public sealed class UpdateService
         return req;
     }
 
+    static HttpRequestMessage NewWebRequest(string url, string currentVersion, bool atom)
+    {
+        var req = new HttpRequestMessage(HttpMethod.Get, url);
+        req.Headers.TryAddWithoutValidation("User-Agent", UserAgent(currentVersion));
+        req.Headers.TryAddWithoutValidation("Accept", atom
+            ? "application/atom+xml, application/xml;q=0.9, text/xml;q=0.8, */*;q=0.5"
+            : "text/html, application/xhtml+xml, application/xml;q=0.9, */*;q=0.5");
+        return req;
+    }
+
+    static HttpRequestMessage NewApiRequest(string url, string currentVersion, string token)
+    {
+        var req = new HttpRequestMessage(HttpMethod.Get, url);
+        req.Headers.TryAddWithoutValidation("User-Agent", UserAgent(currentVersion));
+        req.Headers.TryAddWithoutValidation("Accept", "application/vnd.github+json");
+        req.Headers.TryAddWithoutValidation("X-GitHub-Api-Version", "2022-11-28");
+        if (!string.IsNullOrWhiteSpace(token))
+            req.Headers.TryAddWithoutValidation("Authorization", "Bearer " + token.Trim());
+        return req;
+    }
+
     // ---------------------------------------------------------------- check
 
+    /// <summary>
+    /// 默认通过 github.com/mrsealhh/awa-dock/releases/latest 的普通 HTTPS 重定向检测版本，
+    /// 不请求限流严格的 api.github.com；仅当环境变量 GITHUB_TOKEN / GH_TOKEN 非空时，
+    /// 才尝试 REST API 获取资产 digest 与说明，失败自动降级到网页路径。
+    /// </summary>
     public async Task<UpdateCheckResult> CheckForUpdatesAsync(string currentVersion, CancellationToken ct)
     {
         using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeoutCts.CancelAfter(TimeSpan.FromSeconds(CheckTimeoutSeconds));
+        var token = timeoutCts.Token;
         try
         {
-            using var req = NewRequest(RepoApiLatest, currentVersion, acceptJson: true);
-            using var resp = await Http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, timeoutCts.Token).ConfigureAwait(false);
-
-            if (resp.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.TooManyRequests)
+            string ghToken = ReadGitHubToken();
+            if (ghToken.Length > 0)
             {
-                return Fail("GitHub API 请求过于频繁（可能触发限流），请稍后重试或前往 Releases 页面下载");
-            }
-            if (!resp.IsSuccessStatusCode)
-            {
-                int code = (int)resp.StatusCode;
-                if (resp.StatusCode == HttpStatusCode.NotFound)
-                    return Fail("尚未发布可用的 GitHub Release，请稍后再试");
-                return Fail($"检查更新失败（HTTP {code}）");
+                var apiRelease = await TryCheckViaApiAsync(currentVersion, ghToken, token).ConfigureAwait(false);
+                if (apiRelease is not null)
+                    return BuildCheckResult(apiRelease, currentVersion);
             }
 
-            string json = await resp.Content.ReadAsStringAsync(timeoutCts.Token).ConfigureAwait(false);
-            if (!TryParseLatestRelease(json, out var release, out string parseError))
-                return Fail(parseError);
+            var webRelease = await TryCheckViaWebAsync(currentVersion, token).ConfigureAwait(false);
+            if (webRelease is null)
+                return TransientFail();
 
-            bool hasUpdate = UpdateLogic.IsNewer(release!.Version, currentVersion);
-            string message = hasUpdate ? $"发现新版本 v{release.Version}" : "已是最新版本";
-            return new UpdateCheckResult(true, hasUpdate, release, message);
+            return BuildCheckResult(webRelease, currentVersion);
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
-            return Fail("检查更新超时，请检查网络后重试");
+            return TransientFail();
         }
         catch (OperationCanceledException)
         {
-            return Fail("已取消检查更新");
+            return new UpdateCheckResult(true, false, null, "已取消检查更新");
         }
         catch (HttpRequestException)
         {
-            return Fail("无法连接 GitHub 更新服务器，请检查网络或代理设置");
+            return TransientFail();
         }
-        catch (Exception ex)
+        catch
         {
-            return Fail("检查更新失败：" + ex.Message);
+            return TransientFail();
         }
     }
 
-    static UpdateCheckResult Fail(string message) => new(true, false, null, message);
+    static string ReadGitHubToken()
+    {
+        string token = Environment.GetEnvironmentVariable("GITHUB_TOKEN") ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(token))
+            token = Environment.GetEnvironmentVariable("GH_TOKEN") ?? string.Empty;
+        return token.Trim();
+    }
+
+    static UpdateCheckResult BuildCheckResult(UpdateRelease release, string currentVersion)
+    {
+        bool hasUpdate = UpdateLogic.IsNewer(release.Version, currentVersion);
+        string message = hasUpdate ? $"发现新版本 v{release.Version}" : "已是最新版本";
+        return new UpdateCheckResult(true, hasUpdate, release, message);
+    }
+
+    static UpdateCheckResult TransientFail() =>
+        new(true, false, null, TransientFailureMessage) { TransientFailure = true };
+
+    /// <summary>仅在显式提供 token 时调用 GitHub REST API；任何失败都返回 null 交给网页路径。</summary>
+    async Task<UpdateRelease?> TryCheckViaApiAsync(string currentVersion, string token, CancellationToken outerToken)
+    {
+        try
+        {
+            using var apiCts = CancellationTokenSource.CreateLinkedTokenSource(outerToken);
+            apiCts.CancelAfter(TimeSpan.FromSeconds(EnrichTimeoutSeconds));
+            using var req = NewApiRequest(RepoApiLatest, currentVersion, token);
+            using var resp = await Http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, apiCts.Token).ConfigureAwait(false);
+            if (resp.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.TooManyRequests) return null;
+            if (!resp.IsSuccessStatusCode) return null;
+
+            string json = await resp.Content.ReadAsStringAsync(apiCts.Token).ConfigureAwait(false);
+            if (!TryParseLatestRelease(json, out var release, out _) || release is null) return null;
+            return MergeReleaseLinks(release);
+        }
+        catch (OperationCanceledException) when (outerToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    /// <summary>网页路径：跟随 releases/latest 的最终跳转地址解析 tag，并用 Atom feed 尽力补充说明。</summary>
+    async Task<UpdateRelease?> TryCheckViaWebAsync(string currentVersion, CancellationToken token)
+    {
+        try
+        {
+            using var req = NewWebRequest(UpdateFeed.LatestReleaseUrl, currentVersion, atom: false);
+            using var resp = await Http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(false);
+            if (!resp.IsSuccessStatusCode) return null;
+
+            string? finalUrl = resp.RequestMessage?.RequestUri?.ToString();
+            if (!UpdateFeed.TryParseReleaseTagFromUri(finalUrl, out string tag, out _))
+            {
+                string? location = resp.Headers.Location?.ToString();
+                if (!UpdateFeed.TryParseReleaseTagFromUri(location, out tag, out _)) return null;
+            }
+            var release = UpdateFeed.BuildReleaseFromTag(tag);
+            if (release is null) return null;
+
+            var enriched = await TryEnrichFromAtomAsync(release).ConfigureAwait(false);
+            return enriched ?? release;
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    /// <summary>从 releases.atom 补充标题、发布说明与发布时间；失败或无匹配项时返回 null，不影响版本检测。</summary>
+    async Task<UpdateRelease?> TryEnrichFromAtomAsync(UpdateRelease release)
+    {
+        try
+        {
+            using var atomCts = new CancellationTokenSource(TimeSpan.FromSeconds(EnrichTimeoutSeconds));
+            using var req = NewWebRequest(UpdateFeed.AtomFeedUrl, release.Version, atom: true);
+            using var resp = await Http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, atomCts.Token).ConfigureAwait(false);
+            if (!resp.IsSuccessStatusCode) return null;
+            string atom = await resp.Content.ReadAsStringAsync(atomCts.Token).ConfigureAwait(false);
+            if (!UpdateFeed.TryParseAtomFeed(atom, out var items)) return null;
+            foreach (var item in items)
+            {
+                bool sameTag = string.Equals(item.TagName, release.TagName, StringComparison.OrdinalIgnoreCase);
+                bool sameVersion = string.Equals(UpdateLogic.NormalizeVersion(item.TagName), release.Version, StringComparison.OrdinalIgnoreCase);
+                if (!sameTag && !sameVersion) continue;
+                return release with
+                {
+                    Title = string.IsNullOrWhiteSpace(item.Title) ? release.Title : item.Title,
+                    Notes = item.Notes,
+                    PublishedAt = item.PublishedAt,
+                };
+            }
+            return null;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    /// <summary>API 返回缺少链接或资产时，用固定仓库与 tag 的标准地址补齐，确保下载与校验仍可用。</summary>
+    static UpdateRelease MergeReleaseLinks(UpdateRelease release)
+    {
+        var fallback = UpdateFeed.BuildReleaseFromTag(release.TagName);
+        if (fallback is null) return release;
+        return release with
+        {
+            Version = string.IsNullOrWhiteSpace(release.Version) ? fallback.Version : release.Version,
+            TagName = string.IsNullOrWhiteSpace(release.TagName) ? fallback.TagName : release.TagName,
+            Title = string.IsNullOrWhiteSpace(release.Title) ? fallback.Title : release.Title,
+            HtmlUrl = UpdateLogic.IsHttpsUrl(release.HtmlUrl) ? release.HtmlUrl : fallback.HtmlUrl,
+            ExeUrl = UpdateLogic.IsHttpsUrl(release.ExeUrl) ? release.ExeUrl : fallback.ExeUrl,
+            ChecksumsUrl = UpdateLogic.IsHttpsUrl(release.ChecksumsUrl) ? release.ChecksumsUrl : fallback.ChecksumsUrl,
+        };
+    }
 
     static bool TryParseLatestRelease(string json, out UpdateRelease? release, out string error)
     {

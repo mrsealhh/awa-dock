@@ -94,6 +94,19 @@ public sealed class AutoUpdateTests
         return store;
     }
 
+    static AppStore NewAutoStore(FakeUpdateHost host, PreferencesStore? prefs = null, int autoDelayMs = 0, int retryMs = 20, int pollMs = 600_000)
+    {
+        var store = new AppStore
+        {
+            SkipDemoDelay = true,
+            UpdateAutoCheckDelayMs = autoDelayMs,
+            UpdateRetryBaseDelayMs = retryMs,
+            UpdateAutoPollIntervalMs = pollMs,
+        };
+        store.AttachPreferences(prefs ?? new MemoryPreferencesStore(), host);
+        return store;
+    }
+
     static async Task WaitUntil(Func<bool> condition, int timeoutMs = 2000)
     {
         var sw = Stopwatch.StartNew();
@@ -484,6 +497,269 @@ public sealed class AutoUpdateTests
         Assert.Equal(0, host.CheckCalls);
     }
 
+    [Fact]
+    public async Task TransientFailure_KeepsExistingUpdateAvailable_AndShowsFriendlyMessage()
+    {
+        var host = new FakeUpdateHost { CheckResult = new(true, true, Release(), "发现新版本 v1.3.0") };
+        var store = NewStore(host);
+        try
+        {
+            await store.CheckForUpdatesAsync(true);
+            Assert.NotNull(store.UpdateAvailable.Value);
+            store.Toast.Value = string.Empty;
+
+            host.CheckResult = new UpdateCheckResult(true, false, null, AppStore.UpdateTransientFailureMessage) { TransientFailure = true };
+            await store.CheckForUpdatesAsync(false);
+            Assert.NotNull(store.UpdateAvailable.Value);
+            Assert.Equal("1.3.0", store.UpdateAvailable.Value!.Version);
+            Assert.Equal(AppStore.UpdateTransientFailureMessage, store.UpdateMessage.Value);
+            Assert.Equal(string.Empty, store.Toast.Value); // 自动重试失败不弹 Toast
+            Assert.True(store.UpdateBannerVisible);
+
+            await store.CheckForUpdatesAsync(true);
+            Assert.NotNull(store.UpdateAvailable.Value);
+            Assert.Equal(AppStore.UpdateTransientFailureMessage, store.Toast.Value);
+            Assert.Equal("warn", store.ToastKind.Value);
+        }
+        finally { store.Dispose(); }
+    }
+
+    [Fact]
+    public async Task TransientFailure_WithoutAvailable_LeavesNullUpdate()
+    {
+        var host = new FakeUpdateHost
+        {
+            CheckResult = new UpdateCheckResult(true, false, null, AppStore.UpdateTransientFailureMessage) { TransientFailure = true },
+        };
+        var store = NewStore(host);
+        try
+        {
+            await store.CheckForUpdatesAsync(true);
+            Assert.Null(store.UpdateAvailable.Value);
+            Assert.Equal(AppStore.UpdateTransientFailureMessage, store.UpdateMessage.Value);
+            Assert.False(store.UpdateBannerVisible);
+        }
+        finally { store.Dispose(); }
+    }
+
+    [Fact]
+    public async Task AutoCheck_RetriesAfterTransientFailure_ThenFindsUpdate()
+    {
+        int calls = 0;
+        var host = new FakeUpdateHost
+        {
+            CheckHandler = _ =>
+            {
+                int n = Interlocked.Increment(ref calls);
+                if (n <= 2)
+                    return Task.FromResult(new UpdateCheckResult(true, false, null, AppStore.UpdateTransientFailureMessage) { TransientFailure = true });
+                return Task.FromResult(new UpdateCheckResult(true, true, Release(), "发现新版本 v1.3.0"));
+            },
+        };
+        var store = NewAutoStore(host, autoDelayMs: 0, retryMs: 20, pollMs: 600_000);
+        try
+        {
+            await WaitUntil(() => host.CheckCalls >= 3 && store.UpdateAvailable.Value is not null && !store.UpdateChecking.Value, 4000);
+            Assert.Equal("1.3.0", store.UpdateAvailable.Value!.Version);
+            Assert.Equal("发现新版本 v1.3.0", store.UpdateMessage.Value);
+            Assert.Equal("发现新版本 v1.3.0", store.Toast.Value);
+            Assert.True(store.UpdateBannerVisible);
+        }
+        finally { store.Dispose(); }
+    }
+
+    [Fact]
+    public async Task AutoCheck_PollsPeriodicallyAfterSuccess()
+    {
+        var host = new FakeUpdateHost { CheckResult = new(true, false, null, "已是最新版本") };
+        var store = NewAutoStore(host, autoDelayMs: 0, retryMs: 10, pollMs: 25);
+        try
+        {
+            await WaitUntil(() => host.CheckCalls >= 3, 4000);
+            Assert.Equal(string.Empty, store.Toast.Value);
+            Assert.Null(store.UpdateAvailable.Value);
+        }
+        finally { store.Dispose(); }
+    }
+
+    [Fact]
+    public async Task AutoCheck_DisabledStopsLoop_ReenableReschedules()
+    {
+        var host = new FakeUpdateHost { CheckResult = new(true, false, null, "已是最新版本") };
+        var store = NewAutoStore(host, autoDelayMs: 0, retryMs: 10, pollMs: 20);
+        try
+        {
+            await WaitUntil(() => host.CheckCalls >= 1 && !store.UpdateChecking.Value, 3000);
+            store.SetUpdateAutoCheck(false);
+            await WaitUntil(() => !store.UpdateChecking.Value, 2000);
+            int callsAfterDisable = host.CheckCalls;
+            await Task.Delay(120);
+            Assert.Equal(callsAfterDisable, host.CheckCalls);
+
+            store.SetUpdateAutoCheck(true);
+            await WaitUntil(() => host.CheckCalls > callsAfterDisable, 3000);
+            Assert.True(host.CheckCalls > callsAfterDisable);
+        }
+        finally { store.Dispose(); }
+    }
+
+    [Fact]
+    public async Task AutoCheck_DisposeStopsLoop_WithoutThrowing()
+    {
+        var host = new FakeUpdateHost { CheckResult = new(true, false, null, "已是最新版本") };
+        var store = NewAutoStore(host, autoDelayMs: 0, retryMs: 10, pollMs: 20);
+        await WaitUntil(() => host.CheckCalls >= 2 && !store.UpdateChecking.Value, 3000);
+        store.Dispose();
+        int calls = host.CheckCalls;
+        await Task.Delay(100);
+        Assert.Equal(calls, host.CheckCalls);
+        Assert.False(store.UpdateChecking.Value);
+    }
+
+    [Fact]
+    public async Task AutoCheck_BusyWhenCheckingInProgress_SkipsGracefully()
+    {
+        var gate = new TaskCompletionSource<UpdateCheckResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var host = new FakeUpdateHost { CheckHandler = _ => gate.Task };
+        var store = NewAutoStore(host, autoDelayMs: 0, retryMs: 10, pollMs: 20);
+        try
+        {
+            await WaitUntil(() => host.CheckCalls == 1 && store.UpdateChecking.Value, 3000);
+            await store.CheckForUpdatesAsync(false);
+            Assert.Equal(1, host.CheckCalls);
+            Assert.True(store.UpdateChecking.Value);
+            Assert.Equal(string.Empty, store.UpdateMessage.Value);
+
+            gate.SetResult(new UpdateCheckResult(true, false, null, "已是最新版本"));
+            await WaitUntil(() => !store.UpdateChecking.Value && store.UpdateMessage.Value == "已是最新版本", 3000);
+        }
+        finally { store.Dispose(); }
+    }
+
+    [Fact]
+    public async Task AutoCheck_FreshWithoutPreferences_DoesNotStartLoop()
+    {
+        var host = new FakeUpdateHost();
+        var store = new AppStore
+        {
+            SkipDemoDelay = true,
+            UpdateAutoCheckDelayMs = 0,
+            UpdateRetryBaseDelayMs = 10,
+            UpdateAutoPollIntervalMs = 15,
+        };
+        store.AttachPreferences(null, host);
+        try
+        {
+            await Task.Delay(80);
+            Assert.Equal(0, host.CheckCalls);
+            Assert.False(store.UpdateChecking.Value);
+        }
+        finally { store.Dispose(); }
+    }
+
+    [Fact]
+    public async Task AutoCheck_TickDuringManualCheck_SkipsBusyWithoutFailure()
+    {
+        var gate = new TaskCompletionSource<UpdateCheckResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var host = new FakeUpdateHost { CheckHandler = _ => gate.Task };
+        var store = NewAutoStore(host, autoDelayMs: 40, retryMs: 15, pollMs: 600_000);
+        try
+        {
+            var manual = store.CheckForUpdatesAsync(true);
+            await WaitUntil(() => host.CheckCalls == 1 && store.UpdateChecking.Value, 3000);
+            await Task.Delay(90); // 后台 tick 在手动检查进行中触发，应走 busy 分支
+            Assert.Equal(1, host.CheckCalls);
+            Assert.True(store.UpdateChecking.Value);
+            Assert.Equal("正在检查更新…", store.UpdateMessage.Value);
+
+            gate.SetResult(new UpdateCheckResult(true, true, Release(), "发现新版本 v1.3.0"));
+            await manual;
+            Assert.NotNull(store.UpdateAvailable.Value);
+            Assert.Equal("发现新版本 v1.3.0", store.UpdateMessage.Value);
+        }
+        finally { store.Dispose(); }
+    }
+
+    [Fact]
+    public void Banner_DismissPersistsAndNewTagReappears()
+    {
+        var prefs = new MemoryPreferencesStore();
+        var host = new FakeUpdateHost();
+        var store = NewStore(host, prefs);
+        AppStore? store2 = null;
+        try
+        {
+            Assert.False(store.UpdateBannerVisible);
+            store.UpdateAvailable.Value = Release();
+            Assert.True(store.UpdateBannerVisible);
+
+            store.DismissUpdateBanner();
+            Assert.False(store.UpdateBannerVisible);
+            Assert.Equal("v1.3.0", store.UpdateBannerDismissedTag.Value);
+            Assert.Equal("v1.3.0", prefs.GetString(AppStore.PrefUpdateBanner, ""));
+
+            store.UpdateAvailable.Value = Release("1.4.0", "v1.4.0", "AwaDock 1.4.0");
+            Assert.True(store.UpdateBannerVisible); // 不同 tag 自动重新显示
+
+            // 重建 Store 后仍记住已关闭的 tag
+            store2 = NewStore(new FakeUpdateHost(), prefs);
+            Assert.Equal("v1.3.0", store2.UpdateBannerDismissedTag.Value);
+            store2.UpdateAvailable.Value = Release();
+            Assert.False(store2.UpdateBannerVisible);
+            store2.UpdateAvailable.Value = Release("1.4.0", "v1.4.0", "AwaDock 1.4.0");
+            Assert.True(store2.UpdateBannerVisible);
+
+            store.ShowUpdateBanner();
+            Assert.Equal(string.Empty, store.UpdateBannerDismissedTag.Value);
+            Assert.Equal(string.Empty, prefs.GetString(AppStore.PrefUpdateBanner, ""));
+        }
+        finally
+        {
+            store.Dispose();
+            store2?.Dispose();
+        }
+    }
+
+    [Fact]
+    public async Task Banner_SkipVersionHidesBanner()
+    {
+        var host = new FakeUpdateHost { CheckResult = new(true, true, Release(), "发现新版本 v1.3.0") };
+        var store = NewStore(host);
+        try
+        {
+            await store.CheckForUpdatesAsync(true);
+            Assert.True(store.UpdateBannerVisible);
+            store.SkipUpdateVersion();
+            Assert.False(store.UpdateBannerVisible);
+            Assert.Null(store.UpdateAvailable.Value);
+
+            await store.CheckForUpdatesAsync(false);
+            Assert.Null(store.UpdateAvailable.Value);
+            Assert.False(store.UpdateBannerVisible);
+        }
+        finally { store.Dispose(); }
+    }
+
+    [Fact]
+    public async Task Banner_NewVersionAfterAutoCheck_ReappearsEvenIfOldDismissed()
+    {
+        var host = new FakeUpdateHost { CheckResult = new(true, true, Release(), "发现新版本 v1.3.0") };
+        var store = NewStore(host);
+        try
+        {
+            await store.CheckForUpdatesAsync(false);
+            Assert.True(store.UpdateBannerVisible);
+            store.DismissUpdateBanner();
+            Assert.False(store.UpdateBannerVisible);
+
+            host.CheckResult = new(true, true, Release("1.4.0", "v1.4.0", "AwaDock 1.4.0"), "发现新版本 v1.4.0");
+            await store.CheckForUpdatesAsync(false);
+            Assert.True(store.UpdateBannerVisible);
+            Assert.Equal("1.4.0", store.UpdateAvailable.Value!.Version);
+        }
+        finally { store.Dispose(); }
+    }
+
     // ---------------------------------------------------------------- UI
 
     static IEnumerable<Element> All(Element root)
@@ -518,9 +794,137 @@ public sealed class AutoUpdateTests
         return (root, store);
     }
 
+    static (UIRoot Root, AppStore Store) MountMain(FakeUpdateHost host, PreferencesStore? prefs = null)
+    {
+        var store = NewStore(host, prefs);
+        var root = new UIRoot();
+        root.Mount(new MainView { Store = store });
+        Frames(root);
+        return (root, store);
+    }
+
     static void Frames(UIRoot root, int count = 3)
     {
         for (int i = 0; i < count; i++) root.RunFrame();
+    }
+
+    [Fact]
+    public async Task BannerUi_ShowsWhenUpdateAvailable_DismissHidesAndPersists()
+    {
+        var prefs = new MemoryPreferencesStore();
+        var host = new FakeUpdateHost { CheckResult = new(true, true, Release(), "发现新版本 v1.3.0") };
+        var (root, store) = MountMain(host, prefs);
+        try
+        {
+            Assert.Empty(All(root.RootElement).Where(e => e.Classes.Contains("update-banner")));
+
+            await store.CheckForUpdatesAsync(true);
+            Frames(root);
+            var banner = Assert.Single(All(root.RootElement).Where(e => e.Classes.Contains("update-banner")));
+            string text = TreeText(banner);
+            Assert.Contains("发现新版本 v1.3.0", text);
+            Assert.Contains("一键下载并重启安装", text);
+            Assert.Contains("一键更新并重启", text);
+            Assert.Contains("查看详情", text);
+            Assert.Contains("稍后", text);
+
+            var dismiss = Assert.Single(All(banner).Where(e => e.Classes.Contains("update-banner-dismiss")));
+            Assert.True(root.Input.DispatchClick(dismiss));
+            Frames(root);
+            Assert.Empty(All(root.RootElement).Where(e => e.Classes.Contains("update-banner")));
+            Assert.False(store.UpdateBannerVisible);
+            Assert.Equal("v1.3.0", prefs.GetString(AppStore.PrefUpdateBanner, ""));
+        }
+        finally { store.Dispose(); }
+
+        // 重新挂载仍记住已关闭的 tag：手动恢复 UpdateAvailable 也不显示横幅
+        var (root2, store2) = MountMain(new FakeUpdateHost(), prefs);
+        try
+        {
+            store2.UpdateAvailable.Value = Release();
+            Frames(root2);
+            Assert.Empty(All(root2.RootElement).Where(e => e.Classes.Contains("update-banner")));
+        }
+        finally { store2.Dispose(); }
+    }
+
+    [Fact]
+    public async Task BannerUi_PrimaryAction_DownloadsAndRestarts()
+    {
+        var host = new FakeUpdateHost { ApplyResult = true };
+        var (root, store) = MountMain(host);
+        try
+        {
+            store.UpdateAvailable.Value = Release();
+            Frames(root);
+            var primary = Assert.Single(All(root.RootElement).Where(e => e.Classes.Contains("update-banner-primary")));
+            Assert.True(root.Input.DispatchClick(primary));
+            await WaitUntil(() => host.ExitCalled);
+            Frames(root);
+            Assert.Equal(1, host.DownloadCalls);
+            Assert.Equal(1, host.ApplyCalls);
+            Assert.Equal(host.DownloadResult.FilePath, host.AppliedPath);
+        }
+        finally { store.Dispose(); }
+    }
+
+    [Fact]
+    public async Task BannerUi_ReadyPath_InstallsWithoutRedownload()
+    {
+        var host = new FakeUpdateHost { ApplyResult = true };
+        var (root, store) = MountMain(host);
+        try
+        {
+            store.UpdateAvailable.Value = Release();
+            store.UpdateReadyPath.Value = host.DownloadResult.FilePath;
+            Frames(root);
+            var banner = Assert.Single(All(root.RootElement).Where(e => e.Classes.Contains("update-banner")));
+            Assert.Contains("重启并安装", TreeText(banner));
+            var primary = Assert.Single(All(banner).Where(e => e.Classes.Contains("update-banner-primary")));
+            Assert.True(root.Input.DispatchClick(primary));
+            await WaitUntil(() => host.ExitCalled);
+            Assert.Equal(0, host.DownloadCalls);
+            Assert.Equal(1, host.ApplyCalls);
+        }
+        finally { store.Dispose(); }
+    }
+
+    [Fact]
+    public void BannerUi_DetailsOpensSettingsUpdateTab()
+    {
+        var host = new FakeUpdateHost();
+        var (root, store) = MountMain(host);
+        try
+        {
+            store.UpdateAvailable.Value = Release();
+            Frames(root);
+            var details = Assert.Single(All(root.RootElement).Where(e => e.Classes.Contains("update-banner-details")));
+            Assert.True(root.Input.DispatchClick(details));
+            Frames(root);
+            Assert.Equal("settings", store.Dialog.Value);
+            var activeTab = Assert.Single(All(root.RootElement).Where(e => e.Classes.Contains("settings-tab") && e.Classes.Contains("is-active")));
+            Assert.Contains("软件更新", TreeText(activeTab));
+            string text = TreeText(root.RootElement);
+            Assert.Contains("AwaDock v" + AppStore.AppVersion, text);
+            Assert.Contains("检查更新", text);
+        }
+        finally { store.Dispose(); }
+    }
+
+    [Fact]
+    public void BannerUi_BrowserDemo_NoBanner()
+    {
+        var store = new AppStore { SkipDemoDelay = true };
+        store.AttachPreferences(new MemoryPreferencesStore(), new DemoHostServices("Headless"));
+        try
+        {
+            var root = new UIRoot();
+            root.Mount(new MainView { Store = store });
+            Frames(root);
+            Assert.Empty(All(root.RootElement).Where(e => e.Classes.Contains("update-banner")));
+            Assert.False(store.UpdateBannerVisible);
+        }
+        finally { store.Dispose(); }
     }
 
     [Fact]
@@ -533,7 +937,8 @@ public sealed class AutoUpdateTests
             string initial = TreeText(root.RootElement);
             Assert.Contains("软件更新", initial);
             Assert.Contains("AwaDock v" + AppStore.AppVersion, initial);
-            Assert.Contains("启动时自动检查更新", initial);
+            Assert.Contains("后台自动检查更新", initial);
+            Assert.Contains("无需登录 GitHub API", initial);
             Assert.Contains("检查更新", initial);
 
             await store.CheckForUpdatesAsync(true);
@@ -618,7 +1023,7 @@ public sealed class AutoUpdateTests
             Assert.Contains("软件更新", text);
             Assert.Contains("浏览器端不支持应用内更新", text);
             Assert.Contains("前往 Releases", text);
-            Assert.DoesNotContain("启动时自动检查更新", text);
+            Assert.DoesNotContain("后台自动检查更新", text);
         }
         finally { store.Dispose(); }
     }

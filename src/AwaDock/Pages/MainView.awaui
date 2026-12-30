@@ -86,7 +86,41 @@
             </div>
         </div>
 
-        @* ══════════════════════════ 主体 ══════════════════════════ *@
+                @* ══════════════════════════ 全局更新横幅（v2.7） ══════════════════════════ *@
+        @if (Store.UpdateBannerVisible && Store.UpdateAvailable.Value is { } bannerRelease)
+        {
+            <div class="update-banner" role="status" aria-live="polite" aria-label="@Store.FormatT("update.banner.aria", bannerRelease.Version)">
+                <span class="update-banner-ico"><AppIcon Name="refresh" Class="ic-sm" /></span>
+                <div class="update-banner-copy">
+                    <text class="update-banner-title">@Store.FormatT("update.banner.title", bannerRelease.Version)</text>
+                    <text class="update-banner-sub">@Store.T("update.banner.sub")</text>
+                </div>
+                <div class="update-banner-actions">
+                    @if (Store.UpdateReadyPath.Value.Length > 0)
+                    {
+                        <div class="@("update-banner-btn update-banner-primary" + (Store.UpdateInstalling.Value ? " is-busy" : ""))" role="button" tabindex="0" title="@Store.T("settings.update.install.title")" aria-label="@Store.T("update.banner.install")" aria-disabled="@(Store.UpdateInstalling.Value ? "true" : "false")" @onclick="() => Store.InstallUpdateAsync()">
+                            <AppIcon Name="@(Store.UpdateInstalling.Value ? "loader" : "refresh")" Class="ic-xs" />
+                            <text>@(Store.UpdateInstalling.Value ? Store.T("settings.update.installing") : Store.T("update.banner.install"))</text>
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="@("update-banner-btn update-banner-primary" + (Store.UpdateDownloading.Value ? " is-busy" : ""))" role="button" tabindex="0" title="@Store.T("settings.update.download.title")" aria-label="@Store.T("update.banner.action")" aria-disabled="@(Store.UpdateDownloading.Value ? "true" : "false")" @onclick="() => Store.UpdateAndRestartAsync()">
+                            <AppIcon Name="@(Store.UpdateDownloading.Value ? "loader" : "refresh")" Class="ic-xs" />
+                            <text>@(Store.UpdateDownloading.Value ? Store.T("settings.update.downloading") : Store.T("update.banner.action"))</text>
+                        </div>
+                    }
+                    <div class="update-banner-btn update-banner-details" role="button" tabindex="0" title="@Store.T("update.banner.details.title")" aria-label="@Store.T("update.banner.details")" @onclick="OpenSettingsUpdate">
+                        <text>@Store.T("update.banner.details")</text>
+                    </div>
+                    <div class="update-banner-btn update-banner-dismiss" role="button" tabindex="0" title="@Store.T("update.banner.later.title")" aria-label="@Store.T("update.banner.later")" @onclick="Store.DismissUpdateBanner">
+                        <text>@Store.T("update.banner.later")</text>
+                    </div>
+                </div>
+            </div>
+        }
+
+@* ══════════════════════════ 主体 ══════════════════════════ *@
         <div class="workbody">
 
             @* ───────────── 左侧栏：项目 / 会话 ───────────── *@
