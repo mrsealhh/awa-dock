@@ -25,8 +25,9 @@
 </p>
 
 > **Windows 便携版（NativeAOT 单文件，约 22 MB，免安装）**：<https://github.com/mrsealhh/awa-dock/releases/latest/download/AwaDock.exe><br/>
-> **在线演示（浏览器 WebAssembly 离线演示，免安装）**：<https://mrsealhh.github.io/awa-dock/><br/>
-> **Agent Hub 深色演示直达**：<https://mrsealhh.github.io/awa-dock/?dark=1&tool=agents&fresh=1><br/>
+> **产品首页（Windows 便携版、特性与截图）**：<https://mrsealhh.github.io/awa-dock/><br/>
+> **在线演示（浏览器 WebAssembly 离线演示，免安装）**：<https://mrsealhh.github.io/awa-dock/app/><br/>
+> **Agent Hub 深色演示直达**：<https://mrsealhh.github.io/awa-dock/app/?dark=1&tool=agents&fresh=1><br/>
 > 当前版本：**v2.7.0** · [更新记录](CHANGELOG.md)
 
 ![AwaDock 桌面端 · 浅色主界面](docs/assets/screenshot-light-main.png)

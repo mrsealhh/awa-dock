@@ -21,7 +21,8 @@ public sealed partial class AppStore : IDisposable
 {
     public const string AppVersion = "2.7.0";
     public const string RepoUrl = "https://github.com/mrsealhh/awa-dock";
-    public const string PagesUrl = "https://mrsealhh.github.io/awa-dock/";
+    public const string SiteUrl = "https://mrsealhh.github.io/awa-dock/";
+    public const string PagesUrl = "https://mrsealhh.github.io/awa-dock/app/";
     public const string AwaUiUrl = "https://awaui.com";
 
     const string PrefDark = "awadock.dark.v1";
