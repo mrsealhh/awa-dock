@@ -7,7 +7,7 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>disable</ImplicitUsings>
     <ApplicationIcon>..\..\assets\app.ico</ApplicationIcon>
-    <Version>2.7.0</Version>
+    <Version>2.8.0</Version>
     <Product>AwaDock</Product>
     <AssemblyTitle>AwaDock · AI Coding Agent 工作台</AssemblyTitle>
     <IsAotCompatible>true</IsAotCompatible>

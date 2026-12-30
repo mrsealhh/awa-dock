@@ -1,5 +1,40 @@
 ﻿# Changelog
 
+## v2.8.0 — 2026-12-30
+
+### 内存与缓存压榨（针对多开常驻内存）
+- ACP 连接池默认从 8 条 / 空闲 15 分钟收紧为 **3 条 / 90 秒**，新增 20 秒后台扫描、LRU 容量淘汰与活跃连接保护；`TrimAcpConnections` 可立即回收空闲连接，释放时清理 Timer/连接字典/事件订阅。
+- 新增 `AppStore.Memory`：`TrimDormantSessionMemory(60)` 在保存、切会话、关窗口、切工作区等安全时机裁剪休眠会话内存历史并同步 `HiddenItemsCount`，不丢持久化数据；`TrimSessionMemory(160)` 可手动裁剪空闲非运行会话；`TrimMemoryCaches()` 清理会话消息、编辑器历史/搜索匹配、图片/文档预览、终端多余行、工作区搜索/时间旅行缓存与空闲 ACP 连接，返回释放摘要并记录脱敏诊断日志；幂等、不影响运行中会话/持久化会话/草稿/项目/凭据。
+- 编辑器撤销历史预算从 100 步 / 8 MB 降到 **60 步 / 2 MB**，关闭/切换标签、外部重载、放弃编辑、切换工作区及时释放；交互式终端输出缓冲 **3000 → 1500 行**。
+- 诊断面板新增「内存与缓存」卡片（托管内存、会话、消息、标签、预览占用摘要）与「立即释放缓存」按钮，补齐中英文文案与测试。
+
+### 聊天渲染窗口化与长工具折叠
+- 新增 Core `ChatViewWindow`：聊天面板默认只渲染最近 60 条消息，顶部「显示更早的 N 条消息」按 60 条分批加载并保持滚动锚点；切换/重开会话重置窗口；流式追加保持最新窗口；隐藏消息仍完整保存在 Store 中，不影响持久化/搜索/分叉/导出。
+- 工具输入/输出超过 1200 字符或 16 行默认折叠为前 800 字符/12 行预览并显示「展开全部（共 N 字符）/ 收起」，按 item/字段独立维护，流式增长保持状态，避免长输出撑爆 DOM。
+- 追加 `content-visibility` 离屏渲染提示与精简样式。
+
+### 布局自由度：面板缩放、专注模式与紧凑密度
+- 左侧栏（默认 272px，220–420px）、右侧工具面板（默认 348px，280–560px）、底部终端（默认 236px，120–520px）支持拖拽 `.sidebar-resizer` / `.right-resizer` / `.bottom-resizer`、键盘方向键微调、Shift 加速、Home/双击恢复默认、Esc/pointercancel 取消；尺寸通过 `awadock.layout.*` 持久化并接入「重置界面偏好」。
+- 新增专注模式 `FocusMode`：标题栏 `.focus-toggle`、状态栏退出胶囊、命令面板 `view.focus` 一键隐藏侧栏/右栏/底部；不改写底层开合状态，Esc（无弹窗且无输入聚焦）退出并完整恢复。
+- 新增紧凑密度 `CompactMode`（`awadock.ui.compact.v1`）：设置外观页标准/紧凑选项、命令面板 `view.compact`、设置搜索项、`.dock-root.is-compact` 压缩标题栏/侧栏/消息/面板/状态栏间距字号。
+
+### 右侧工具自由弹出与顶栏修复
+- `WindowKind` 追加 `Files` / `Extensions` / `Tools`（保持旧枚举与 JSON 兼容）；`PopOutTool` 覆盖全部 8 个右侧工具，WindowBody 渲染对应面板；右侧 dock 头所有工具显示 `.dock-popout` 按钮，支持拖出 dock 头成为浮窗，可自由拖动/停靠/吸附/最大化/最小化/关闭/撤销重做/持久化。
+- 修复顶栏「整理」按钮被压缩成竖排：`.layout-btn` / `.layout-btn-arrange` 强制 `white-space: nowrap`、`min-width: max-content`，窄屏横向滚动且文字不换行。
+- 左侧栏顶部新增明显收起按钮 `.side-collapse-btn`，侧栏折叠后 `.sidebar-toggle` 高亮并带 `aria-expanded`；右 dock 收起按钮增加 `.dock-collapse` 标记与本地化 title。
+
+### 文件树与预览性能
+- 新增 `AppStore.FileCache`：按文件列表引用+筛选词缓存 `WorkspaceFileTree`、按树+展开集合缓存可见行，重复读取返回同一实例；刷新/文件变更/移动/展开/筛选/切换工作区自动失效；暴露 `FileTreeBuildCount`/`FileVisibleRowsBuildCount` 供测试。
+- 桌面宿主 `ListWorkspaceFilesCore` 改用 `DirectoryInfo.EnumerateFileSystemInfos` 单次枚举 + 相对路径前缀迭代栈，避免逐文件 `GetAttributes`/`FileInfo`/`GetRelativePath`；扩展忽略 `.venv`、`__pycache__`、`vendor`、`Pods`、`coverage` 等常见依赖/缓存目录；`ReadWorkspaceFileCore` 单次打开有界读取 512KB。
+- 点击文件立即创建选中 loading 标签并展示加载态；`LocatedLines`/`MetaLine` 增加扫描缓存；移动选择器复用树缓存，大文本预览与拖拽交互不再反复拆分/重建。
+
+### 产品推广首页与站点结构
+- 新增 `site/` 产品首页（`index.html`/`site.css`/`site.js`/`site/assets`）：仿 Awaf 风格的深色渐变/网格/玻璃卡片设计，含粘性 Nav、Hero、指标条、8 项核心能力、4 步工作流、v2.8 更新、截图画廊、架构对比、下载双卡、FAQ、Footer、SEO/OG/JSON-LD、移动端菜单与 reduced-motion 支持；无外部 CDN 依赖。
+- `scripts/deploy-browser.ps1` 改为 gh-pages 根发布推广首页、`/app/` 发布 WebAssembly 体验；`AppStore.SiteUrl` 指向首页、`PagesUrl` 指向 `/app/`；浏览器入口相对路径验证通过；README 同步首页与 `/app/` 链接。
+
+### 验证
+- 合计 **1110 core + 526 headless UI = 1636 条全部通过**；Localization 词条 1652 条中英对齐；版本号升至 v2.8.0。
+
 ## v2.7.0 — 2026-12-30
 
 ### 更新检查免限流与自动通知

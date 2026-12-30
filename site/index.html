@@ -314,6 +314,13 @@
             <p>在设置或命令面板中切换「标准 / 紧凑」密度，同步压缩标题栏、侧栏、消息卡片与状态栏的间距和字号，同一块屏幕容纳更多上下文，拖动边界仍可自由调整尺寸。</p>
           </div>
         </div>
+        <div class="step">
+          <div class="step-num">6</div>
+          <div>
+            <h3>全工具自由弹出与文件树加速</h3>
+            <p>右侧 Files / Extensions / Tools 等全部面板均可弹出或拖出为可停靠浮窗；文件目录树缓存与更快的目录扫描/预览读取让大项目浏览更顺滑，顶栏「整理」按钮不再换行挤压。</p>
+          </div>
+        </div>
         <div class="callout"><b>质量与边界：</b>v2.8 继续以 <b>1500+</b> 自动化测试回归；缓存释放只清理内存中的视图缓存与空闲连接，不会删除磁盘上的会话、项目与凭据。完整变更以 <a href="https://github.com/mrsealhh/awa-dock/blob/main/CHANGELOG.md" target="_blank" rel="noopener">CHANGELOG</a> 为准。</div>
         <div class="update-cta">
           <a class="btn primary" href="https://github.com/mrsealhh/awa-dock/releases/latest/download/AwaDock.exe">
@@ -552,7 +559,7 @@
       </details>
       <details class="faq-item reveal">
         <summary>同时开多个 Agent 会话，内存占用会失控吗？</summary>
-        <p>AwaDock 一直针对多会话场景做内存约束：会话只保留最近 60 条消息并裁剪超长文本，ACP 连接最多缓存 8 条、空闲 15 分钟按 LRU 回收，编辑器历史与草稿均有上限。v2.8 进一步引入聊天消息窗口化、长工具输出折叠，以及诊断面板中的「内存与缓存」摘要与「立即释放缓存」按钮，可手动收缩会话消息、编辑历史、预览、终端输出与空闲连接等内存缓存；释放缓存不会删除磁盘上的会话或文件。</p>
+        <p>AwaDock 针对多会话场景做了持续的内存约束：休眠会话裁剪到最近 60 条消息并保持持久化一致；v2.8 将 ACP 连接池收紧为最多 3 条、空闲 90 秒按 LRU 回收，编辑器撤销历史降到 60 步 / 2 MB，终端输出缓冲限制为 1500 行。配合聊天消息窗口化、长工具输出折叠，以及诊断面板中的「内存与缓存」摘要与「立即释放缓存」按钮，可进一步手动收缩会话消息、编辑历史、预览、终端输出与空闲连接等内存缓存；释放缓存不会删除磁盘上的会话、项目或文件。</p>
       </details>
     </div>
   </section>
