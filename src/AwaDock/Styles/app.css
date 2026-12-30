@@ -13453,3 +13453,96 @@ html, body { background: #111112; }
 .dock-root .recovery-action.recovery-dismiss {
   background: transparent;
 }
+/* v2.7 update resilience: global update banner */
+.dock-root .update-banner {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 16px;
+  background: linear-gradient(90deg, var(--accent-soft), var(--surface) 70%);
+  border-bottom: 1px solid var(--line-2);
+  color: var(--ink);
+  position: relative;
+  z-index: 19;
+}
+.dock-root .update-banner-ico {
+  width: 28px;
+  height: 28px;
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  color: var(--accent);
+  background: var(--panel);
+  border: 1px solid var(--accent-line, var(--line-2));
+}
+.dock-root .update-banner-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.dock-root .update-banner-title {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.dock-root .update-banner-sub {
+  font-size: 11px;
+  color: var(--ink-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.dock-root .update-banner-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+}
+.dock-root .update-banner-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid var(--line-2);
+  background: var(--panel);
+  color: var(--ink-2);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  user-select: none;
+}
+.dock-root .update-banner-btn:hover {
+  background: var(--panel-2);
+  color: var(--ink);
+}
+.dock-root .update-banner-btn.update-banner-primary {
+  border-color: var(--accent-line, var(--accent));
+  background: var(--accent);
+  color: var(--accent-ink, #fff);
+}
+.dock-root .update-banner-btn.update-banner-primary:hover {
+  filter: brightness(1.06);
+}
+.dock-root .update-banner-btn.update-banner-dismiss {
+  background: transparent;
+}
+.dock-root .update-banner-btn.is-busy {
+  opacity: 0.55;
+  cursor: progress;
+  pointer-events: none;
+}
+@media (max-width: 720px) {
+  .dock-root .update-banner-sub { display: none; }
+  .dock-root .update-banner-btn { padding: 0 8px; }
+}
