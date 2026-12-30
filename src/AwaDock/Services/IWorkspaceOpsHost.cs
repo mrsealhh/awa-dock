@@ -97,4 +97,12 @@ public interface IWorkspaceFolderOpsHost
 
     /// <summary>把工作区文件移动到目标目录（targetFolder 为空表示工作区根目录）；拒绝覆盖已存在目标。</summary>
     Task<WorkspaceFileOpResult> MoveWorkspaceFileAsync(string workspace, string relativePath, string targetFolder, CancellationToken ct);
+
+    /// <summary>
+    /// 把工作区文件夹移动到目标目录（targetFolder 为空表示工作区根目录）；
+    /// 拒绝移动到自身或自身后代、覆盖已存在目标、忽略目录、越界与符号链接 / 重解析点。
+    /// 提供默认实现以兼容未实现该能力的旧宿主。
+    /// </summary>
+    Task<WorkspaceFileOpResult> MoveWorkspaceFolderAsync(string workspace, string relativePath, string targetFolder, CancellationToken ct) =>
+        Task.FromResult(new WorkspaceFileOpResult(false, string.Empty, string.Empty, "当前宿主不支持移动文件夹"));
 }

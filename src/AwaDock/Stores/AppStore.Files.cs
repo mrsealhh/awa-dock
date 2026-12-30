@@ -1531,6 +1531,11 @@ public sealed partial class AppStore
         }
         string fileName = fileDisplay.Contains('/') ? fileDisplay[(fileDisplay.LastIndexOf('/') + 1)..] : fileDisplay;
         string destination = folderDisplay.Length == 0 ? fileName : folderDisplay + "/" + fileName;
+        if (PathEquals(WorkspaceOperations.ParentDisplayPath(fileDisplay), folderDisplay))
+        {
+            FailFileOp(T("files.err.fileAlreadyInFolder"));
+            return false;
+        }
         if (OpenFileTabs.Value.Any(t => t.IsSaving && PathEquals(t.RelativePath, fileDisplay)))
         {
             FailFileOp(T("files.err.saving"));
@@ -1568,6 +1573,80 @@ public sealed partial class AppStore
         {
             if (_disposed) return false;
             FailFileOp(FormatT("files.err.moveFileFailedDetail", string.IsNullOrWhiteSpace(ex.Message) ? T("files.err.unknown") : ex.Message));
+            return false;
+        }
+        finally
+        {
+            if (!_disposed) FileOpBusy.Value = false;
+        }
+    }
+
+    /// <summary>把工作区文件夹移动到目标目录（targetFolder 为空表示根目录）；保留标签草稿与会话状态并同步路径。</summary>
+    public async Task<bool> MoveWorkspaceFolderAsync(string relativePath, string targetFolder)
+    {
+        if (_disposed) return false;
+        if (FileOpBusy.Value) return false;
+        FileOpError.Value = string.Empty;
+        if (_host is not IWorkspaceFolderOpsHost ops)
+        {
+            ReportWorkspaceFolderOpsUnsupported();
+            return false;
+        }
+        string ws = Workspace.Value ?? string.Empty;
+        string pathError = WorkspaceOperations.ValidateMoveFolderPath(
+            ws,
+            relativePath,
+            targetFolder,
+            out string folderDisplay,
+            out string targetDisplay,
+            out _,
+            out string destinationDisplay,
+            out _);
+        if (pathError.Length > 0)
+        {
+            FailFileOp(pathError);
+            return false;
+        }
+        if (OpenFileTabs.Value.Any(t => t.IsSaving && WorkspaceOperations.IsPathWithinOrEqual(t.RelativePath, folderDisplay)))
+        {
+            FailFileOp(T("files.err.saving"));
+            return false;
+        }
+        if (PathExistsInList(destinationDisplay)
+            || OpenFileTabs.Value.Any(t => WorkspaceOperations.IsPathWithinOrEqual(t.RelativePath, destinationDisplay)))
+        {
+            FailFileOp(FormatT("files.err.targetExists", destinationDisplay));
+            return false;
+        }
+        FileOpBusy.Value = true;
+        try
+        {
+            var result = await ops.MoveWorkspaceFolderAsync(ws, folderDisplay, targetDisplay, CancellationToken.None).ConfigureAwait(false);
+            if (_disposed) return false;
+            if (result is null || !result.Ok)
+            {
+                FailFileOp(result is null || string.IsNullOrWhiteSpace(result.Error) ? T("files.err.moveFolderFailed") : result.Error);
+                return false;
+            }
+            string moved = CoreWorkspace.ToDisplayPath(!string.IsNullOrEmpty(result.RelativePath) ? result.RelativePath : destinationDisplay);
+            if (moved.Length == 0) moved = destinationDisplay;
+            string previous = CoreWorkspace.ToDisplayPath(!string.IsNullOrEmpty(result.OldRelativePath) ? result.OldRelativePath : folderDisplay);
+            if (previous.Length == 0) previous = folderDisplay;
+            // 仅在宿主成功后一次性更新本地树与标签，失败 / 冲突时不存在半更新状态。
+            RenameEntriesForPrefix(previous, moved);
+            RemapFolderPrefixSets(previous, moved);
+            ExpandFolderChain(moved, includeSelf: true);
+            RenameTabsForPathPrefix(previous, moved);
+            SelectedFolderPath.Value = moved;
+            PendingFilePath.Value = string.Empty;
+            FileOpError.Value = string.Empty;
+            ShowToast(FormatT("files.toast.folderMoved", moved), "ok");
+            return true;
+        }
+        catch (Exception ex)
+        {
+            if (_disposed) return false;
+            FailFileOp(FormatT("files.err.moveFolderFailedDetail", string.IsNullOrWhiteSpace(ex.Message) ? T("files.err.unknown") : ex.Message));
             return false;
         }
         finally

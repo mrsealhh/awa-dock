@@ -312,6 +312,62 @@ public sealed partial class DemoHostServices : IWorkspaceOpsHost, IWorkspaceFold
         }
     }
 
+    public Task<WorkspaceFileOpResult> MoveWorkspaceFolderAsync(string workspace, string relativePath, string targetFolder, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        string root = string.IsNullOrWhiteSpace(workspace) ? DefaultWorkspace : workspace;
+        string pathError = WorkspaceOperations.ValidateMoveFolderPath(
+            root,
+            relativePath,
+            targetFolder,
+            out string folderDisplay,
+            out string targetDisplay,
+            out _,
+            out string destinationDisplay,
+            out _);
+        if (pathError.Length > 0)
+            return Task.FromResult(new WorkspaceFileOpResult(false, destinationDisplay.Length > 0 ? destinationDisplay : folderDisplay, folderDisplay, pathError));
+
+        lock (_demoFileGate)
+        {
+            if (DemoPathExistsLocked(folderDisplay))
+                return Task.FromResult(new WorkspaceFileOpResult(false, destinationDisplay, folderDisplay, "只能移动文件夹，不支持文件"));
+            if (!DemoFolderExistsLocked(folderDisplay))
+                return Task.FromResult(new WorkspaceFileOpResult(false, destinationDisplay, folderDisplay, "文件夹不存在或已被移除：" + folderDisplay));
+            if (targetDisplay.Length > 0 && (!DemoFolderExistsLocked(targetDisplay) || DemoPathExistsLocked(targetDisplay)))
+                return Task.FromResult(new WorkspaceFileOpResult(false, destinationDisplay, folderDisplay, "目标文件夹不存在：" + targetDisplay));
+            if (DemoPathExistsLocked(destinationDisplay) || DemoFolderExistsLocked(destinationDisplay))
+                return Task.FromResult(new WorkspaceFileOpResult(false, destinationDisplay, folderDisplay, "目标已存在：" + destinationDisplay));
+
+            var movedFiles = new List<(string NewPath, byte[] Bytes)>();
+            foreach (string path in DemoAllPaths())
+            {
+                if (!WorkspaceOperations.IsPathWithinOrEqual(path, folderDisplay)) continue;
+                byte[] bytes = ReadDemoBytesForOpLocked(path, out _, out bool exists);
+                if (!exists) continue;
+                movedFiles.Add((WorkspaceOperations.ReplacePathPrefix(path, folderDisplay, destinationDisplay), bytes));
+            }
+            foreach (string path in DemoAllPaths())
+            {
+                if (!WorkspaceOperations.IsPathWithinOrEqual(path, folderDisplay)) continue;
+                RemoveDemoFileLocked(path);
+            }
+            foreach (var moved in movedFiles)
+                AddDemoFileLocked(moved.NewPath, moved.Bytes);
+
+            var movedFolders = new List<string>();
+            foreach (string folder in _demoFolders)
+            {
+                if (WorkspaceOperations.IsPathWithinOrEqual(folder, folderDisplay))
+                    movedFolders.Add(WorkspaceOperations.ReplacePathPrefix(folder, folderDisplay, destinationDisplay));
+            }
+            _demoFolders.RemoveWhere(f => WorkspaceOperations.IsPathWithinOrEqual(f, folderDisplay));
+            foreach (string folder in movedFolders) _demoFolders.Add(folder);
+            if (movedFolders.Count == 0 && movedFiles.Count == 0) _demoFolders.Add(destinationDisplay);
+            return Task.FromResult(new WorkspaceFileOpResult(true, destinationDisplay, folderDisplay, string.Empty));
+        }
+    }
+
     public Task<WorkspaceFileOpResult> MoveWorkspaceFileAsync(string workspace, string relativePath, string targetFolder, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
