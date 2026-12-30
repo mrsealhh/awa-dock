@@ -341,62 +341,71 @@ public sealed partial class DesktopHostServices : IHostServices, IAcpConnectionC
         if (!Directory.Exists(root)) return Array.Empty<WorkspaceFileEntry>();
 
         var files = new List<WorkspaceFileEntry>();
-        var stack = new Stack<(string Dir, int Depth)>();
-        stack.Push((root, 0));
+        var stack = new Stack<(DirectoryInfo Dir, int Depth, string RelPrefix)>();
+        stack.Push((new DirectoryInfo(root), 0, string.Empty));
+        var options = new EnumerationOptions
+        {
+            RecurseSubdirectories = false,
+            IgnoreInaccessible = true,
+            AttributesToSkip = 0,
+            ReturnSpecialDirectories = false,
+        };
         while (stack.Count > 0 && files.Count < WorkspaceFiles.MaxFiles)
         {
             ct.ThrowIfCancellationRequested();
-            var (dir, depth) = stack.Pop();
-            IEnumerable<string> entries;
+            var (dir, depth, relPrefix) = stack.Pop();
             try
             {
-                entries = Directory.EnumerateFileSystemEntries(dir);
-            }
-            catch (Exception ex) when (ex is UnauthorizedAccessException or DirectoryNotFoundException or IOException or PathTooLongException or System.Security.SecurityException)
-            {
-                continue;
-            }
-            try
-            {
-                foreach (string path in entries)
+                foreach (FileSystemInfo info in dir.EnumerateFileSystemInfos("*", options))
                 {
                     if (files.Count >= WorkspaceFiles.MaxFiles) break;
                     ct.ThrowIfCancellationRequested();
-                    string name = Path.GetFileName(path);
-                    if (name.Length == 0) continue;
-                    FileAttributes attrs;
                     try
                     {
-                        attrs = File.GetAttributes(path);
-                    }
-                    catch
-                    {
-                        continue;
-                    }
-                    if ((attrs & FileAttributes.Directory) != 0)
-                    {
-                        if (WorkspaceFiles.IsIgnoredDirectory(name)) continue;
+                        string name = info.Name;
+                        if (string.IsNullOrEmpty(name)) continue;
+                        FileAttributes attrs = info.Attributes;
+                        // 符号链接 / 目录联接可能指向工作区外部，直接跳过。
                         if ((attrs & FileAttributes.ReparsePoint) != 0) continue;
-                        if (depth >= WorkspaceFiles.MaxDepth) continue;
-                        stack.Push((path, depth + 1));
-                        continue;
+                        if ((attrs & FileAttributes.Directory) != 0)
+                        {
+                            if (WorkspaceFiles.IsIgnoredDirectory(name)) continue;
+                            if (depth >= WorkspaceFiles.MaxDepth) continue;
+                            string childPrefix = relPrefix.Length == 0 ? name : relPrefix + "/" + name;
+                            var childDir = info as DirectoryInfo ?? new DirectoryInfo(info.FullName);
+                            stack.Push((childDir, depth + 1, childPrefix));
+                            continue;
+                        }
+                        long size = 0;
+                        try
+                        {
+                            if (info is FileInfo fi) size = fi.Length;
+                            else size = new FileInfo(info.FullName).Length;
+                        }
+                        catch
+                        {
+                            // 文件在枚举后消失 / 无权限读取长度时按 0 处理，仍保留条目。
+                        }
+                        string rel = relPrefix.Length == 0 ? name : relPrefix + "/" + name;
+                        files.Add(new WorkspaceFileEntry(rel, name, false, size, WorkspaceFiles.LanguageFor(rel)));
                     }
-                    // 符号链接可能指向工作区外部，直接跳过。
-                    if ((attrs & FileAttributes.ReparsePoint) != 0) continue;
-                    long size = 0;
-                    try
+                    catch (OperationCanceledException)
                     {
-                        size = new FileInfo(path).Length;
+                        throw;
                     }
                     catch
                     {
+                        // 单个条目元数据不可访问时跳过，不影响同目录其他条目。
                     }
-                    string rel = Path.GetRelativePath(root, path).Replace('\\', '/');
-                    files.Add(new WorkspaceFileEntry(rel, name, false, size, WorkspaceFiles.LanguageFor(rel)));
                 }
+            }
+            catch (OperationCanceledException)
+            {
+                throw;
             }
             catch (Exception ex) when (ex is UnauthorizedAccessException or DirectoryNotFoundException or IOException or PathTooLongException or System.Security.SecurityException)
             {
+                // 不可访问目录跳过。
             }
         }
         files.Sort((a, b) =>
@@ -416,26 +425,19 @@ public sealed partial class DesktopHostServices : IHostServices, IAcpConnectionC
             return new WorkspaceFileContent(display, string.Empty, language, 0, false, false, "无效的文件路径");
         try
         {
-            if (!File.Exists(full))
-            {
-                string msg = Directory.Exists(full) ? "这是一个文件夹，无法预览" : "文件不存在或已被移除";
-                return new WorkspaceFileContent(display, string.Empty, language, 0, false, false, msg);
-            }
-            var info = new FileInfo(full);
-            long size = info.Length;
+            // 一次打开文件即可取得长度并做有界读取，避免 Exists / FileInfo / 再次打开的多余系统调用。
+            using var fs = new FileStream(full, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 4096, FileOptions.SequentialScan);
+            long size = fs.Length;
             bool truncated = size > WorkspaceFiles.MaxPreviewBytes;
             int want = (int)Math.Min(size, WorkspaceFiles.MaxPreviewBytes);
-            byte[] buffer = new byte[want];
+            byte[] buffer = want > 0 ? new byte[want] : Array.Empty<byte>();
             int total = 0;
-            using (var fs = new FileStream(full, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 4096, FileOptions.SequentialScan))
+            while (total < buffer.Length)
             {
-                while (total < buffer.Length)
-                {
-                    ct.ThrowIfCancellationRequested();
-                    int n = fs.Read(buffer, total, buffer.Length - total);
-                    if (n <= 0) break;
-                    total += n;
-                }
+                ct.ThrowIfCancellationRequested();
+                int n = fs.Read(buffer, total, buffer.Length - total);
+                if (n <= 0) break;
+                total += n;
             }
             if (total != buffer.Length) Array.Resize(ref buffer, total);
             return WorkspaceFiles.CreateContent(display, buffer, truncated, Math.Max(size, total));
@@ -444,8 +446,17 @@ public sealed partial class DesktopHostServices : IHostServices, IAcpConnectionC
         {
             throw;
         }
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+        {
+            string msg = Directory.Exists(full) ? "这是一个文件夹，无法预览" : "文件不存在或已被移除";
+            return new WorkspaceFileContent(display, string.Empty, language, 0, false, false, msg);
+        }
         catch (Exception ex)
         {
+            if (Directory.Exists(full))
+                return new WorkspaceFileContent(display, string.Empty, language, 0, false, false, "这是一个文件夹，无法预览");
+            if (!File.Exists(full))
+                return new WorkspaceFileContent(display, string.Empty, language, 0, false, false, "文件不存在或已被移除");
             return new WorkspaceFileContent(display, string.Empty, language, 0, false, false, ex.Message);
         }
     }

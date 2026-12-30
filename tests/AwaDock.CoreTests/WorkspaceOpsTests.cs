@@ -47,6 +47,9 @@ public sealed class WorkspaceOpsTests
     [InlineData("node_modules/pkg/index.js")]
     [InlineData(".git/config")]
     [InlineData("dist/app.js")]
+    [InlineData(".venv/lib.py")]
+    [InlineData("coverage/report.txt")]
+    [InlineData("vendor/dep.go")]
     public void ValidateNewFilePath_RejectsIgnoredDirectories(string relativePath)
     {
         string err = WorkspaceOperations.ValidateNewFilePath(Root, relativePath, out _, out string full);

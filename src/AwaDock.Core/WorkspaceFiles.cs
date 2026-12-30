@@ -62,6 +62,13 @@ public static class WorkspaceFiles
         "bin", "obj", "node_modules",
         "dist", "build", "artifacts", "packages",
         "TestResults", ".next", "out", "target",
+        // 语言 / 工具链依赖、虚拟环境与各类构建缓存目录
+        ".venv", "venv", "__pycache__",
+        ".pytest_cache", ".mypy_cache", ".ruff_cache", ".tox",
+        ".turbo", ".cache", ".gradle", ".mvn",
+        "vendor", "Pods", "DerivedData",
+        "coverage", ".nyc_output",
+        ".nuxt", ".svelte-kit", ".angular", ".parcel-cache",
     };
 
     static readonly UTF8Encoding StrictUtf8 = new(false, true);

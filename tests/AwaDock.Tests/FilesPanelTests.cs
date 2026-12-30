@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Linq;
 using System.Text;
 using System.Threading;
@@ -25,6 +26,7 @@ public sealed class FilesPanelTests
         public int ListCalls;
         public int ReadCalls;
         public Func<string, CancellationToken, Task<IReadOnlyList<WorkspaceFileEntry>>>? ListHandler;
+        public Func<string, CancellationToken, Task<WorkspaceFileContent>>? ReadHandler;
 
         public string HostName => _inner.HostName;
         public bool CanRunProcesses => _inner.CanRunProcesses;
@@ -51,6 +53,7 @@ public sealed class FilesPanelTests
         public Task<WorkspaceFileContent> ReadWorkspaceFileAsync(string workspace, string relativePath, CancellationToken ct)
         {
             Interlocked.Increment(ref ReadCalls);
+            if (ReadHandler is not null) return ReadHandler(relativePath, ct);
             if (Contents.TryGetValue(relativePath, out var content))
                 return Task.FromResult(content);
             return Task.FromResult(new WorkspaceFileContent(relativePath, string.Empty, WorkspaceFiles.LanguageFor(relativePath), 0, false, false, "未找到文件：" + relativePath));
@@ -75,6 +78,14 @@ public sealed class FilesPanelTests
     static void Frames(UIRoot root, int count = 3)
     {
         for (int i = 0; i < count; i++) root.RunFrame();
+    }
+
+    static void WaitUntil(Func<bool> condition, int timeoutMs = 4000)
+    {
+        var sw = Stopwatch.StartNew();
+        while (!condition() && sw.ElapsedMilliseconds < timeoutMs)
+            Thread.Sleep(10);
+        Assert.True(condition(), "condition not met within timeout");
     }
 
     static IEnumerable<Element> All(Element root)
@@ -319,6 +330,46 @@ public sealed class FilesPanelTests
         await store.EnsureWorkspaceFilesLoadedAsync(force: true);
         Assert.Equal(2, Volatile.Read(ref calls));
         Assert.Single(store.WorkspaceFiles.Value);
+    }
+
+    [Fact]
+    public void FilesPanel_ClickFile_ShowsLoadingTabImmediately_ThenAppliesAsyncContent()
+    {
+        var gate = new TaskCompletionSource<WorkspaceFileContent>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var host = new FakeFilesHost
+        {
+            ReadHandler = (path, ct) => path == "slow.txt" ? gate.Task : Task.FromResult(
+                new WorkspaceFileContent(path, string.Empty, WorkspaceFiles.LanguageFor(path), 0, false, false, "未找到文件：" + path)),
+        };
+        host.Entries.Add(new WorkspaceFileEntry("slow.txt", "slow.txt", false, 14, "Text"));
+        host.Entries.Add(new WorkspaceFileEntry("other.txt", "other.txt", false, 5, "Text"));
+
+        var (root, store, _) = Mount(host, ["--tool", "files"]);
+        Assert.Equal(2, ByClass(root, "files-row").Count);
+
+        // 点击文件后不等读取完成：立即出现选中标签 / loading 占位状态。
+        Assert.True(Click(root, RowWith(root, "slow.txt")));
+        Assert.Equal("slow.txt", store.SelectedFilePath.Value);
+        Assert.True(store.FileContentLoading.Value);
+        Assert.Null(store.SelectedFileContent.Value);
+        var loadingTab = Assert.Single(store.OpenFileTabs.Value);
+        Assert.True(loadingTab.IsLoading);
+        Assert.Equal("slow.txt", loadingTab.RelativePath);
+        Assert.Equal(loadingTab.Id, store.ActiveTabId.Value);
+        Assert.Contains("正在读取文件内容…", TreeText(root));
+        Assert.Contains("is-active", RowWith(root, "slow.txt").Classes);
+
+        // 延迟读取完成后再应用内容到该标签与当前预览。
+        gate.SetResult(new WorkspaceFileContent("slow.txt", "loaded content", "Text", 14, false, false, string.Empty));
+        WaitUntil(() => !store.FileContentLoading.Value && store.SelectedFileContent.Value is not null);
+        Frames(root, 3);
+        Assert.False(store.FileContentLoading.Value);
+        Assert.Equal("loaded content", store.SelectedFileContent.Value!.Text);
+        Assert.False(Assert.Single(store.OpenFileTabs.Value).IsLoading);
+        Assert.DoesNotContain("正在读取文件内容…", TreeText(root));
+        Assert.Contains("loaded content", TreeText(root));
+        Assert.Equal(2, ByClass(root, "files-row").Count);
+        Assert.Equal(1, host.ListCalls);
     }
 
     [Fact]
