@@ -1,0 +1,185 @@
+@namespace AwaDock.Components
+@using AwaDock.Core
+
+<div class="@RootClass()">
+    <div class="app-frame detached-frame">
+        <div class="titlebar detached-titlebar" @onpointerdown="OnTitlebarPointerDown">
+            <div class="detached-brand">
+                <div class="brand-mark"><AppIcon Name="logo" Class="brand-logo" /></div>
+                <div class="detached-title-copy">
+                    <text class="detached-title">@ToolTitle()</text>
+                    <div class="detached-subline">
+                        <span class="detached-tool-badge"><AppIcon Name="@ToolIcon()" Class="ic-xs" /></span>
+                        <text class="detached-status">@Store.T("detached.tool.window")</text>
+                    </div>
+                </div>
+            </div>
+            <div class="titlebar-grow"></div>
+            <div class="detached-actions" role="group" aria-label="@Store.T("window.chrome.controls")">
+                <div class="detached-title-btn detached-btn-reattach" role="button" tabindex="0" title="@Store.T("detached.reattach.title")" aria-label="@Store.T("detached.reattach.title")" @onclick="OnReattach">
+                    <AppIcon Name="dock" Class="ic-sm" />
+                    <text class="detached-reattach-label">@Store.T("detached.reattach")</text>
+                </div>
+                <div class="detached-title-btn detached-btn-min" role="button" tabindex="0" title="@Store.T("window.chrome.minimize")" aria-label="@Store.T("window.chrome.minimize")" @onclick="OnMinimize">
+                    <AppIcon Name="minus" Class="ic-sm" />
+                </div>
+                <div class="detached-title-btn detached-btn-max" role="button" tabindex="0" title="@(Maximized.Value ? Store.T("window.chrome.restore") : Store.T("window.chrome.maximize"))" aria-label="@(Maximized.Value ? Store.T("window.chrome.restore") : Store.T("window.chrome.maximize"))" @onclick="OnToggleMaximize">
+                    <AppIcon Name="@(Maximized.Value ? "restore" : "maximize")" Class="ic-sm" />
+                </div>
+                <div class="detached-title-btn detached-title-close" role="button" tabindex="0" title="@Store.T("window.chrome.close")" aria-label="@Store.T("window.chrome.close")" @onclick="OnClose">
+                    <AppIcon Name="x" Class="ic-sm" />
+                </div>
+            </div>
+        </div>
+        <div class="detached-session-body detached-tool-body">
+            @if (!ToolExists())
+            {
+                <div class="detached-session-missing detached-tool-missing">
+                    <AppIcon Name="alert" Class="ic-lg" />
+                    <text>@Store.T("detached.tool.missing")</text>
+                </div>
+            }
+            else if (Tool == "changes")
+            {
+                <ChangesPanel Store="Store" />
+            }
+            else if (Tool == "git")
+            {
+                <GitPanel Store="Store" />
+            }
+            else if (Tool == "files")
+            {
+                <FilesPanel Store="Store" />
+            }
+            else if (Tool == "agents")
+            {
+                <AgentsPanel Store="Store" />
+            }
+            else if (Tool == "extensions")
+            {
+                <ExtensionsPanel Store="Store" />
+            }
+            else if (Tool == "tools")
+            {
+                <ToolHubPanel Store="Store" />
+            }
+            else if (Tool == "usage")
+            {
+                <UsagePanel Store="Store" />
+            }
+            else if (Tool == "terminal")
+            {
+                <TerminalPanel Store="Store" />
+            }
+            else
+            {
+                <div class="detached-session-missing detached-tool-missing">
+                    <AppIcon Name="alert" Class="ic-lg" />
+                    <text>@Store.T("detached.tool.missing")</text>
+                </div>
+            }
+        </div>
+    </div>
+</div>
+
+@code {
+    public AppStore Store { get; set; } = null!;
+    public string Tool { get; set; } = string.Empty;
+    public State<bool> Maximized { get; } = new(false);
+
+    public Action? DragMoveRequested { get; set; }
+    public Action? ToggleMaximizeRequested { get; set; }
+    public Action? MinimizeRequested { get; set; }
+    public Action? CloseRequested { get; set; }
+    public Action? ReattachRequested { get; set; }
+
+    long _lastTitlebarClickTick;
+    double _lastTitlebarClickX, _lastTitlebarClickY;
+
+    bool ToolExists() => AppStore.TryGetToolWindow(Tool, out _, out _, out _);
+
+    string RootClass() =>
+        "dock-root detached-session-root detached-tool-root"
+        + (Store.Dark.Value ? " dark" : string.Empty)
+        + (Store.CompactMode.Value ? " is-compact" : string.Empty)
+        + " win-style-" + AppStore.NormalizeWindowStyle(Store.WindowStyle.Value)
+        + (Store.WindowGlassActive.Value ? " window-glass" : string.Empty)
+        + (Maximized.Value ? " is-maximized" : string.Empty)
+        + (ToolExists() ? " detached-tool-" + Tool : " detached-tool-missing-root");
+
+    string ToolTitle() => ToolExists() ? Store.ToolWindowTitle(Tool) : Store.T("detached.tool.missing");
+
+    string ToolIcon() => Store.ToolWindowIcon(Tool);
+
+    bool IsTitlebarInteractiveTarget(Element? target)
+    {
+        var cur = target;
+        while (cur is not null)
+        {
+            if (cur.Classes.Contains("detached-title-btn") ||
+                cur.Classes.Contains("detached-actions"))
+                return true;
+            if (cur.Classes.Contains("detached-titlebar")) break;
+            cur = cur.Parent;
+        }
+        return false;
+    }
+
+    void OnTitlebarPointerDown(PointerEvent e)
+    {
+        if ((e.Button & PointerButtons.Left) == 0) return;
+        if (IsTitlebarInteractiveTarget(e.Target)) return;
+        long now = Environment.TickCount64;
+        bool doubleClick = e.ClickCount >= 2 ||
+            (now - _lastTitlebarClickTick <= 500 &&
+             Math.Abs(e.Position.X - _lastTitlebarClickX) <= 6 &&
+             Math.Abs(e.Position.Y - _lastTitlebarClickY) <= 6);
+        if (doubleClick)
+        {
+            _lastTitlebarClickTick = 0;
+            e.PreventDefault();
+            OnToggleMaximize();
+            return;
+        }
+        _lastTitlebarClickTick = now;
+        _lastTitlebarClickX = e.Position.X;
+        _lastTitlebarClickY = e.Position.Y;
+        e.PreventDefault();
+        if (DragMoveRequested is not null)
+        {
+            DragMoveRequested();
+            return;
+        }
+        try { Root?.Host?.TopLevel?.BeginDragMove(); } catch { }
+    }
+
+    void OnReattach()
+    {
+        if (ReattachRequested is not null) ReattachRequested();
+        else Store.ReattachTool(Tool);
+    }
+
+    void OnClose()
+    {
+        if (CloseRequested is not null) CloseRequested();
+        else Store.CloseDetachedTool(Tool);
+    }
+
+    void OnMinimize()
+    {
+        if (MinimizeRequested is not null) MinimizeRequested();
+        else
+        {
+            try { Root?.Host?.TopLevel?.Minimize(); } catch { }
+        }
+    }
+
+    void OnToggleMaximize()
+    {
+        if (ToggleMaximizeRequested is not null) ToggleMaximizeRequested();
+        else
+        {
+            try { Root?.Host?.TopLevel?.ToggleMaximize(); } catch { }
+        }
+    }
+}

@@ -12,7 +12,7 @@ using AwAUI.UI;
 namespace AwaDock.Services;
 
 /// <summary>
-/// Desktop 会话独立 OS 窗口宿主：使用 AwAUI 多窗口 API 为每个 sessionId 创建单例顶层 Window。
+/// Desktop 会话 / 工具独立 OS 窗口宿主：使用 AwAUI 多窗口 API 为每个 sessionId / tool 创建单例顶层 Window。
 /// 窗口为无边框 / 可缩放 / 任务栏独立项，自绘标题栏通过 Window.BeginDragMove 拖拽，
 /// 边缘缩放复用 <see cref="WindowResizeHitTest"/> + Window.NonClientHitTest。
 /// 仅在存在多窗口 Application 时工作；Headless / Browser 由 NullSessionWindowHost 降级。
@@ -23,15 +23,21 @@ public sealed class AwAuiSessionWindowHost : ISessionWindowHost, IDisposable
     public const double DefaultHeight = 760d;
     public const double DefaultMinWidth = 520d;
     public const double DefaultMinHeight = 480d;
+    public const double ToolDefaultWidth = 760d;
+    public const double ToolDefaultHeight = 760d;
+    public const double ToolTerminalWidth = 860d;
+    public const double ToolTerminalHeight = 540d;
+    public const double ToolMinWidth = 520d;
+    public const double ToolMinHeight = 420d;
     const double CornerRadius = 10d;
     const double CascadeStep = 28d;
     const double GridOffset = 72d;
 
     sealed class Entry
     {
-        public required string SessionId { get; init; }
+        public required string Key { get; init; }
         public required Window Window { get; init; }
-        public required DetachedSessionWindow Content { get; init; }
+        public required State<bool> Maximized { get; init; }
         public required AppStore Store { get; init; }
         public required Action<Window> ClosedHandler { get; init; }
         public required Action<Window> StateChangedHandler { get; init; }
@@ -49,6 +55,10 @@ public sealed class AwAuiSessionWindowHost : ISessionWindowHost, IDisposable
     {
         _platform = platform;
     }
+
+    static string SessionKey(string sessionId) => "session:" + sessionId;
+
+    static string ToolKey(string tool) => "tool:" + tool;
 
     public bool IsSupported
     {
@@ -70,7 +80,18 @@ public sealed class AwAuiSessionWindowHost : ISessionWindowHost, IDisposable
     public bool IsOpen(string sessionId)
     {
         if (_disposed || string.IsNullOrEmpty(sessionId)) return false;
-        if (!_windows.TryGetValue(sessionId, out var entry)) return false;
+        return IsEntryOpen(SessionKey(sessionId));
+    }
+
+    public bool IsToolOpen(string tool)
+    {
+        if (_disposed || string.IsNullOrEmpty(tool)) return false;
+        return IsEntryOpen(ToolKey(tool));
+    }
+
+    bool IsEntryOpen(string key)
+    {
+        if (!_windows.TryGetValue(key, out var entry)) return false;
         try { return !entry.Window.IsClosed; }
         catch { return false; }
     }
@@ -82,17 +103,18 @@ public sealed class AwAuiSessionWindowHost : ISessionWindowHost, IDisposable
         var session = store.Session(sessionId);
         if (session is null) return false;
 
-        if (_windows.TryGetValue(sessionId, out var existing))
+        string key = SessionKey(sessionId);
+        if (_windows.TryGetValue(key, out var existing))
         {
             if (IsOpen(sessionId))
             {
                 BringToFront(existing.Window);
                 return true;
             }
-            FinalizeEntry(existing, notifyStore: false);
+            FinalizeEntry(existing);
         }
 
-        var placement = ComputePlacement(store);
+        var placement = ComputePlacement(store, DefaultWidth, DefaultHeight);
         float width = (float)placement.Width;
         float height = (float)placement.Height;
         float x = (float)placement.X;
@@ -138,8 +160,8 @@ public sealed class AwAuiSessionWindowHost : ISessionWindowHost, IDisposable
         closedHandler = w =>
         {
             if (entry is null) return;
-            if (_windows.TryGetValue(sessionId, out var current) && ReferenceEquals(current, entry))
-                _windows.Remove(sessionId);
+            if (_windows.TryGetValue(key, out var current) && ReferenceEquals(current, entry))
+                _windows.Remove(key);
             Unsubscribe(entry);
             try { entry.Store.DetachedWindowClosed(sessionId); } catch { }
             try { entry.Icon?.Dispose(); } catch { }
@@ -158,9 +180,9 @@ public sealed class AwAuiSessionWindowHost : ISessionWindowHost, IDisposable
 
         entry = new Entry
         {
-            SessionId = sessionId,
+            Key = key,
             Window = window,
-            Content = content,
+            Maximized = content.Maximized,
             Store = store,
             ClosedHandler = closedHandler,
             StateChangedHandler = stateHandler,
@@ -223,7 +245,7 @@ public sealed class AwAuiSessionWindowHost : ISessionWindowHost, IDisposable
         }
         catch { }
 
-        _windows[sessionId] = entry;
+        _windows[key] = entry;
         try
         {
             ApplyAppearance(window, store);
@@ -235,8 +257,175 @@ public sealed class AwAuiSessionWindowHost : ISessionWindowHost, IDisposable
         catch
         {
             try { if (!window.IsClosed) window.Close(); } catch { }
-            if (_windows.TryGetValue(sessionId, out var current) && ReferenceEquals(current, entry))
-                _windows.Remove(sessionId);
+            if (_windows.TryGetValue(key, out var current) && ReferenceEquals(current, entry))
+                _windows.Remove(key);
+            Unsubscribe(entry);
+            try { entry.Icon?.Dispose(); } catch { }
+            entry.Icon = null;
+            return false;
+        }
+    }
+
+    public bool ShowTool(AppStore store, string tool)
+    {
+        if (_disposed || store is null || string.IsNullOrEmpty(tool)) return false;
+        if (!IsSupported) return false;
+        if (!AppStore.TryGetToolWindow(tool, out _, out _, out _)) return false;
+
+        string key = ToolKey(tool);
+        if (_windows.TryGetValue(key, out var existing))
+        {
+            if (IsToolOpen(tool))
+            {
+                BringToFront(existing.Window);
+                return true;
+            }
+            FinalizeEntry(existing);
+        }
+
+        double defaultWidth = tool == "terminal" ? ToolTerminalWidth : ToolDefaultWidth;
+        double defaultHeight = tool == "terminal" ? ToolTerminalHeight : ToolDefaultHeight;
+        var placement = ComputePlacement(store, defaultWidth, defaultHeight);
+        float width = (float)placement.Width;
+        float height = (float)placement.Height;
+        float x = (float)placement.X;
+        float y = (float)placement.Y;
+
+        var options = new WindowOptions
+        {
+            Title = store.ToolWindowTitle(tool),
+            Size = new Size(width, height),
+            Resizable = true,
+            MinWidth = ToolMinWidth,
+            MinHeight = ToolMinHeight,
+            Position = new Point(x, y),
+            StartupLocation = WindowStartupLocation.Manual,
+            ShowInTaskbar = true,
+            ShowActivated = true,
+            CanActivate = true,
+            Topmost = false,
+            Decorations = WindowDecorations.None,
+            Backdrop = ResolveBackdrop(store),
+            BackdropCornerRadius = ResolveCornerRadius(store),
+            CornerPreference = WindowCornerPreference.Round,
+            Theme = store.Dark.Value ? WindowTheme.Dark : WindowTheme.Light,
+            TextAntialiasing = TextAntialiasingMode.Auto,
+        };
+        try { options.Icon = AppIconAssets.TryCreateBitmap(); } catch { }
+
+        var content = new DetachedToolWindow
+        {
+            Store = store,
+            Tool = tool,
+        };
+        var window = new Window(options)
+        {
+            Key = "awadock.tool." + tool,
+            Content = content,
+        };
+
+        Entry? entry = null;
+        Action<Window>? closedHandler = null;
+        Action<Window>? stateHandler = null;
+        Action? prefsHandler = null;
+        closedHandler = w =>
+        {
+            if (entry is null) return;
+            if (_windows.TryGetValue(key, out var current) && ReferenceEquals(current, entry))
+                _windows.Remove(key);
+            Unsubscribe(entry);
+            try { entry.Store.DetachedToolWindowClosed(tool); } catch { }
+            try { entry.Icon?.Dispose(); } catch { }
+            entry.Icon = null;
+        };
+        stateHandler = w =>
+        {
+            if (entry is null) return;
+            try { content.Maximized.Value = w.WindowState == WindowState.Maximized; } catch { }
+        };
+        prefsHandler = () =>
+        {
+            if (entry is null) return;
+            ApplyAppearance(entry.Window, entry.Store);
+        };
+
+        entry = new Entry
+        {
+            Key = key,
+            Window = window,
+            Maximized = content.Maximized,
+            Store = store,
+            ClosedHandler = closedHandler,
+            StateChangedHandler = stateHandler,
+            PreferencesHandler = prefsHandler,
+            Icon = options.Icon,
+        };
+
+        content.DragMoveRequested = () =>
+        {
+            try { window.BeginDragMove(); } catch { }
+        };
+        content.MinimizeRequested = () =>
+        {
+            try { window.Minimize(); } catch { }
+        };
+        content.ToggleMaximizeRequested = () =>
+        {
+            try { window.ToggleMaximize(); } catch { }
+        };
+        content.CloseRequested = () =>
+        {
+            try { store.CloseDetachedTool(tool); } catch { }
+        };
+        content.ReattachRequested = () =>
+        {
+            try { store.ReattachTool(tool); } catch { }
+        };
+
+        window.NonClientHitTest = point =>
+        {
+            if (_disposed) return WindowHitTestKind.Client;
+            bool maximized = false;
+            try { maximized = window.WindowState == WindowState.Maximized || window.IsMaximized; } catch { }
+            double w = 0, h = 0;
+            try
+            {
+                var size = window.ClientSize;
+                w = size.Width;
+                h = size.Height;
+            }
+            catch { }
+            return WindowResizeHitTest.Resolve(point.X, point.Y, w, h, maximized);
+        };
+
+        window.Closed += closedHandler;
+        window.StateChanged += stateHandler;
+        try { store.WindowShellPreferencesChanged += prefsHandler; } catch { }
+
+        try
+        {
+            entry.TitleEffect = Reactive.Effect(() =>
+            {
+                string title = store.ToolWindowTitle(tool);
+                try { window.Title = string.IsNullOrWhiteSpace(title) ? "AwaDock" : title; } catch { }
+            });
+        }
+        catch { }
+
+        _windows[key] = entry;
+        try
+        {
+            ApplyAppearance(window, store);
+            window.Show();
+            try { window.Activate(); } catch { }
+            _cascadeIndex++;
+            return true;
+        }
+        catch
+        {
+            try { if (!window.IsClosed) window.Close(); } catch { }
+            if (_windows.TryGetValue(key, out var current) && ReferenceEquals(current, entry))
+                _windows.Remove(key);
             Unsubscribe(entry);
             try { entry.Icon?.Dispose(); } catch { }
             entry.Icon = null;
@@ -247,7 +436,18 @@ public sealed class AwAuiSessionWindowHost : ISessionWindowHost, IDisposable
     public bool ActivateSession(string sessionId)
     {
         if (_disposed || string.IsNullOrEmpty(sessionId)) return false;
-        if (!_windows.TryGetValue(sessionId, out var entry)) return false;
+        return ActivateEntry(SessionKey(sessionId));
+    }
+
+    public bool ActivateTool(string tool)
+    {
+        if (_disposed || string.IsNullOrEmpty(tool)) return false;
+        return ActivateEntry(ToolKey(tool));
+    }
+
+    bool ActivateEntry(string key)
+    {
+        if (!_windows.TryGetValue(key, out var entry)) return false;
         try
         {
             if (entry.Window.IsClosed) return false;
@@ -260,7 +460,18 @@ public sealed class AwAuiSessionWindowHost : ISessionWindowHost, IDisposable
     public bool CloseSession(string sessionId)
     {
         if (string.IsNullOrEmpty(sessionId)) return false;
-        if (!_windows.TryGetValue(sessionId, out var entry)) return false;
+        return CloseEntry(SessionKey(sessionId));
+    }
+
+    public bool CloseTool(string tool)
+    {
+        if (string.IsNullOrEmpty(tool)) return false;
+        return CloseEntry(ToolKey(tool));
+    }
+
+    bool CloseEntry(string key)
+    {
+        if (!_windows.TryGetValue(key, out var entry)) return false;
         try
         {
             if (!entry.Window.IsClosed) entry.Window.Close();
@@ -268,10 +479,10 @@ public sealed class AwAuiSessionWindowHost : ISessionWindowHost, IDisposable
         catch { }
         bool closed = false;
         try { closed = entry.Window.IsClosed; } catch { }
-        if (!_windows.ContainsKey(sessionId) || closed)
+        if (!_windows.ContainsKey(key) || closed)
         {
-            if (_windows.TryGetValue(sessionId, out var still) && ReferenceEquals(still, entry))
-                _windows.Remove(sessionId);
+            if (_windows.TryGetValue(key, out var still) && ReferenceEquals(still, entry))
+                _windows.Remove(key);
             Unsubscribe(entry);
             try { entry.Icon?.Dispose(); } catch { }
             entry.Icon = null;
@@ -307,15 +518,11 @@ public sealed class AwAuiSessionWindowHost : ISessionWindowHost, IDisposable
         CloseAll();
     }
 
-    void FinalizeEntry(Entry entry, bool notifyStore)
+    void FinalizeEntry(Entry entry)
     {
-        if (_windows.TryGetValue(entry.SessionId, out var current) && ReferenceEquals(current, entry))
-            _windows.Remove(entry.SessionId);
+        if (_windows.TryGetValue(entry.Key, out var current) && ReferenceEquals(current, entry))
+            _windows.Remove(entry.Key);
         Unsubscribe(entry);
-        if (notifyStore)
-        {
-            try { entry.Store.DetachedWindowClosed(entry.SessionId); } catch { }
-        }
         try { entry.Icon?.Dispose(); } catch { }
         entry.Icon = null;
     }
@@ -369,10 +576,8 @@ public sealed class AwAuiSessionWindowHost : ISessionWindowHost, IDisposable
         catch { }
     }
 
-    WindowRect ComputePlacement(AppStore store)
+    WindowRect ComputePlacement(AppStore store, double width, double height)
     {
-        double width = DefaultWidth;
-        double height = DefaultHeight;
         var areas = ReadWorkAreas();
         var main = ReadMainWindowRect();
         double cascade = (_cascadeIndex % 8) * CascadeStep;

@@ -671,6 +671,11 @@ public sealed partial class AppStore : IDisposable
 
     public void FocusTool(string tool)
     {
+        if (IsToolDetached(tool))
+        {
+            ActivateDetachedTool(tool);
+            return;
+        }
         if (RightOpen.Value && RightTool.Value == tool) return;
         RightOpen.Value = true;
         RightTool.Value = tool;
@@ -679,6 +684,11 @@ public sealed partial class AppStore : IDisposable
 
     public void ToggleTool(string tool)
     {
+        if (IsToolDetached(tool))
+        {
+            ActivateDetachedTool(tool);
+            return;
+        }
         if (RightOpen.Value && RightTool.Value == tool && !BottomOpen.Value)
         {
             RightOpen.Value = false;
@@ -693,12 +703,26 @@ public sealed partial class AppStore : IDisposable
 
     public void ToggleRight() { RightOpen.Value = !RightOpen.Value; SavePrefs(); }
 
-    public void ToggleBottom() { BottomOpen.Value = !BottomOpen.Value; SavePrefs(); }
+    public void ToggleBottom()
+    {
+        if (IsToolDetached("terminal"))
+        {
+            ActivateDetachedTool("terminal");
+            return;
+        }
+        BottomOpen.Value = !BottomOpen.Value;
+        SavePrefs();
+    }
 
     public void ToggleSidebar() { SidebarOpen.Value = !SidebarOpen.Value; SavePrefs(); }
 
     public void SetToolPanel(string tool)
     {
+        if (IsToolDetached(tool))
+        {
+            ActivateDetachedTool(tool);
+            return;
+        }
         RightOpen.Value = true;
         RightTool.Value = tool;
         SavePrefs();
@@ -733,6 +757,11 @@ public sealed partial class AppStore : IDisposable
     public void PopOutTool(string tool)
     {
         if (!TryGetToolWindow(tool, out var kind, out string title, out string accent)) return;
+        if (IsToolDetached(tool))
+        {
+            ActivateDetachedTool(tool);
+            return;
+        }
         string id = DockEngine.ToolId(kind);
         if (Dock.Value.Find(id) is not null)
         {
@@ -831,6 +860,9 @@ public sealed partial class AppStore : IDisposable
                         var created = NewSession();
                         DetachSession(created.Id);
                     }
+                    break;
+                case "--detach-tool" when val is not null:
+                    if (TryGetToolWindow(val, out _, out _, out _)) DetachTool(val);
                     break;
                 case "--demo": break;
                 case "--settings": Dialog.Value = "settings"; break;

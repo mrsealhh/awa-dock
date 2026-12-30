@@ -49,6 +49,14 @@ public sealed class SessionWindowTests
             return OpenIds.Remove(sessionId);
         }
 
+        public bool IsToolOpen(string tool) => false;
+
+        public bool ShowTool(AppStore store, string tool) => false;
+
+        public bool ActivateTool(string tool) => false;
+
+        public bool CloseTool(string tool) => false;
+
         public void CloseAll()
         {
             CloseAllCalls++;

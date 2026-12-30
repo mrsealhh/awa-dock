@@ -183,11 +183,12 @@ public sealed partial class AppStore
         SavePrefs();
     }
 
-    /// <summary>关闭并清理全部独立会话窗口（退出 / 重置界面偏好）。</summary>
+    /// <summary>关闭并清理全部独立会话 / 工具窗口（退出 / 重置界面偏好）。</summary>
     public void CloseAllDetachedSessions()
     {
-        bool had = DetachedSessionIds.Value.Count > 0;
-        if (had) DetachedSessionIds.Value = Array.Empty<string>();
+        bool had = DetachedSessionIds.Value.Count > 0 || DetachedToolIds.Value.Count > 0;
+        if (DetachedSessionIds.Value.Count > 0) DetachedSessionIds.Value = Array.Empty<string>();
+        if (DetachedToolIds.Value.Count > 0) DetachedToolIds.Value = Array.Empty<string>();
         try { _sessionWindowHost.CloseAll(); } catch { }
         if (had) SavePrefs();
     }
@@ -201,20 +202,28 @@ public sealed partial class AppStore
         }
         _sessionWindowHost = NullSessionWindowHost.Instance;
         if (DetachedSessionIds.Value.Count > 0) DetachedSessionIds.Value = Array.Empty<string>();
+        if (DetachedToolIds.Value.Count > 0) DetachedToolIds.Value = Array.Empty<string>();
     }
 
-    /// <summary>若某会话当前处于独立窗口状态，阻止主窗口布局再次打开重复 chat 窗口。</summary>
+    /// <summary>若某会话 / 工具当前处于独立窗口状态，阻止主窗口布局再次打开重复窗口。</summary>
     DockState SanitizeDetachedDock(DockState next)
     {
-        if (DetachedSessionIds.Value.Count == 0) return next;
-        if (!next.Windows.Any(w => w.Kind == WindowKind.Chat && IsSessionDetached(w.RefId))) return next;
+        bool anyDetached = DetachedSessionIds.Value.Count > 0 || DetachedToolIds.Value.Count > 0;
+        if (!anyDetached) return next;
+        if (!next.Windows.Any(IsDetachedWindow)) return next;
         try
         {
-            return DockEngine.Prune(next, w => w.Kind != WindowKind.Chat || !IsSessionDetached(w.RefId));
+            return DockEngine.Prune(next, w => !IsDetachedWindow(w));
         }
         catch
         {
             return next;
         }
+    }
+
+    bool IsDetachedWindow(DockWindow w)
+    {
+        if (w.Kind == WindowKind.Chat) return IsSessionDetached(w.RefId);
+        return TryGetToolId(w.Kind, out string tool) && IsToolDetached(tool);
     }
 }
