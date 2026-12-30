@@ -256,6 +256,7 @@ public sealed partial class AppStore : IDisposable
     {
         if (_disposed) return;
         DetachTray();
+        DisposeSessionWindowHost();
         DisposeTerminalSession();
         CancelUpdateTasks();
         FlushEditorDrafts();
@@ -402,8 +403,9 @@ public sealed partial class AppStore : IDisposable
 
     void ApplyDockState(DockState next, bool persist)
     {
-        Dock.Value = next;
-        if (next.Active is { Kind: WindowKind.Chat } w && Session(w.RefId) is not null)
+        var effective = SanitizeDetachedDock(next);
+        Dock.Value = effective;
+        if (effective.Active is { Kind: WindowKind.Chat } w && Session(w.RefId) is not null)
             ActiveChatId.Value = w.RefId;
         if (persist && _layoutInteractionDepth == 0) SavePrefs();
     }
@@ -464,7 +466,7 @@ public sealed partial class AppStore : IDisposable
     {
         try
         {
-            return DockEngine.Prune(snapshot, w => w.Kind != WindowKind.Chat || Session(w.RefId) is { Archived.Value: false });
+            return DockEngine.Prune(snapshot, w => w.Kind != WindowKind.Chat || (Session(w.RefId) is { Archived.Value: false } && !IsSessionDetached(w.RefId)));
         }
         catch
         {
@@ -507,6 +509,19 @@ public sealed partial class AppStore : IDisposable
     };
 
     public void OpenChat(string sessionId)
+    {
+        var s = Session(sessionId);
+        if (s is null) return;
+        if (IsSessionDetached(sessionId))
+        {
+            ActivateDetachedSession(sessionId);
+            return;
+        }
+        OpenChatInMain(sessionId);
+    }
+
+    /// <summary>在主窗口内打开会话（跳过 detached 激活守卫，供重新停靠 / 回滚使用）。</summary>
+    internal void OpenChatInMain(string sessionId)
     {
         var s = Session(sessionId);
         if (s is null) return;
@@ -808,6 +823,14 @@ public sealed partial class AppStore : IDisposable
                     break;
                 case "--active" when val is not null && Session(val) is not null:
                     OpenChat(val);
+                    break;
+                case "--detach-session" when val is not null:
+                    if (Session(val) is { } detachTarget) DetachSession(detachTarget.Id);
+                    else if (string.Equals(val, "new", StringComparison.OrdinalIgnoreCase))
+                    {
+                        var created = NewSession();
+                        DetachSession(created.Id);
+                    }
                     break;
                 case "--demo": break;
                 case "--settings": Dialog.Value = "settings"; break;

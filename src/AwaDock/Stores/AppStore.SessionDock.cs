@@ -66,6 +66,9 @@ public sealed partial class AppStore
     {
         var s = Session(sessionId);
         if (s is null) return false;
+        if (IsSessionDetached(sessionId)) ReattachSession(sessionId);
+        s = Session(sessionId);
+        if (s is null) return false;
         var before = Dock.Value;
         var next = DockEngine.OpenOrMoveAtZone(
             before, s.WindowId, WindowKind.Chat, s.Title.Value, s.Accent, s.Id, targetId, targetPath, zone);
@@ -106,6 +109,9 @@ public sealed partial class AppStore
     {
         var s = Session(sessionId);
         if (s is null) return false;
+        if (IsSessionDetached(sessionId) && _sessionWindowHost.IsSupported) ReattachSession(sessionId);
+        s = Session(sessionId);
+        if (s is null) return false;
         var before = Dock.Value;
         var next = DockEngine.OpenOrFloat(
             before, s.WindowId, WindowKind.Chat, s.Title.Value, s.Accent, s.Id);
@@ -121,6 +127,9 @@ public sealed partial class AppStore
     {
         var s = Session(sessionId);
         if (s is null || zone == SnapZone.None) return false;
+        if (IsSessionDetached(sessionId)) ReattachSession(sessionId);
+        s = Session(sessionId);
+        if (s is null) return false;
         var before = Dock.Value;
         var next = DockEngine.OpenOrMoveAtSnap(
             before, s.WindowId, WindowKind.Chat, s.Title.Value, s.Accent, s.Id, zone);

@@ -86,6 +86,10 @@
                 <AppIcon Name="external" Class="ic-xs" />
                 <text>@Store.T("session.menu.float")</text>
             </div>
+            <div class="sess-menu-item menu-detach" role="button" tabindex="0" title="@Store.T("session.menu.detach.title")" @onclick="e => OnDetach(e)">
+                <AppIcon Name="window-acrylic" Class="ic-xs" />
+                <text>@Store.T("session.menu.detach")</text>
+            </div>
             <div class="sess-menu-sep"></div>
             <div class="sess-menu-item sess-menu-danger menu-delete" role="button" tabindex="0" title="@Store.T("session.menu.delete.title")" @onclick="e => OnDelete(e)">
                 <AppIcon Name="trash" Class="ic-xs" />
@@ -104,13 +108,15 @@
     string RowClass()
     {
         bool active = Store.ActiveChatId.Value == Session.Id;
+        bool detached = Store.IsSessionDetached(Session.Id);
         var w = Store.Dock.Value.Find(Session.WindowId);
-        bool visible = w is not null && !w.Minimized;
+        bool visible = detached || (w is not null && !w.Minimized);
         bool dragging = Store.SessionDraggingId.Value == Session.Id;
         return "sess-row"
             + (active ? " is-active" : "")
             + (visible ? " is-open" : "")
             + (w is { Minimized: true } ? " is-min" : "")
+            + (detached ? " is-detached" : "")
             + (dragging ? " is-dragging" : "")
             + (Session.Archived.Value ? " is-archived" : "")
             + (Store.IsSessionPinned(Session.Id) ? " is-pinned" : "");
@@ -155,6 +161,7 @@
 
     bool IsChatWindowOpen()
     {
+        if (Store.IsSessionDetached(Session.Id)) return true;
         var w = Store.Dock.Value.Find(Session.WindowId);
         return w is not null && !w.Minimized;
     }
@@ -227,6 +234,13 @@
         e.StopPropagation();
         Store.CloseSessionMenu();
         Store.OpenSessionAsFloating(Session.Id);
+    }
+
+    void OnDetach(PointerEvent e)
+    {
+        e.StopPropagation();
+        Store.CloseSessionMenu();
+        Store.DetachSession(Session.Id);
     }
 
     void OnPin(PointerEvent e)

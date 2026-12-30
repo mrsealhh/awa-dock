@@ -667,6 +667,7 @@ public partial class MainView
     {
         if ((e.Button & PointerButtons.Left) != 0 &&
             !IsTitlebarInteractiveTarget(e.Target) &&
+            !IsWindowResizeExcludedTarget(e.Target) &&
             TryWindowResizeHit(e, out var edge))
         {
             e.PreventDefault();
@@ -686,6 +687,19 @@ public partial class MainView
         _windowDockMenuOpen.Value = false;
     }
 
+    bool IsWindowResizeExcludedTarget(Element? target)
+    {
+        for (var cur = target; cur is not null; cur = cur.Parent)
+        {
+            if (cur.Classes.Contains("panel-resizer") ||
+                cur.Classes.Contains("splitter") ||
+                cur.Classes.Contains("win-resize-grip"))
+                return true;
+            if (cur.Classes.Contains("dock-root")) break;
+        }
+        return false;
+    }
+
     bool TryWindowResizeHit(PointerEvent e, out WindowShellResizeEdge edge)
     {
         edge = default;
@@ -696,17 +710,10 @@ public partial class MainView
         if (box.Width <= 0 || box.Height <= 0) return false;
         double x = e.Position.X - box.Left;
         double y = e.Position.Y - box.Top;
-        const double border = 6d;
-        bool left = x >= 0 && x <= border;
-        bool right = x >= box.Width - border && x <= box.Width;
-        bool top = y >= 0 && y <= border;
-        bool bottom = y >= box.Height - border && y <= box.Height;
-        if (!left && !right && !top && !bottom) return false;
-        edge = top
-            ? (left ? WindowShellResizeEdge.NorthWest : right ? WindowShellResizeEdge.NorthEast : WindowShellResizeEdge.North)
-            : bottom
-                ? (left ? WindowShellResizeEdge.SouthWest : right ? WindowShellResizeEdge.SouthEast : WindowShellResizeEdge.South)
-                : left ? WindowShellResizeEdge.West : WindowShellResizeEdge.East;
+        var kind = Services.WindowResizeHitTest.Resolve(
+            x, y, box.Width, box.Height, maximized: false, resizable: true, Services.WindowResizeHitTest.DefaultBorder);
+        if (!Services.WindowResizeHitTest.IsResize(kind)) return false;
+        edge = Services.WindowResizeHitTest.ToShellEdge(kind);
         return true;
     }
 
@@ -1684,6 +1691,8 @@ public partial class MainView
 
     void OnFloatWindow(string id) => Store.FloatWindow(id);
 
+    void OnDetachWindow(string sessionId) => Store.DetachSession(sessionId);
+
     void OnTabClose(PointerEvent e, string id)
     {
         e.StopPropagation();
@@ -2042,6 +2051,7 @@ public partial class MainView
 
     bool IsChatWindowOpen(ChatSession s)
     {
+        if (Store.IsSessionDetached(s.Id)) return true;
         var w = Store.Dock.Value.Find(s.WindowId);
         return w is not null && !w.Minimized;
     }
@@ -2049,9 +2059,10 @@ public partial class MainView
     string SessionRowClass(ChatSession s)
     {
         bool active = Store.ActiveChatId.Value == s.Id;
+        bool detached = Store.IsSessionDetached(s.Id);
         var w = Store.Dock.Value.Find(s.WindowId);
-        bool visible = w is not null && !w.Minimized;
-        return "sess-row" + (active ? " is-active" : "") + (visible ? " is-open" : "") + (w is { Minimized: true } ? " is-min" : "");
+        bool visible = detached || (w is not null && !w.Minimized);
+        return "sess-row" + (active ? " is-active" : "") + (visible ? " is-open" : "") + (w is { Minimized: true } ? " is-min" : "") + (detached ? " is-detached" : "");
     }
 
     string SessionStatusTone(ChatSession s) => s.Status.Value switch

@@ -65,6 +65,7 @@ public sealed partial class AppStore
         PersistSidebarPrefs();
 
         ClearRecentPaletteCommands();
+        CloseAllDetachedSessions();
 
         // 复用既有默认布局流程：恢复默认工作台布局并持久化当前项目布局，
         // 同时把右侧工具与底部面板复位（内部会 SavePrefs）。
