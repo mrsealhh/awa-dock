@@ -89,6 +89,9 @@
                 @if (item.Kind == ItemKind.User)
                 {
                     <div @key="item.Id" class="msg msg-user">
+                        <div class="msg-fork" role="button" tabindex="0" title="@Store.T("chat.fork.item.title")" aria-label="@Store.T("chat.fork.item.aria")" @onclick="e => OnForkAt(e, item.Id)">
+                            <AppIcon Name="git-branch" Class="ic-xs" />
+                        </div>
                         <div class="msg-user-bubble"><text class="msg-user-text">@item.Text</text></div>
                         <div class="msg-avatar human">@Store.T("chat.user.avatar")</div>
                     </div>
@@ -98,7 +101,12 @@
                     <div @key="item.Id" class="msg msg-assistant">
                         <div class="msg-avatar agent"><AppIcon Name="sparkles" Class="ic-sm" /></div>
                         <div class="msg-body">
-                            <div class="msg-role"><text>@Session.BackendLabel.Value</text><span class="msg-role-dot"></span><text>@Session.Model.Value</text></div>
+                            <div class="msg-role">
+                                <text>@Session.BackendLabel.Value</text><span class="msg-role-dot"></span><text>@Session.Model.Value</text>
+                                <div class="msg-fork" role="button" tabindex="0" title="@Store.T("chat.fork.item.title")" aria-label="@Store.T("chat.fork.item.aria")" @onclick="e => OnForkAt(e, item.Id)">
+                                    <AppIcon Name="git-branch" Class="ic-xs" />
+                                </div>
+                            </div>
                             <MarkdownView Text="@item.Text" />
                         </div>
                     </div>
@@ -1059,6 +1067,12 @@
     };
 
     static string ToolCardClass(ChatItem item) => item.Status == ToolState.Failed ? "tool-card tool-card-failed" : "tool-card";
+
+    void OnForkAt(PointerEvent e, string itemId)
+    {
+        e.StopPropagation();
+        _ = Store.ForkSessionAtItem(Session.Id, itemId);
+    }
 
     void ResolvePermission(string promptId, string optionId) => Store.ResolvePermission(Session, promptId, optionId);
 

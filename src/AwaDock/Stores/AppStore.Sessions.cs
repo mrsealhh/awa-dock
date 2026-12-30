@@ -424,6 +424,7 @@ public sealed partial class AppStore
     static readonly PaletteCommand[] AllPaletteCommands =
     [
         new("session.new", "新建会话", "创建一个空白会话并打开窗口", "会话", "plus", "new session create xinjian huihua"),
+        new("session.fork", "创建分支会话", "复制当前会话历史，用于尝试不同方案", "会话", "git-branch", "fork branch duplicate copy fenzhi fencha"),
         new("session.rename", "重命名当前会话", "修改当前会话标题", "会话", "pencil", "rename title chongmingming biaoti"),
         new("session.export", "导出当前会话", "导出为 Markdown 或 JSON 并复制", "会话", "arrow-up-right", "export markdown json daochu"),
         new("session.archive", "归档当前会话", "从侧栏隐藏，可随时取消归档", "会话", "layers", "archive gui dang guidang"),
@@ -543,6 +544,14 @@ public sealed partial class AppStore
             case "session.new":
                 NewSession();
                 return true;
+            case "session.fork":
+                if (ActiveChat is { } forkSource)
+                {
+                    ForkSessionFromEnd(forkSource.Id);
+                    return true;
+                }
+                ShowToast(T("toast.session.fork.empty"), "info");
+                return false;
             case "session.rename":
                 if (ActiveChat is { } rs) { OpenRenameDialog(rs.Id); return true; }
                 ShowToast("当前没有可重命名的会话", "info");

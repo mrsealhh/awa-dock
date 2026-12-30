@@ -52,6 +52,10 @@
                 <AppIcon Name="pencil" Class="ic-xs" />
                 <text>@Store.T("session.menu.rename")</text>
             </div>
+            <div class="sess-menu-item menu-fork" role="button" tabindex="0" title="@Store.T("session.menu.fork.title")" @onclick="e => OnFork(e)">
+                <AppIcon Name="git-branch" Class="ic-xs" />
+                <text>@Store.T("session.menu.fork")</text>
+            </div>
             <div class="sess-menu-item menu-export" role="button" tabindex="0" title="@Store.T("session.menu.export.title")" @onclick="e => OnExport(e)">
                 <AppIcon Name="arrow-up-right" Class="ic-xs" />
                 <text>@Store.T("session.menu.export")</text>
@@ -242,6 +246,13 @@
     {
         e.StopPropagation();
         Store.OpenExportDialog(Session.Id);
+    }
+
+    void OnFork(PointerEvent e)
+    {
+        e.StopPropagation();
+        Store.CloseSessionMenu();
+        Store.ForkSessionFromEnd(Session.Id);
     }
 
     void OnArchive(PointerEvent e)
