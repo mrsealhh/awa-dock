@@ -18,7 +18,7 @@
   <img alt=".NET" src="https://img.shields.io/badge/.NET-10%20%2F%20C%23-512bd4?style=flat-square" />
   <img alt="AwAUI" src="https://img.shields.io/badge/AwAUI-0.3.8-1b6fc9?style=flat-square" />
   <img alt="platform" src="https://img.shields.io/badge/platform-Desktop%20%7C%20WebAssembly-0f766e?style=flat-square" />
-  <img alt="tests" src="https://img.shields.io/badge/tests-1110%20core%20%2B%20526%20headless%20UI-22a06b?style=flat-square" />
+  <img alt="tests" src="https://img.shields.io/badge/tests-1127%20core%20%2B%20531%20headless%20UI-22a06b?style=flat-square" />
   <img alt="ACP" src="https://img.shields.io/badge/ACP-v1%20stdio%20JSON--RPC-1f6b52?style=flat-square" />
   <img alt="NativeAOT" src="https://img.shields.io/badge/NativeAOT-~22%20MB-d97706?style=flat-square" />
   <img alt="license" src="https://img.shields.io/badge/license-MIT-f0a24a?style=flat-square" />
@@ -28,7 +28,7 @@
 > **产品首页（Windows 便携版、特性与截图）**：<https://mrsealhh.github.io/awa-dock/><br/>
 > **在线演示（浏览器 WebAssembly 离线演示，免安装）**：<https://mrsealhh.github.io/awa-dock/app/><br/>
 > **Agent Hub 深色演示直达**：<https://mrsealhh.github.io/awa-dock/app/?dark=1&tool=agents&fresh=1><br/>
-> 当前版本：**v2.8.0** · [更新记录](CHANGELOG.md)
+> 当前版本：**v2.9.0** · [更新记录](CHANGELOG.md)
 
 ![AwaDock 桌面端 · 浅色主界面](docs/assets/screenshot-light-main.png)
 
@@ -185,7 +185,9 @@ AwaDock 面向同时使用多个 AI 编程 Agent 的开发者。它不替代 Age
 - 聊天窗口只渲染最近 60 条消息，顶部「显示更早的 N 条消息」分批加载并保持滚动锚点；切换 / 重开会话重置窗口，隐藏消息仍完整保留在 Store（不影响持久化 / 搜索 / 分叉 / 导出）。
 - 工具输入 / 输出超过 1200 字符或 16 行默认折叠为前 800 字符 / 12 行预览，按 item 独立展开 / 收起，流式增长保持状态。
 - 内存压榨：ACP 连接池最多 3 条、空闲 90 秒回收（20 秒后台扫描 / LRU 淘汰 / 活跃保护）；休眠会话内存历史裁剪到最近 60 条并同步 hidden 计数；编辑器撤销历史 60 步 / 2 MB；终端输出 1500 行；关闭标签 / 切工作区释放历史与预览缓存。
-- 诊断面板新增「内存与缓存」摘要与「立即释放缓存」按钮：可手动收缩非运行会话消息（保留最近 160 条）、编辑历史 / 搜索匹配、图片 / 文档预览、终端多余行、工作区搜索 / 时间旅行缓存与空闲 ACP 连接，返回释放摘要并写脱敏日志；不删除磁盘会话 / 项目 / 草稿 / 凭据。
+- 渲染缓存预算与生命周期释放：AwAUI 渲染缓存收紧为 GPU 总资源 32 MiB / GPU 图片 16 MiB / GPU 图层 8 MiB / 光栅图片 16 MiB / 字形 4 MiB；窗口失焦 3 秒后非激进释放、最小化 2 秒后激进释放、持续后台每 60 秒周期释放，恢复或激活时取消旧计划；Browser 与无头宿主安全降级。
+- 诊断面板新增「内存与缓存」摘要（含保留解码图片缓存占用/预算）与「立即释放缓存」按钮：可手动收缩非运行会话消息（保留最近 160 条）、编辑历史 / 搜索匹配、图片 / 文档预览、终端多余行、工作区搜索 / 时间旅行缓存、空闲 ACP 连接与渲染缓存（`UIHost.TrimMemory(true)`），返回释放摘要并写脱敏日志；不删除磁盘会话 / 项目 / 草稿 / 凭据。
+- 文件树大目录虚拟化：超过 80 行时仅挂载可视区 + 6 行 overscan（单次窗口上限 64 行），上下 spacer 保持滚动高度；滚动仅在窗口边界变化时重绘；筛选、展开/折叠、清空筛选与大文件夹展开自动重算并夹紧偏移，保留点击、拖拽移动、根目录放置区与行内操作，小树仍全量渲染。
 
 ### 诊断日志、系统通知与自动更新
 
@@ -236,7 +238,7 @@ cd awa-dock
 # 2. 运行桌面端（Debug，默认带 F12 DevTools）
 dotnet run --project src\AwaDock.Desktop\AwaDock.Desktop.csproj
 
-# 3. 运行全部测试（1110 条核心 + 526 条无头 UI 集成 = 1636 条）
+# 3. 运行全部测试（1127 条核心 + 531 条无头 UI 集成 = 1658 条）
 dotnet test AwaDock.slnx
 
 # 4. 发布 NativeAOT 单文件（Windows x64，输出 artifacts\AwaDock.exe 与 SHA256SUMS.txt）
@@ -397,9 +399,9 @@ awa-dock/
 │  ├─ AwaDock.Desktop/    桌面宿主：NativeAOT、本机 CLI / ACP 客户端、文件与 Git、通知与更新 partial
 │  └─ AwaDock.Browser/    WebAssembly 宿主：Program + wwwroot（index.html / main.js / 字体 / 图标）
 ├─ tests/
-│  ├─ AwaDock.CoreTests/  1110 条核心测试：布局 / 解析 / Markdown / Diff / Git / 文件 / Time Travel /
+│  ├─ AwaDock.CoreTests/  1127 条核心测试：布局 / 解析 / Markdown / Diff / Git / 文件 / Time Travel /
 │  │                      模型档案 / 扩展 / MCP / 能力库 / Tool Hub / 诊断 / 本地化 / 安全回归
-│  └─ AwaDock.Tests/      526 条 AwAUI.Headless 集成测试（真实挂载 MainView，模拟点击与输入）
+│  └─ AwaDock.Tests/      531 条 AwAUI.Headless 集成测试（真实挂载 MainView，模拟点击与输入）
 ├─ scripts/               release-desktop.ps1（NativeAOT）· deploy-browser.ps1
 ├─ tools/                 make_icon.py · screenshot-desktop.ps1 · ui-drag-test.ps1
 ├─ docs/assets/           界面截图与图标
@@ -413,7 +415,7 @@ awa-dock/
 - **设计令牌**：`AwAUI.Shadcn` / `AwAUI.Tailwind` 注册主题，`Styles/app.css` 定义全量组件样式与设计令牌，不依赖外部 CSS 运行时。
 - **细粒度响应式**：`State<T>` / `State<T>.Update` 承载布局、会话条目流、用量、Git、终端输出与偏好；`Reactive.Effect` 驱动自动滚动；`Ref<Element>` + `GetBoundingClientRect` 完成指针坐标到归一化布局的换算。
 - **原生交互**：`@onpointerdown/@onpointermove/@onpointerup/@onpointercancel`、指针捕获、`KeyEvent`、`InputEvent`；平台差异仅在宿主层通过 `Platform.Preferences`、`Platform.Files.PickFolderAsync`、`Platform.Launcher.LaunchUriAsync` 等注入。
-- **无头测试**：`UIRoot.Mount(MainView)` + `Input.DispatchClick` 覆盖 526 个真实交互场景；`AwAUI.DevTools` 仅在 Debug 引用，AOT Release 自动裁剪。
+- **无头测试**：`UIRoot.Mount(MainView)` + `Input.DispatchClick` 覆盖 531 个真实交互场景；`AwAUI.DevTools` 仅在 Debug 引用，AOT Release 自动裁剪。
 
 ---
 
@@ -436,8 +438,8 @@ awa-dock/
 dotnet test AwaDock.slnx --nologo
 ```
 
-- **AwaDock.CoreTests**：1110 条通过，覆盖布局 / 吸附 / 浮窗 / JSON 持久化；OpenCode / Claude / Codex 事件解析与 `ToolPresenter`；`DiffUtil` / `MarkdownLite` / `GitCatalog` / `DemoCatalog`；Git 分支 / Worktree / 提交图 / hunk 补丁 / 提交详情；会话导出与搜索 / 分支切片与标题；聊天窗口切片与工具折叠常量；文件读写 / 目录树 / 缓存 / 移动校验 / 操作校验 / 图片检测；编辑器查找替换与 60 步 / 2 MB 有界历史；侧栏筛选 / 快捷键目录 / 设置目录搜索；本地斜杠命令解析与配置匹配；Agent 失败分类与恢复建议；ACP 连接键/LRU/过期策略（3 条 / 90 秒）；更新 Feed 解析 / tag URL 构造 / 版本比较；窗口枚举旧布局兼容；Time Travel；模型与账户档案 / 凭据引用；扩展配置 / 技能解析 / MCP 协议 / SSE / 资源读取 / Prompt 获取；能力库；Tool Hub / 本地 MCP 网关可执行代理；诊断日志 / 脱敏 / 导出；本地化一致性与面板键；安全回归。
-- **AwaDock.Tests**：526 条通过，真实挂载 `MainView` 的 AwAUI.Headless 交互测试，覆盖工作台布局、侧栏会话拖拽停靠与菜单分屏、侧栏筛选 / 置顶 / 折叠、ACP 配置、权限审批、持久化、Git 操作、会话管理 / 搜索 / 命令面板最近使用与快捷键帮助、会话分支（消息按钮 / 会话菜单 / `session.fork`）、本地斜杠命令 `/model`/`/mode`/`/thinking`/`/session`/`/retry`/`/reconnect` 与参数建议、会话中断恢复横幅 / 重试 / 重连 / 旧宿主降级、聊天消息窗口化 / 滚动锚点 / 工具输入输出折叠、文件编辑 / 目录树缓存 / 文件扫描 / 文件夹操作 / 拖拽移动 / 移动到选择器 / 多标签 / 查找替换 / 撤销重做 / 冲突处理 / 草稿跨重启恢复 / 全部保存、设置搜索 / 重置界面偏好、布局缩放 / 专注模式 / 紧凑密度 / 全工具弹出 / 右侧 dock 拖出 / 侧栏折叠、内存与缓存诊断清理 / 休眠会话裁剪、更新横幅 / 自动重试 / 周期轮询 / 跳过版本、Time Travel、模型与账户安全凭据、扩展与 MCP 探测 / 资源读取 / Prompt 获取、能力库、工具索引、诊断日志与通知、中英文切换与面板本地化、安全回归。
+- **AwaDock.CoreTests**：1127 条通过，覆盖布局 / 吸附 / 浮窗 / JSON 持久化；OpenCode / Claude / Codex 事件解析与 `ToolPresenter`；`DiffUtil` / `MarkdownLite` / `GitCatalog` / `DemoCatalog`；Git 分支 / Worktree / 提交图 / hunk 补丁 / 提交详情；会话导出与搜索 / 分支切片与标题；聊天窗口切片与工具折叠常量；文件读写 / 目录树 / 缓存 / 移动校验 / 操作校验 / 图片检测；编辑器查找替换与 60 步 / 2 MB 有界历史；侧栏筛选 / 快捷键目录 / 设置目录搜索；本地斜杠命令解析与配置匹配；Agent 失败分类与恢复建议；ACP 连接键/LRU/过期策略（3 条 / 90 秒）；更新 Feed 解析 / tag URL 构造 / 版本比较；窗口枚举旧布局兼容；Time Travel；模型与账户档案 / 凭据引用；扩展配置 / 技能解析 / MCP 协议 / SSE / 资源读取 / Prompt 获取；能力库；Tool Hub / 本地 MCP 网关可执行代理；诊断日志 / 脱敏 / 导出；渲染缓存预算 / 生命周期释放策略；文件树窗口计算与边界；本地化一致性与面板键；安全回归。
+- **AwaDock.Tests**：531 条通过，真实挂载 `MainView` 的 AwAUI.Headless 交互测试，覆盖工作台布局、侧栏会话拖拽停靠与菜单分屏、侧栏筛选 / 置顶 / 折叠、ACP 配置、权限审批、持久化、Git 操作、会话管理 / 搜索 / 命令面板最近使用与快捷键帮助、会话分支（消息按钮 / 会话菜单 / `session.fork`）、本地斜杠命令 `/model`/`/mode`/`/thinking`/`/session`/`/retry`/`/reconnect` 与参数建议、会话中断恢复横幅 / 重试 / 重连 / 旧宿主降级、聊天消息窗口化 / 滚动锚点 / 工具输入输出折叠、文件编辑 / 目录树缓存 / 文件扫描 / 文件夹操作 / 拖拽移动 / 移动到选择器 / 多标签 / 查找替换 / 撤销重做 / 冲突处理 / 草稿跨重启恢复 / 全部保存、设置搜索 / 重置界面偏好、布局缩放 / 专注模式 / 紧凑密度 / 全工具弹出 / 右侧 dock 拖出 / 侧栏折叠、内存与缓存诊断清理 / 休眠会话裁剪 / 渲染缓存释放、文件树大目录虚拟化与滚动窗口、更新横幅 / 自动重试 / 周期轮询 / 跳过版本、Time Travel、模型与账户安全凭据、扩展与 MCP 探测 / 资源读取 / Prompt 获取、能力库、工具索引、诊断日志与通知、中英文切换与面板本地化、安全回归。
 - 浏览器端与桌面端共用 UI 与状态，核心逻辑不依赖宿主平台，便于 AOT / WASM 双端验证。
 
 ---
@@ -450,6 +452,7 @@ dotnet test AwaDock.slnx --nologo
 - Codex 的 `file_change`、Claude 的 `Edit` 等没有内联 Diff 文本时，AwaDock 会从 `old_string/new_string` 或补丁文本合成展示用 Diff；特殊工具的字段映射可能需按 CLI 版本微调。
 - Claude Code / Codex 可用性取决于本机 CLI 登录与配额；端到端实机验证以 OpenCode 为主。
 - 桌面端 ACP 连接缓存仅在当前进程生命周期内有效（最多 3 条，空闲 90 秒回收，活跃连接受保护）；应用重启后的外部会话恢复依赖 Agent 的 `session/resume` / `session/load`，若外部会话不存在则会按新会话处理；如需长期保持更多并发 Agent 连接，可在后续版本提供可配置策略。
+- 文件树虚拟化使用固定估算行高（46px + 1px 行距）与上下 spacer，滚动条总高度可能与真实 CSS 布局存在少量像素偏差，不影响窗口行正确性与交互。
 - 产品首页与浏览器在线演示分路径发布：根路径 `https://mrsealhh.github.io/awa-dock/` 为推广首页，`https://mrsealhh.github.io/awa-dock/app/` 为 WebAssembly 离线演示；旧收藏夹中的根路径会进入首页，需点击「在线体验」进入 `/app/`。
 - 模型账户中心不保存 OAuth 令牌或明文密钥；API Key 仅通过系统凭据保险库保存（桌面端为 Windows 凭据管理器，浏览器 Demo 仅会话内存），非 Windows 或旧宿主明确提示不支持；OAuth / CLI 登录仍沿用本机 CLI 自身凭据；将模型配置应用到真实 ACP 会话依赖会话返回匹配的 `configOptions`，`/model` / `/mode` / `/thinking` 同样只对暴露配置项的 ACP 会话生效，旧 JSONL 回退通道不支持会话内切换。
 - 扩展中心只编辑工作区 `opencode.json` 并展示 Skills；AwaDock 不常驻托管 MCP 进程，真实挂载由 CLI 在下次会话 / 重启时读取；MCP 探测支持 tools / resources / prompts 列表与服务器说明，并支持 **读取资源内容（`resources/read`）** 与 **获取提示（`prompts/get`，支持声明参数）**；资源订阅与 OAuth 鉴权尚不支持；远程 MCP 目前支持静态 headers 与环境变量展开，不支持自动重定向。

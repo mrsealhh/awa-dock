@@ -1,5 +1,20 @@
 ﻿# Changelog
 
+## v2.9.0 — 2026-12-30
+
+### 渲染缓存预算与生命周期释放
+- 桌面端通过 `RenderCacheBudget` 接入 AwAUI `UseRenderCacheOptions` 硬预算：GPU 总资源 32 MiB、GPU 图片缓存 16 MiB、GPU 图层缓存 8 MiB、光栅图片缓存 16 MiB、字形缓存 4 MiB，限制集成显卡环境下的渲染资源驻留上限。
+- 新增 `RenderMemoryTrimPolicy` / `RenderMemoryTrimCoordinator` / `UiHostRenderMemoryTrimHost`：窗口失焦 3 秒后执行非激进释放，最小化 2 秒后执行激进释放，持续后台空闲每 60 秒执行一次非激进释放；重新激活或恢复时取消旧计划，定时器回调统一投递到 UI 线程执行 `UIHost.TrimMemory(bool)`；Browser 与无头宿主安全降级。
+- 诊断面板「内存与缓存」新增保留解码图片缓存占用/预算展示；「立即释放缓存」同步触发 `UIHost.TrimMemory(true)`，`MemoryTrimSummary` 与脱敏日志记录渲染缓存释放计数；不删除磁盘上的会话、项目、草稿或凭据。
+
+### 文件树大目录虚拟化
+- 新增 Core `FileTreeWindow` 纯逻辑：文件树超过 80 行时仅挂载可视区与 6 行 overscan（单次窗口上限 64 行），以顶部/底部 spacer 保持滚动高度；不超过 80 行继续全量渲染，保持小树 DOM、无障碍与现有测试稳定。
+- `FilesPanel` 通过 `ScrollController.Scrolled` 监听滚动，仅在窗口边界变化时触发重绘，避免每像素滚动重建整棵 VDOM；展开/折叠、筛选、清空筛选、空结果与大文件夹展开都会重新计算窗口并安全夹紧偏移。
+- 保留全部既有文件树交互：点击打开/展开、拖拽移动、根目录放置区、行内新建/重命名/删除/移动、选中态与 `.files-tree` 选择器。
+
+### 校验
+- 合计 **1127 core + 531 headless UI = 1658 条全部通过**；新增 `RenderMemoryTrimPolicyTests`、`RenderCacheBudgetTests`、`FileTreeWindowTests`、`FileTreeVirtualizationTests` 等回归；Localization 词条保持 1652 条中英对齐；版本号升级至 v2.9.0。
+
 ## v2.8.0 — 2026-12-30
 
 ### 内存与缓存压榨（针对多开常驻内存）
