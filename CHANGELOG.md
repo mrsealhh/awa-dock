@@ -1,5 +1,30 @@
 ﻿# Changelog
 
+## v2.7.0 — 2026-12-30
+
+### 更新检查免限流与自动通知
+- 新增 Core `UpdateFeed`：默认通过 `github.com/.../releases/latest` 网页跳转解析最新 tag 并安全构造 `AwaDock.exe` / `SHA256SUMS.txt` 下载地址，不再依赖未登录 GitHub REST API（60 次/小时/IP 限流）；可选 `GITHUB_TOKEN` / `GH_TOKEN` 才尝试 API 增强标题/说明/发布时间，失败自动降级；兼容 Atom 发布流解析。
+- `UpdateCheckResult` 新增 `TransientFailure`；后台检查改为循环：启动延迟检查，失败按指数退避重试（60 秒起、上限 30 分钟），成功后每 4 小时周期复查；关闭开关取消循环、重开重新调度、Dispose 清理；瞬时失败保留已发现的 `UpdateAvailable`，自动检查不反复弹 Toast。
+- 顶部新增持久 `.update-banner`：后台发现新版本即展示「下载更新并自动重启 / 查看详情 / 稍后」，已下载后变为「重启并安装」；`awadock.update.banner.v1` 记录已关闭的版本 tag，新版本自动重新展示；`skip` 版本隐藏横幅；更新设置页自动检查说明。
+
+### 会话分支（Fork）
+- 新增 Core `SessionFork`（前缀切片 `SliceForFork` / `CopyAllForFork`、非终态 Tool/Subagent 归一化 `Done`、`ForkTitle` / `UniqueForkTitle`）与 Store `AppStore.SessionFork`：`ForkSessionAtItem(sourceId, itemId)` 从任意消息分叉，`ForkSessionFromEnd(sourceId)` 复制整会话（空会话也可）。
+- 分支继承后端/模型/工作区/分支/配置选项/回合计数与独立新 item Id 的历史副本；清空 `ExternalSessionId`、`Cts`、`LastPrompt`、恢复提示/中断标记、归档、待处理权限、Agent 命令，`Status=Idle`、`Usage` 归零；源会话（含运行中）完全不受影响，新会话追加、打开并持久化。
+- ChatPane 用户/助手消息新增「从此处分叉」按钮；SessionRow 菜单新增「创建分支会话」；命令面板新增 `session.fork` 与中英文文案。
+
+### 文件树移动（拖拽 + 移到…选择器）
+- `IWorkspaceFolderOpsHost` 新增带默认实现的 `MoveWorkspaceFolderAsync`；Desktop 安全实现复用路径校验与串行 IO 锁，拒绝越界、忽略目录、保留名/ADS、自身/后代循环、目标冲突、重解析点/符号链接逃逸；Demo 内存实现同步移动目录与后代内容。Core 新增 `WorkspaceOperations.ValidateMoveFolderPath` / `FolderMoveDestination`。
+- Store 新增 `MoveWorkspaceFolderAsync(relativePath, targetFolder)`：成功后才一次性同步文件列表、标签路径、草稿、预览、展开/选中目录与创建目录集合，失败不产生半状态；补齐 `MoveWorkspaceFileAsync` 同目录拒绝。
+- Files 面板支持文件/文件夹行指针拖拽至目录行或根目录放置区（6px 阈值、拖拽标签、目标高亮、`Esc`/`pointercancel`/失焦取消、拖拽后抑制误点击），行操作新增「移动到…」内联选择器（合法目录列表、筛选、确认、键盘 Esc/Enter），点击预览/展开不回归。
+
+### 设置中心搜索与安全重置
+- 新增 Core `SettingsCatalog`：覆盖外观（主题/语言/布局/整理）、工作区（目录/引导/后端/ACP）、模型与账户、更新、快捷键、关于与重置，支持 zh-CN/en-US 文案、Tab 名与关键词；多 token AND、大小写不敏感、稳定排序与按 Tab 计数。
+- 设置弹窗新增 `.settings-search` 搜索栏、Tab 命中徽章、结果列表、无匹配空态、清除按钮；点击结果/Enter 跳转对应 Tab，Esc 优先清空搜索且不关闭设置弹窗，输入不触发全局快捷键。
+- `AppStore.ResetInterfacePreferences()` 重置主题浅色、zh-CN、侧栏/右栏/底部面板、隐藏归档、侧栏筛选/置顶/折叠、命令面板最近使用、当前项目默认布局并持久化；保留会话、项目、工作区、文件标签/草稿、模型档案、账户/凭据、引导与自动更新偏好；About 页新增两步确认「重置界面偏好」、Toast 与脱敏诊断日志。
+
+### 验证
+- 合计 **1053 core + 474 headless UI = 1527 条全部通过**；Localization 词条 1610 条中英对齐；版本号升至 v2.7.0。
+
 ## v2.6.0 — 2026-12-29
 
 ### 本地斜杠命令中心与 /model 模型选择

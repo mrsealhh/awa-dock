@@ -135,13 +135,13 @@ public sealed class SettingsUxUiTests
             Assert.True(store.SettingsTabMatchCount("update") >= 6);
             var updateTab = ByClass(root, "settings-tab").Single(t => TreeText(t).Contains("软件更新"));
             Assert.Single(ByClass(updateTab, "settings-tab-count"));
-            Assert.Contains(ByClass(root, "settings-search-result"), r => TreeText(r).Contains("启动时自动检查更新"));
+            Assert.Contains(ByClass(root, "settings-search-result"), r => TreeText(r).Contains("后台自动检查更新"));
 
             // 点击结果跳转到对应 Tab 并清空搜索。
             TypeInto(root, "settings-search-input", "软件更新");
             var updateRows = ByClass(root, "settings-search-result");
             Assert.NotEmpty(updateRows);
-            Assert.Contains("启动时自动检查更新", TreeText(updateRows[0]));
+            Assert.Contains("后台自动检查更新", TreeText(updateRows[0]));
             Assert.True(Click(root, updateRows[0]));
             Assert.Equal(string.Empty, store.SettingsSearchQuery.Value);
             Assert.Empty(ByClass(root, "settings-search-results"));
