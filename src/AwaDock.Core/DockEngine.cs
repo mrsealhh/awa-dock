@@ -15,6 +15,10 @@ public enum WindowKind
     Agents,
     Usage,
     Terminal,
+    // v2.8 dock polish: append new tool windows after existing values to keep numeric JSON compatible.
+    Files,
+    Extensions,
+    Tools,
 }
 
 /// <summary>主工作区（舞台）的平铺模板。</summary>

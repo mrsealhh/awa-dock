@@ -14425,3 +14425,131 @@ html, body { background: #111112; }
   border-color: var(--line);
   background: var(--panel);
 }
+
+/* v2.8 dock polish: layout toolbar no-wrap, sidebar collapse entry, dock head drag affordance */
+.dock-root .titlebar {
+  min-width: 0;
+}
+.dock-root .layout-group {
+  flex-wrap: nowrap;
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+.dock-root .layout-group::-webkit-scrollbar {
+  display: none;
+}
+.dock-root .layout-btn,
+.dock-root .layout-btn-arrange {
+  flex: 0 0 auto;
+  white-space: nowrap;
+  word-break: keep-all;
+  overflow-wrap: normal;
+  writing-mode: horizontal-tb;
+}
+.dock-root .layout-btn .app-ico,
+.dock-root .layout-btn-arrange .app-ico {
+  flex: 0 0 auto;
+}
+.dock-root .layout-btn-arrange {
+  width: auto;
+  min-width: max-content;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  line-height: 1;
+}
+.dock-root .layout-btn-arrange text {
+  white-space: nowrap;
+  word-break: keep-all;
+}
+.dock-root .side-top-row {
+  display: flex;
+  align-items: stretch;
+  gap: 6px;
+  min-width: 0;
+}
+.dock-root .side-top-row .side-new {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.dock-root .side-new-text {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.dock-root .side-collapse-btn {
+  flex: 0 0 auto;
+  width: 38px;
+  min-height: 40px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 11px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--muted);
+  cursor: pointer;
+  transition: background 0.12s ease, color 0.12s ease, border-color 0.12s ease;
+}
+.dock-root .side-collapse-btn:hover {
+  background: var(--panel-3);
+  color: var(--ink);
+  border-color: var(--line-2);
+}
+.dock-root .side-collapse-btn:focus-visible,
+.dock-root .sidebar-toggle:focus-visible {
+  outline: 2px solid var(--accent, #4f8ff7);
+  outline-offset: 1px;
+}
+.dock-root .sidebar-toggle.is-collapsed {
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-line, var(--line-2));
+  color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+.dock-root .sidebar-toggle.is-collapsed:hover {
+  background: var(--accent-soft);
+  color: var(--accent);
+  filter: brightness(1.08);
+}
+.dock-root .dock-drag {
+  flex: 1 1 auto;
+  min-width: 0;
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+}
+.dock-root .dock-drag:active {
+  cursor: grabbing;
+}
+.dock-root .dock-title {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.dock-root .dock-popout,
+.dock-root .dock-collapse {
+  flex: 0 0 auto;
+}
+.dock-root .dock-popout:hover {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+.dock-root .dock-collapse:hover {
+  color: var(--err);
+}
+.dock-root.is-compact .side-collapse-btn {
+  width: 32px;
+  min-height: 34px;
+  border-radius: 9px;
+}
+.dock-root.is-compact .layout-btn-arrange {
+  min-width: max-content;
+}

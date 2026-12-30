@@ -688,19 +688,35 @@ public sealed partial class AppStore : IDisposable
         SavePrefs();
     }
 
+    /// <summary>工具标识 → 可停靠窗口类型 / 标题 / 强调色（右侧弹出与拖出共用）。</summary>
+    public static bool TryGetToolWindow(string? tool, out WindowKind kind, out string title, out string accent)
+    {
+        switch (tool)
+        {
+            case "git":
+                kind = WindowKind.Git; title = "Git 分支与改动"; accent = "orange"; return true;
+            case "changes":
+                kind = WindowKind.Changes; title = "文件改动"; accent = "cyan"; return true;
+            case "files":
+                kind = WindowKind.Files; title = "工作区文件"; accent = "blue"; return true;
+            case "agents":
+                kind = WindowKind.Agents; title = "代理协作"; accent = "pink"; return true;
+            case "extensions":
+                kind = WindowKind.Extensions; title = "扩展中心"; accent = "violet"; return true;
+            case "tools":
+                kind = WindowKind.Tools; title = "工具索引"; accent = "teal"; return true;
+            case "usage":
+                kind = WindowKind.Usage; title = "Token 用量"; accent = "indigo"; return true;
+            case "terminal":
+                kind = WindowKind.Terminal; title = "命令面板"; accent = "green"; return true;
+            default:
+                kind = default; title = string.Empty; accent = string.Empty; return false;
+        }
+    }
+
     public void PopOutTool(string tool)
     {
-        // 扩展中心 / 工具索引仅以右侧停靠面板呈现，不弹出为浮窗（DockEngine 固定工具类型不含这些面板）。
-        if (tool is "extensions" or "tools") return;
-        (WindowKind kind, string title, string accent) = tool switch
-        {
-            "git" => (WindowKind.Git, "Git 分支与改动", "orange"),
-            "changes" => (WindowKind.Changes, "文件改动", "cyan"),
-            "agents" => (WindowKind.Agents, "代理协作", "pink"),
-            "usage" => (WindowKind.Usage, "Token 用量", "indigo"),
-            "terminal" => (WindowKind.Terminal, "命令面板", "green"),
-            _ => (WindowKind.Git, "工具", "orange"),
-        };
+        if (!TryGetToolWindow(tool, out var kind, out string title, out string accent)) return;
         string id = DockEngine.ToolId(kind);
         if (Dock.Value.Find(id) is not null)
         {

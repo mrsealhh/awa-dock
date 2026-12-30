@@ -146,8 +146,10 @@ public sealed class FilesPanelTests
         Assert.Contains("TokenGuard.cs", text);
         Assert.Equal(6, ByClass(root, "files-row").Count);
         Assert.Empty(ByClass(root, "files-code"));
-        // files 面板不显示「弹出为浮窗」按钮，仅保留收起按钮
-        Assert.Single(ByClass(root, "dock-btn"));
+        // files 面板同样提供「弹出为浮窗」与收起按钮
+        Assert.Equal(2, ByClass(root, "dock-btn").Count);
+        Assert.Single(ByClass(root, "dock-popout"));
+        Assert.Single(ByClass(root, "dock-collapse"));
 
         // Markdown 预览
         Assert.True(Click(root, RowWith(root, "README.md")));

@@ -142,6 +142,9 @@ public sealed partial class AppStore
             "代理协作" => "window.tool.agents",
             "Token 用量" => "window.tool.usage",
             "命令面板" => "window.tool.terminal",
+            "工作区文件" => "window.tool.files",
+            "扩展中心" => "window.tool.extensions",
+            "工具索引" => "window.tool.tools",
             "工具" => "window.tool.default",
             _ => null,
         };

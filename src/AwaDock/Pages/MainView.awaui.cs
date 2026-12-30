@@ -156,6 +156,7 @@ public partial class MainView
             _hostHook = null;
         }
         if (_sessionDragActive || Store.HasSessionDragCandidate) CancelSessionDrag();
+        if (_dockDragActive) CancelDockDrag();
         base.OnUnmount();
     }
 
@@ -189,6 +190,7 @@ public partial class MainView
         if (active) return;
         if (_sessionDragActive || Store.HasSessionDragCandidate || Store.SessionDraggingId.Value is not null)
             CancelSessionDrag();
+        if (_dockDragActive) CancelDockDrag();
     }
 
     bool IsTextInputFocused()
@@ -357,6 +359,11 @@ public partial class MainView
                 CancelActiveDragByEscape();
                 return;
             }
+            if (_dockDragActive)
+            {
+                CancelDockDrag();
+                return;
+            }
             if (_panelResizeMode != PanelResizeKind.None)
             {
                 CancelPanelResize();
@@ -442,6 +449,8 @@ public partial class MainView
         "--bottom-dock-height:" + Px(Store.BottomDockHeight.Value) + ";";
 
     string FocusToggleClass() => "focus-toggle" + (Store.FocusMode.Value ? " is-on" : string.Empty);
+
+    string SidebarToggleClass() => "sidebar-toggle" + (Store.SidebarOpen.Value ? string.Empty : " is-collapsed");
 
     string FocusToggleTitle() =>
         Store.FocusMode.Value ? T("titlebar.focus.exit") : T("titlebar.focus.toggle");
@@ -861,6 +870,11 @@ public partial class MainView
 
     void OnRootPointerMove(PointerEvent e)
     {
+        if (_dockDragActive)
+        {
+            if (e.PointerId == _dockDragPointer) UpdateDockDrag(e);
+            return;
+        }
         if (_panelResizeMode != PanelResizeKind.None)
         {
             if (e.PointerId == _panelResizePointer) UpdatePanelResize(e);
@@ -883,6 +897,11 @@ public partial class MainView
 
     void OnRootPointerUp(PointerEvent e)
     {
+        if (_dockDragActive)
+        {
+            if (e.PointerId == _dockDragPointer) FinishDockDrag(e);
+            return;
+        }
         if (_panelResizeMode != PanelResizeKind.None)
         {
             if (e.PointerId == _panelResizePointer) FinishPanelResize(e);
@@ -899,6 +918,11 @@ public partial class MainView
 
     void OnRootPointerCancel(PointerEvent e)
     {
+        if (_dockDragActive)
+        {
+            CancelDockDrag();
+            return;
+        }
         if (_panelResizeMode != PanelResizeKind.None)
         {
             if (e.PointerId == _panelResizePointer) CancelPanelResize();
@@ -911,6 +935,89 @@ public partial class MainView
         }
         if (Store.HasSessionDragCandidate && Store.SessionDragCandidatePointer == e.PointerId)
             Store.ClearSessionDragCandidate();
+    }
+
+    // ---------------------------------------------------------------- v2.8 dock-head drag to pop out
+
+    bool _dockDragActive;
+    bool _dockDragArmed;
+    string? _dockDragTool;
+    long _dockDragPointer = -1;
+    double _dockDragStartX, _dockDragStartY;
+    const double DockDragThreshold = 24d;
+
+    void OnDockHeadPointerDown(PointerEvent e)
+    {
+        if ((e.Button & PointerButtons.Left) == 0) return;
+        if (!Store.RightOpen.Value) return;
+        string tool = Store.RightTool.Value;
+        if (!AppStore.TryGetToolWindow(tool, out _, out _, out _)) return;
+        e.PreventDefault();
+        _dockDragActive = true;
+        _dockDragArmed = false;
+        _dockDragTool = tool;
+        _dockDragPointer = e.PointerId;
+        _dockDragStartX = e.Position.X;
+        _dockDragStartY = e.Position.Y;
+        var capture = _rootRef.Current;
+        if (capture is not null)
+        {
+            try { capture.SetPointerCapture(e.PointerId); } catch { }
+        }
+    }
+
+    void UpdateDockDrag(PointerEvent e)
+    {
+        if (!_dockDragActive) return;
+        double dx = e.Position.X - _dockDragStartX;
+        double dy = e.Position.Y - _dockDragStartY;
+        if (dx * dx + dy * dy >= DockDragThreshold * DockDragThreshold) _dockDragArmed = true;
+    }
+
+    void FinishDockDrag(PointerEvent e)
+    {
+        string? tool = _dockDragTool;
+        bool armed = _dockDragArmed;
+        double dx = e.Position.X - _dockDragStartX;
+        double dy = e.Position.Y - _dockDragStartY;
+        if (dx * dx + dy * dy >= DockDragThreshold * DockDragThreshold) armed = true;
+        double px = e.Position.X, py = e.Position.Y;
+        CancelDockDrag();
+        if (!armed || tool is null) return;
+        Store.PopOutTool(tool);
+        if (!AppStore.TryGetToolWindow(tool, out var kind, out _, out _)) return;
+        string id = DockEngine.ToolId(kind);
+        var win = Store.Dock.Value.Find(id);
+        if (win is null) return;
+        if (!win.Floating)
+        {
+            Store.FloatWindow(id);
+            win = Store.Dock.Value.Find(id);
+            if (win is null) return;
+        }
+        var stage = _stageRef.Current;
+        if (stage is null) return;
+        var r = stage.GetBoundingClientRect();
+        if (r.Width <= 1 || r.Height <= 1) return;
+        double fx = Math.Clamp((px - r.Left) / r.Width, 0.05, 0.95);
+        double fy = Math.Clamp((py - r.Top) / r.Height, 0.05, 0.95);
+        double nx = Math.Clamp(fx - win.W * 0.35, 0, Math.Max(0, 1 - win.W));
+        double ny = Math.Clamp(fy - 0.12, 0, Math.Max(0, 1 - win.H));
+        Store.MoveWindow(id, nx, ny);
+    }
+
+    void CancelDockDrag()
+    {
+        if (_dockDragPointer >= 0)
+        {
+            try { _rootRef.Current?.ReleasePointerCapture(_dockDragPointer); } catch { }
+        }
+        _dockDragActive = false;
+        _dockDragArmed = false;
+        _dockDragTool = null;
+        _dockDragPointer = -1;
+        _dockDragStartX = 0;
+        _dockDragStartY = 0;
     }
 
     void StartSessionDrag(PointerEvent e, string sessionId)
@@ -1712,7 +1819,7 @@ public partial class MainView
             new("git", T("tool.git"), "git-branch", Store.Git.Value.Files.Count),
             new("files", T("tool.files"), "folder", 0),
             new("extensions", T("tool.extensions"), "layers", 0),
-            new("tools", "工具索引", "wrench", 0),
+            new("tools", T("tool.tools"), "wrench", 0),
             new("agents", T("tool.agents"), "bot", agents),
             new("usage", T("tool.usage"), "bar-chart", 0),
             new("terminal", T("tool.terminal"), "terminal", 0),
@@ -1752,7 +1859,7 @@ public partial class MainView
         "changes" => T("dock.changes.title"),
         "files" => T("dock.files.title"),
         "extensions" => T("dock.extensions.title"),
-        "tools" => "工具索引",
+        "tools" => T("dock.tools.title"),
         "agents" => T("dock.agents.title"),
         "usage" => T("dock.usage.title"),
         _ => T("dock.default.title"),
@@ -1859,6 +1966,9 @@ public partial class MainView
         WindowKind.Agents => "bot",
         WindowKind.Usage => "bar-chart",
         WindowKind.Terminal => "terminal",
+        WindowKind.Files => "folder",
+        WindowKind.Extensions => "layers",
+        WindowKind.Tools => "wrench",
         _ => "sparkles",
     };
 
