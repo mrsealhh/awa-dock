@@ -1,7 +1,7 @@
 @namespace AwaDock.Components
 @using AwaDock.Core
 
-<div class="chat-pane">
+<div class="@PaneClass()">
     <div class="chat-meta">
         <span class="chat-meta-item"><AppIcon Name="folder" Class="ic-xs" /><text>@ShortWs()</text></span>
         <span class="chat-meta-sep"></span>
@@ -84,7 +84,14 @@
         }
         else
         {
-            @foreach (var item in Session.Items.Value)
+            @if (OlderHiddenCount() > 0)
+            {
+                <div class="chat-load-older" role="button" tabindex="0" title="@Store.T("chat.loadOlder.title")" aria-label="@LoadOlderLabel()" @onclick="OnLoadOlder">
+                    <AppIcon Name="chevron-down" Class="ic-xs" />
+                    <text>@LoadOlderLabel()</text>
+                </div>
+            }
+            @foreach (var item in VisibleItems())
             {
                 @if (item.Kind == ItemKind.User)
                 {
@@ -156,18 +163,60 @@
                             </div>
                             @if (!string.IsNullOrEmpty(item.Output))
                             {
-                                <div class="tool-out"><text class="tool-out-text">@item.Output</text></div>
+                                <div class="@ToolTextContainerClass(item.Id, false, item.Output)">
+                                    <text class="tool-out-text">@ToolTextDisplay(item.Id, false, item.Output)</text>
+                                </div>
+                                @if (IsLongToolText(item.Output))
+                                {
+                                    <div class="tool-more-row">
+                                        @if (IsToolTextCollapsed(item.Id, false, item.Output))
+                                        {
+                                            <text class="tool-omitted">@ToolOmittedLabel(item.Output)</text>
+                                        }
+                                        <div class="tool-expand-btn" role="button" tabindex="0" aria-expanded="@ToolExpandedAria(item.Id, false, item.Output)" @onclick="e => ToggleToolExpand(e, item.Id, false)">
+                                            <text>@ToolExpandLabel(item.Id, false, item.Output)</text>
+                                        </div>
+                                    </div>
+                                }
                             }
                         }
                         else
                         {
                             @if ((item.Tool is "todo" or "other") && !string.IsNullOrEmpty(item.Input))
                             {
-                                <div class="tool-input"><text class="tool-input-text">@item.Input</text></div>
+                                <div class="@ToolTextContainerClass(item.Id, true, item.Input)">
+                                    <text class="tool-input-text">@ToolTextDisplay(item.Id, true, item.Input)</text>
+                                </div>
+                                @if (IsLongToolText(item.Input))
+                                {
+                                    <div class="tool-more-row">
+                                        @if (IsToolTextCollapsed(item.Id, true, item.Input))
+                                        {
+                                            <text class="tool-omitted">@ToolOmittedLabel(item.Input)</text>
+                                        }
+                                        <div class="tool-expand-btn" role="button" tabindex="0" aria-expanded="@ToolExpandedAria(item.Id, true, item.Input)" @onclick="e => ToggleToolExpand(e, item.Id, true)">
+                                            <text>@ToolExpandLabel(item.Id, true, item.Input)</text>
+                                        </div>
+                                    </div>
+                                }
                             }
                             @if (!string.IsNullOrEmpty(item.Output))
                             {
-                                <div class="tool-out"><text class="tool-out-text">@item.Output</text></div>
+                                <div class="@ToolTextContainerClass(item.Id, false, item.Output)">
+                                    <text class="tool-out-text">@ToolTextDisplay(item.Id, false, item.Output)</text>
+                                </div>
+                                @if (IsLongToolText(item.Output))
+                                {
+                                    <div class="tool-more-row">
+                                        @if (IsToolTextCollapsed(item.Id, false, item.Output))
+                                        {
+                                            <text class="tool-omitted">@ToolOmittedLabel(item.Output)</text>
+                                        }
+                                        <div class="tool-expand-btn" role="button" tabindex="0" aria-expanded="@ToolExpandedAria(item.Id, false, item.Output)" @onclick="e => ToggleToolExpand(e, item.Id, false)">
+                                            <text>@ToolExpandLabel(item.Id, false, item.Output)</text>
+                                        </div>
+                                    </div>
+                                }
                             }
                             else if (item.Status == ToolState.Running)
                             {
@@ -405,20 +454,19 @@
     readonly State<bool> _suggestClosed = new(false);
     readonly State<bool> _recoveryBusy = new(false);
     readonly Ref<Element> _scrollRef = new();
+    readonly HashSet<string> _expandedTools = new(StringComparer.Ordinal);
     IDisposable? _itemsSub;
     int _seenCount = -1;
+    int _visibleLimit = ChatViewWindow.DefaultVisibleItems;
+    string _windowSessionId = string.Empty;
+    bool _windowAttached;
     bool _justSent;
 
     protected override void OnMount()
     {
         base.OnMount();
-        _itemsSub = Reactive.Effect(() =>
-        {
-            int count = Session.Items.Value.Count;
-            if (count == _seenCount) return;
-            _seenCount = count;
-            Root?.RequestAfterLayout(ScrollToEnd);
-        });
+        EnsureWindowState();
+        SubscribeItems();
         Root?.RequestAfterLayout(ScrollToEnd);
         if (Store.SupportsTimeTravel) _ = Store.EnsureSnapshotsLoadedAsync(Session);
     }
@@ -427,7 +475,143 @@
     {
         _itemsSub?.Dispose();
         _itemsSub = null;
+        _expandedTools.Clear();
         base.OnUnmount();
+    }
+
+    void SubscribeItems()
+    {
+        _itemsSub?.Dispose();
+        _itemsSub = Reactive.Effect(() =>
+        {
+            var items = Session.Items.Value;
+            PruneExpandedTools(items);
+            int count = items.Count;
+            if (count == _seenCount) return;
+            _seenCount = count;
+            Root?.RequestAfterLayout(ScrollToEnd);
+        });
+    }
+
+    void EnsureWindowState()
+    {
+        if (Session is null) return;
+        string sid = Session.Id ?? string.Empty;
+        if (_windowAttached && string.Equals(_windowSessionId, sid, StringComparison.Ordinal)) return;
+        bool changed = _windowAttached;
+        _windowAttached = true;
+        _windowSessionId = sid;
+        _visibleLimit = ChatViewWindow.DefaultVisibleItems;
+        _expandedTools.Clear();
+        _seenCount = -1;
+        if (changed && IsMounted)
+        {
+            Root?.RequestAfterLayout(() =>
+            {
+                SubscribeItems();
+                ScrollToEnd();
+            });
+        }
+    }
+
+    string PaneClass()
+    {
+        EnsureWindowState();
+        return "chat-pane";
+    }
+
+    IReadOnlyList<ChatItem> VisibleItems()
+    {
+        EnsureWindowState();
+        var items = Session.Items.Value;
+        var slice = ChatViewWindow.Slice(items.Count, _visibleLimit);
+        if (slice.Hidden == 0) return items;
+        var visible = new ChatItem[slice.Visible];
+        for (int i = 0; i < slice.Visible; i++) visible[i] = items[slice.StartIndex + i];
+        return visible;
+    }
+
+    int OlderHiddenCount()
+    {
+        EnsureWindowState();
+        return ChatViewWindow.Slice(Session.Items.Value.Count, _visibleLimit).Hidden;
+    }
+
+    string LoadOlderLabel() => Store.FormatT("chat.loadOlder", OlderHiddenCount());
+
+    void OnLoadOlder()
+    {
+        EnsureWindowState();
+        int total = Session.Items.Value.Count;
+        int next = ChatViewWindow.NextVisibleLimit(total, _visibleLimit);
+        if (next <= _visibleLimit) return;
+        var sc = _scrollRef.Current?.ScrollController;
+        double oldOffsetY = sc?.OffsetY ?? 0;
+        double oldHeight = sc?.ContentSize.Height ?? 0;
+        _visibleLimit = next;
+        Invalidate();
+        Root?.RequestAfterLayout(() =>
+        {
+            if (_scrollRef.Current is not { } el) return;
+            var ctrl = el.ScrollController;
+            double maxY = Math.Max(0, ctrl.ContentSize.Height - ctrl.ViewportSize.Height);
+            double added = Math.Max(0, ctrl.ContentSize.Height - oldHeight);
+            double target = Math.Clamp(oldOffsetY + added, 0, maxY);
+            ctrl.JumpTo(ctrl.OffsetX, target);
+        });
+    }
+
+    void PruneExpandedTools(IReadOnlyList<ChatItem> items)
+    {
+        if (_expandedTools.Count == 0) return;
+        HashSet<string>? ids = null;
+        foreach (var item in items)
+        {
+            if (item.Kind != ItemKind.Tool) continue;
+            ids ??= new HashSet<string>(StringComparer.Ordinal);
+            ids.Add(item.Id);
+        }
+        _expandedTools.RemoveWhere(key =>
+        {
+            int sep = key.LastIndexOf('|');
+            if (sep <= 0) return true;
+            return ids is null || !ids.Contains(key[..sep]);
+        });
+    }
+
+    static string ToolExpandedKey(string itemId, bool input) => itemId + (input ? "|in" : "|out");
+
+    static bool IsLongToolText(string? text) => ChatViewWindow.ShouldCollapseText(text);
+
+    bool IsToolExpanded(string itemId, bool input) => _expandedTools.Contains(ToolExpandedKey(itemId, input));
+
+    bool IsToolTextCollapsed(string itemId, bool input, string text) =>
+        ChatViewWindow.ShouldCollapseText(text) && !IsToolExpanded(itemId, input);
+
+    string ToolTextContainerClass(string itemId, bool input, string text)
+    {
+        string baseClass = input ? "tool-input" : "tool-out";
+        return IsToolTextCollapsed(itemId, input, text) ? baseClass + " is-collapsed" : baseClass;
+    }
+
+    string ToolTextDisplay(string itemId, bool input, string text) =>
+        IsToolTextCollapsed(itemId, input, text) ? ChatViewWindow.PreviewText(text) : text;
+
+    string ToolOmittedLabel(string text) => Store.FormatT("chat.tool.omitted", ChatViewWindow.OmittedChars(text));
+
+    string ToolExpandLabel(string itemId, bool input, string text) =>
+        IsToolExpanded(itemId, input) ? Store.T("chat.tool.collapse") : Store.FormatT("chat.tool.expand", text.Length);
+
+    string ToolExpandedAria(string itemId, bool input, string text) =>
+        IsToolTextCollapsed(itemId, input, text) ? "false" : "true";
+
+    void ToggleToolExpand(PointerEvent e, string itemId, bool input)
+    {
+        e.StopPropagation();
+        EnsureWindowState();
+        string key = ToolExpandedKey(itemId, input);
+        if (!_expandedTools.Remove(key)) _expandedTools.Add(key);
+        Invalidate();
     }
 
     void ScrollToEnd()

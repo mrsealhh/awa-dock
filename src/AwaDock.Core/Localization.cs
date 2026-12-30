@@ -1560,6 +1560,11 @@ public static class Localization
         ["chat.state.running"] = "运行中",
         ["chat.state.failed"] = "失败",
         ["chat.state.done"] = "已完成",
+        ["chat.loadOlder"] = "显示更早的 {0} 条消息",
+        ["chat.loadOlder.title"] = "加载更早的消息并保持当前阅读位置",
+        ["chat.tool.expand"] = "展开全部（共 {0} 字符）",
+        ["chat.tool.collapse"] = "收起",
+        ["chat.tool.omitted"] = "… 已省略 {0} 字符",
 
         // ------------------------------------------------ v2.6 slash commands
         ["chat.cmd.badge.builtin"] = "内置",
@@ -3227,6 +3232,11 @@ public static class Localization
         ["chat.state.running"] = "Running",
         ["chat.state.failed"] = "Failed",
         ["chat.state.done"] = "Done",
+        ["chat.loadOlder"] = "Show {0} earlier messages",
+        ["chat.loadOlder.title"] = "Load earlier messages and keep the current reading position",
+        ["chat.tool.expand"] = "Show all ({0} chars)",
+        ["chat.tool.collapse"] = "Collapse",
+        ["chat.tool.omitted"] = "… {0} characters omitted",
 
         // ------------------------------------------------ v2.6 slash commands
         ["chat.cmd.badge.builtin"] = "Built-in",
