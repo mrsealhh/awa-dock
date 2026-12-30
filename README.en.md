@@ -25,8 +25,9 @@
 </p>
 
 > **Windows portable build (NativeAOT single file, ~22 MB, no installer)**: <https://github.com/mrsealhh/awa-dock/releases/latest/download/AwaDock.exe><br/>
-> **Online demo (offline WebAssembly demo in the browser, no install)**: <https://mrsealhh.github.io/awa-dock/><br/>
-> **Direct link to the dark Agent Hub demo**: <https://mrsealhh.github.io/awa-dock/?dark=1&tool=agents&fresh=1><br/>
+> **Product homepage (Windows portable build, features and screenshots)**: <https://mrsealhh.github.io/awa-dock/><br/>
+> **Online demo (offline WebAssembly demo in the browser, no install)**: <https://mrsealhh.github.io/awa-dock/app/><br/>
+> **Direct link to the dark Agent Hub demo**: <https://mrsealhh.github.io/awa-dock/app/?dark=1&tool=agents&fresh=1><br/>
 > Current version: **v2.7.0** · [Changelog](CHANGELOG.md)
 
 ![AwaDock desktop · light main view](docs/assets/screenshot-light-main.png)
