@@ -55,6 +55,7 @@ public sealed partial class AppStore
         RightTool.Value = "changes";
         BottomOpen.Value = false;
         ResetLayoutFreedomForInterfaceReset();
+        ResetWindowShellForInterfaceReset();
 
         ClearSidebarFilter();
         _pinnedSessionIds.Clear();
@@ -69,6 +70,7 @@ public sealed partial class AppStore
         // 同时把右侧工具与底部面板复位（内部会 SavePrefs）。
         ResetLayout();
         SavePrefs();
+        NotifyWindowShellChanged();
         try { _prefs?.Flush(); } catch { }
 
         ShowToast(T("settings.reset.toast"), "ok");

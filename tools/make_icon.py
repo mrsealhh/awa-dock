@@ -75,25 +75,32 @@ def make(size: int) -> Image.Image:
     return img.resize((size, size), Image.LANCZOS)
 
 
+ICO_SIZES = [16, 20, 24, 32, 40, 48, 64, 128, 256]
+
+
 def main():
+    import sys
+
     assets = ROOT / "assets"
     assets.mkdir(parents=True, exist_ok=True)
     img512 = make(512)
     img512.save(assets / "icon.png")
     img512.resize((256, 256), Image.LANCZOS).save(assets / "icon-256.png")
-    img512.save(assets / "app.ico", sizes=[(16, 16), (24, 24), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)])
+    img512.save(assets / "app.ico", sizes=[(s, s) for s in ICO_SIZES])
 
-    web = ROOT / "src" / "AwaDock.Browser" / "wwwroot"
-    (web / "icons").mkdir(parents=True, exist_ok=True)
-    img512.save(web / "favicon.ico", sizes=[(16, 16), (32, 32), (48, 48)])
-    img512.resize((192, 192), Image.LANCZOS).save(web / "icons" / "icon-192.png")
-    img512.resize((512, 512), Image.LANCZOS).save(web / "icons" / "icon-512.png")
-    img512.resize((180, 180), Image.LANCZOS).save(web / "icons" / "apple-touch-icon.png")
+    # 站点 / 文档图标默认不重写，避免改动 favicon/site；需要时显式传 --site。
+    if "--site" in sys.argv:
+        web = ROOT / "src" / "AwaDock.Browser" / "wwwroot"
+        (web / "icons").mkdir(parents=True, exist_ok=True)
+        img512.save(web / "favicon.ico", sizes=[(16, 16), (32, 32), (48, 48)])
+        img512.resize((192, 192), Image.LANCZOS).save(web / "icons" / "icon-192.png")
+        img512.resize((512, 512), Image.LANCZOS).save(web / "icons" / "icon-512.png")
+        img512.resize((180, 180), Image.LANCZOS).save(web / "icons" / "apple-touch-icon.png")
 
-    docs = ROOT / "docs" / "assets"
-    docs.mkdir(parents=True, exist_ok=True)
-    img512.save(docs / "icon.png")
-    print("icons written")
+        docs = ROOT / "docs" / "assets"
+        docs.mkdir(parents=True, exist_ok=True)
+        img512.save(docs / "icon.png")
+    print("icons written: " + ", ".join(f"{s}x{s}" for s in ICO_SIZES))
 
 
 if __name__ == "__main__":

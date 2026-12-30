@@ -90,7 +90,10 @@ public sealed partial class AppStore
             // 偏好写入失败不影响当前界面语言
         }
         if (changed)
+        {
+            RefreshTrayTooltip();
             ShowToast(Localization.Format("toast.languageChanged", next, Localization.NativeName(next)), "ok");
+        }
     }
 
     // ---------------------------------------------------------------- localized view helpers

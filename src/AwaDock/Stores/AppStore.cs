@@ -147,6 +147,7 @@ public sealed partial class AppStore : IDisposable
         }
 
         InitializeLayoutFreedom(prefs);
+        InitializeWindowShellPreferences(prefs);
         TerminalCwd.Value = Workspace.Value;
 
         // 首次启动（无偏好）时，桌面端默认使用真实 ACP Agent；浏览器端仍默认离线演示。
@@ -239,6 +240,7 @@ public sealed partial class AppStore : IDisposable
             PersistProjects();
             PersistSidebarPrefs();
             PersistLayoutFreedom(_prefs);
+            PersistWindowShellPreferences(_prefs);
             SaveUpdatePreferences(_prefs);
         }
         catch
@@ -253,6 +255,7 @@ public sealed partial class AppStore : IDisposable
     public void Dispose()
     {
         if (_disposed) return;
+        DetachTray();
         DisposeTerminalSession();
         CancelUpdateTasks();
         FlushEditorDrafts();
@@ -373,11 +376,7 @@ public sealed partial class AppStore : IDisposable
         Dialog.Value = null;
     }
 
-    public void ToggleTheme()
-    {
-        Dark.Value = !Dark.Value;
-        SavePrefs();
-    }
+    public void ToggleTheme() => SetDark(!Dark.Value);
 
     public void OpenLink(string url)
     {
@@ -774,8 +773,8 @@ public sealed partial class AppStore : IDisposable
             string? val = i + 1 < args.Length && !args[i + 1].StartsWith("--", StringComparison.Ordinal) ? args[i + 1] : null;
             switch (a)
             {
-                case "--dark": Dark.Value = true; break;
-                case "--light": Dark.Value = false; break;
+                case "--dark": Dark.Value = true; NotifyWindowShellChanged(); break;
+                case "--light": Dark.Value = false; NotifyWindowShellChanged(); break;
                 case "--no-right": RightOpen.Value = false; break;
                 case "--right": RightOpen.Value = true; break;
                 case "--bottom": BottomOpen.Value = true; break;

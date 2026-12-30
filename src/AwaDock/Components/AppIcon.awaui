@@ -1,7 +1,36 @@
 @namespace AwaDock.Components
 
 @* 一组 24×24 线性图标（Lucide 风格路径），统一 1.8 描边，随 currentColor 着色 *@
-@if (Name == "dock")
+@if (Name == "logo")
+{
+    <svg class="@LogoSvgClass" viewBox="0 0 512 512" width="30" height="30" fill="none">
+        <defs>
+            <linearGradient id="adLogoGrad" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0" stop-color="#4f8ff7" />
+                <stop offset="0.55" stop-color="#7c6cf2" />
+                <stop offset="1" stop-color="#b06df0" />
+            </linearGradient>
+            <clipPath id="adLogoClip">
+                <rect x="0" y="0" width="512" height="512" rx="115" />
+            </clipPath>
+        </defs>
+        <g clip-path="url(#adLogoClip)">
+            <rect x="0" y="0" width="512" height="512" fill="url(#adLogoGrad)" />
+            <ellipse cx="192" cy="-8" rx="269" ry="223" fill="#ffffff" fill-opacity="0.16" />
+            <rect x="96" y="121" width="320" height="274" rx="38" stroke="#ffffff" stroke-opacity="0.95" stroke-width="18" />
+            <line x1="97" y1="182" x2="415" y2="182" stroke="#ffffff" stroke-opacity="0.95" stroke-width="18" />
+            <line x1="187" y1="182" x2="187" y2="404" stroke="#ffffff" stroke-opacity="0.95" stroke-width="18" />
+            <circle cx="119" cy="147" r="13" fill="#ffffff" fill-opacity="0.94" />
+            <circle cx="153" cy="147" r="13" fill="#ffffff" fill-opacity="0.94" />
+            <rect x="225" y="225" width="161" height="133" rx="20" fill="#ffffff" fill-opacity="0.18" stroke="#bedeff" stroke-opacity="0.96" stroke-width="14" />
+            <line x1="248" y1="261" x2="375" y2="261" stroke="#ffffff" stroke-opacity="0.92" stroke-width="12" stroke-linecap="round" />
+            <line x1="248" y1="289" x2="354" y2="289" stroke="#ffffff" stroke-opacity="0.47" stroke-width="10" stroke-linecap="round" />
+            <line x1="248" y1="312" x2="339" y2="312" stroke="#ffffff" stroke-opacity="0.47" stroke-width="10" stroke-linecap="round" />
+            <circle cx="380" cy="380" r="17" fill="#ffd682" stroke="#ffffff" stroke-opacity="0.9" stroke-width="8" />
+        </g>
+    </svg>
+}
+else if (Name == "dock")
 {
     <svg class="@SvgClass" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
         <rect x="2.5" y="4" width="19" height="16" rx="3.2" />
@@ -9,6 +38,80 @@
         <path d="M9.5 9v11" />
         <rect x="12.2" y="11.6" width="6.6" height="5.2" rx="1.3" fill="currentColor" fill-opacity="0.16" />
         <circle cx="5.8" cy="6.5" r="0.9" fill="currentColor" stroke="none" />
+    </svg>
+}
+else if (Name == "pin")
+{
+    <svg class="@SvgClass" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M12 17v4" />
+        <path d="M8.5 10.5V4h7v6.5l2.5 2.8V15h-12v-1.7l2.5-2.8Z" />
+    </svg>
+}
+else if (Name == "pin-fill")
+{
+    <svg class="@SvgClass" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M12 17v4" />
+        <path d="M8.5 10.5V4h7v6.5l2.5 2.8V15h-12v-1.7l2.5-2.8Z" fill="currentColor" />
+    </svg>
+}
+else if (Name == "pin-off")
+{
+    <svg class="@SvgClass" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M12 17v4" />
+        <path d="M8.5 10.5V4h7v6.5l2.5 2.8V15h-12v-1.7l2.5-2.8Z" />
+        <path d="m4 4 16 16" />
+    </svg>
+}
+else if (Name == "corner-tl")
+{
+    <svg class="@SvgClass" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="3.5" y="4.5" width="17" height="15" rx="3" />
+        <path d="M3.5 11V7.5a3 3 0 0 1 3-3H10v6.5H3.5Z" fill="currentColor" fill-opacity="0.22" stroke="none" />
+    </svg>
+}
+else if (Name == "corner-tr")
+{
+    <svg class="@SvgClass" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="3.5" y="4.5" width="17" height="15" rx="3" />
+        <path d="M20.5 11V7.5a3 3 0 0 0-3-3H14v6.5h6.5Z" fill="currentColor" fill-opacity="0.22" stroke="none" />
+    </svg>
+}
+else if (Name == "corner-bl")
+{
+    <svg class="@SvgClass" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="3.5" y="4.5" width="17" height="15" rx="3" />
+        <path d="M3.5 13v3.5a3 3 0 0 0 3 3H10V13H3.5Z" fill="currentColor" fill-opacity="0.22" stroke="none" />
+    </svg>
+}
+else if (Name == "corner-br")
+{
+    <svg class="@SvgClass" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="3.5" y="4.5" width="17" height="15" rx="3" />
+        <path d="M20.5 13v3.5a3 3 0 0 1-3 3H14V13h6.5Z" fill="currentColor" fill-opacity="0.22" stroke="none" />
+    </svg>
+}
+else if (Name == "window-mica")
+{
+    <svg class="@SvgClass" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="3.5" y="4.5" width="17" height="15" rx="3" />
+        <path d="M3.5 9.5h17" />
+        <path d="M6.5 13.2c1.6-1.3 3.2-1.3 4.8 0s3.2 1.3 4.8 0" stroke-opacity="0.65" />
+        <path d="M6.5 16.2c1.6-1.3 3.2-1.3 4.8 0s3.2 1.3 4.8 0" stroke-opacity="0.35" />
+    </svg>
+}
+else if (Name == "window-acrylic")
+{
+    <svg class="@SvgClass" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="3.5" y="4.5" width="17" height="15" rx="3" />
+        <path d="M3.5 9.5h17" />
+        <path d="M7 12.5 9.5 15M11.5 12.5 14 15M16 12.5 18.5 15" stroke-opacity="0.55" />
+    </svg>
+}
+else if (Name == "window-solid")
+{
+    <svg class="@SvgClass" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="3.5" y="4.5" width="17" height="15" rx="3" fill="currentColor" fill-opacity="0.18" />
+        <path d="M3.5 9.5h17" />
     </svg>
 }
 else if (Name == "plus")
@@ -300,4 +403,5 @@ else
     public string Name { get; set; } = string.Empty;
     public string? Class { get; set; }
     string SvgClass => string.IsNullOrEmpty(Class) ? "app-ico" : "app-ico " + Class;
+    string LogoSvgClass => string.IsNullOrEmpty(Class) ? "app-logo" : "app-logo " + Class;
 }

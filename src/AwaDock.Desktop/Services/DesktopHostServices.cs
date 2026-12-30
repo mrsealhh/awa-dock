@@ -15,7 +15,7 @@ namespace AwaDock.Desktop.Services;
 /// 桌面端宿主：真正启动本机 Agent CLI（opencode / claude / codex）与 PowerShell 命令，
 /// 逐行解析 JSONL / stream-json 事件，通过回调实时回流到共享 UI 核心。
 /// </summary>
-public sealed partial class DesktopHostServices : IHostServices, IAcpConnectionControlHost, IDisposable
+public sealed partial class DesktopHostServices : IHostServices, IAcpConnectionControlHost, ITrayHostProvider, IDisposable
 {
     public string HostName => "Desktop";
     public bool CanRunProcesses => true;
@@ -23,7 +23,20 @@ public sealed partial class DesktopHostServices : IHostServices, IAcpConnectionC
 
     readonly UpdateService _updates = new();
     readonly AcpConnectionManager _acpConnections = new();
+    DesktopTrayService? _tray;
     int _acpExitHookRegistered;
+
+    /// <summary>桌面常驻托盘（Windows 真实实现；其它平台返回 null 由共享层安全降级 no-op）。</summary>
+    public ITrayHost? TrayHost
+    {
+        get
+        {
+            if (_tray is not null) return _tray;
+            if (!OperatingSystem.IsWindows()) return null;
+            _tray = new DesktopTrayService();
+            return _tray;
+        }
+    }
 
     public DesktopHostServices()
     {
@@ -48,6 +61,7 @@ public sealed partial class DesktopHostServices : IHostServices, IAcpConnectionC
     public void ExitForRestart()
     {
         // 优先让更新助手在旧进程退出后接管；先刷新偏好并正常退出。
+        DisposeTray();
         DisposeAcpConnections();
         _updates.ExitForRestart();
     }

@@ -70,6 +70,12 @@ public static class SettingsCatalog
             "density", "密度", "standard", "标准", "comfortable", "宽松", "spacing", "间距", "font", "字号", "compact", "紧凑"),
         Entry("appearance.density.compact", "appearance", "settings.density.compact", "settings.density.hint",
             "compact", "紧凑", "紧凑模式", "density", "密度", "concise", "simple", "更多内容", "spacing", "间距", "font", "字号"),
+        Entry("appearance.window.style.mica", "appearance", "settings.window.style.mica", "settings.window.style.mica.sub",
+            "window", "窗口", "style", "外观", "mica", "云母", "玻璃", "backdrop", "材质", "background", "背景"),
+        Entry("appearance.window.style.acrylic", "appearance", "settings.window.style.acrylic", "settings.window.style.acrylic.sub",
+            "window", "窗口", "style", "外观", "acrylic", "亚克力", "磨砂", "backdrop", "材质", "background", "背景"),
+        Entry("appearance.window.style.solid", "appearance", "settings.window.style.solid", "settings.window.style.solid.sub",
+            "window", "窗口", "style", "外观", "solid", "纯色", "经典", "backdrop", "材质", "background", "背景"),
 
         // ------------------------------------------------ workspace
         Entry("workspace.pick", "workspace", "settings.search.workspace.pick.title", "settings.search.workspace.pick.summary",

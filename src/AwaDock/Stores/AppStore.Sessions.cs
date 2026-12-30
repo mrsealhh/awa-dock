@@ -451,6 +451,15 @@ public sealed partial class AppStore
 
         new("window.next", "切换到下一个舞台窗口", "在可见舞台窗口之间循环切换（Ctrl+Tab）", "窗口", "chevron-right", "window next switch cycle tab ctrl tab chuangkou qiehuan", "Ctrl Tab"),
         new("window.prev", "切换到上一个舞台窗口", "按相反方向循环切换舞台窗口（Ctrl+Shift+Tab）", "窗口", "panel-left", "window prev previous switch cycle tab ctrl shift tab chuangkou qiehuan", "Ctrl Shift Tab"),
+        new("window.corner.tl", "窗口贴靠：左上角", "把主窗口移到当前屏幕工作区的左上角", "窗口", "corner-tl", "window dock corner pin top left tl chuangkou tingkao zuoshangjiao"),
+        new("window.corner.tr", "窗口贴靠：右上角", "把主窗口移到当前屏幕工作区的右上角", "窗口", "corner-tr", "window dock corner pin top right tr chuangkou tingkao youshangjiao"),
+        new("window.corner.bl", "窗口贴靠：左下角", "把主窗口移到当前屏幕工作区的左下角", "窗口", "corner-bl", "window dock corner pin bottom left bl chuangkou tingkao zuoxiajiao"),
+        new("window.corner.br", "窗口贴靠：右下角", "把主窗口移到当前屏幕工作区的右下角", "窗口", "corner-br", "window dock corner pin bottom right br chuangkou tingkao youxiajiao"),
+        new("window.corner.clear", "取消窗口停靠", "保留当前位置，不再自动贴靠屏幕角落", "窗口", "pin-off", "window undock clear corner none quxiao tingkao chuangkou"),
+        new("window.topmost", "切换窗口置顶", "让 AwaDock 始终显示在其他窗口之前", "窗口", "pin", "window topmost pin always on top zhidin chuangkou zhi ding"),
+        new("window.style.mica", "窗口外观：云母玻璃", "使用 Windows 11 云母材质，不支持时自动回退纯色", "窗口", "window-mica", "window style appearance mica glass backdrop yunmu boling chuangkou wai guan"),
+        new("window.style.acrylic", "窗口外观：亚克力", "使用半透明亚克力材质，不支持时自动回退纯色", "窗口", "window-acrylic", "window style appearance acrylic frosted backdrop yake li chuangkou wai guan"),
+        new("window.style.solid", "窗口外观：经典纯色", "使用不透明纯色背景，兼容所有系统", "窗口", "window-solid", "window style appearance solid opaque classic backdrop chunse chuangkou wai guan"),
 
         new("tool.changes", "打开右侧：文件改动", "查看当前会话涉及的文件改动与 Diff", "工具", "file-diff", "tool changes right panel gai dong"),
         new("tool.git", "打开右侧：Git 工作区", "分支、状态、暂存与提交", "工具", "git-branch", "tool git right panel gongzuo qu"),
@@ -633,6 +642,33 @@ public sealed partial class AppStore
                 return CycleStageWindow(1);
             case "window.prev":
                 return CycleStageWindow(-1);
+            case "window.corner.tl":
+                SetWindowCorner(WindowCornerTopLeft);
+                return true;
+            case "window.corner.tr":
+                SetWindowCorner(WindowCornerTopRight);
+                return true;
+            case "window.corner.bl":
+                SetWindowCorner(WindowCornerBottomLeft);
+                return true;
+            case "window.corner.br":
+                SetWindowCorner(WindowCornerBottomRight);
+                return true;
+            case "window.corner.clear":
+                SetWindowCorner(WindowCornerNone);
+                return true;
+            case "window.topmost":
+                ToggleWindowTopmost();
+                return true;
+            case "window.style.mica":
+                SetWindowStyle(WindowStyleMica);
+                return true;
+            case "window.style.acrylic":
+                SetWindowStyle(WindowStyleAcrylic);
+                return true;
+            case "window.style.solid":
+                SetWindowStyle(WindowStyleSolid);
+                return true;
             case "tool.changes":
                 OpenRightTool("changes");
                 return true;
