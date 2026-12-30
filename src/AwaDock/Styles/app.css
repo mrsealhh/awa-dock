@@ -14019,3 +14019,73 @@ html, body { background: #111112; }
   opacity: 0.45;
   cursor: not-allowed;
 }
+/* v2.8 chat performance: windowed transcript loading, long tool text folding and offscreen render hints */
+.dock-root .chat-load-older {
+  align-self: center;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--panel-2);
+  color: var(--muted);
+  font-size: 10.5px;
+  font-weight: 600;
+  cursor: pointer;
+  user-select: none;
+  flex: 0 0 auto;
+}
+.dock-root .chat-load-older:hover,
+.dock-root .chat-load-older:focus-visible {
+  border-color: var(--line-2);
+  background: var(--panel-3);
+  color: var(--ink);
+}
+.dock-root .chat-load-older .app-ico {
+  transform: rotate(180deg);
+  color: var(--faint);
+}
+.dock-root .tool-more-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 10px 7px;
+  background: var(--surface);
+}
+.dock-root .tool-omitted {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 9.5px;
+  color: var(--faint);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.dock-root .tool-expand-btn {
+  flex: 0 0 auto;
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--panel-2);
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 600;
+  cursor: pointer;
+  user-select: none;
+}
+.dock-root .tool-expand-btn:hover,
+.dock-root .tool-expand-btn:focus-visible {
+  border-color: var(--line-2);
+  color: var(--ink);
+}
+.dock-root .msg,
+.dock-root .tool-card,
+.dock-root .tool-diff {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 120px;
+}
