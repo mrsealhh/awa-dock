@@ -368,9 +368,23 @@ public sealed partial class DesktopHostServices
 
     public void Dispose()
     {
+        DisposeTray();
         DisposeAcpConnections();
         try { AppDomain.CurrentDomain.ProcessExit -= OnDesktopProcessExit; } catch { }
     }
 
-    void OnDesktopProcessExit(object? sender, EventArgs e) => DisposeAcpConnections();
+    void DisposeTray()
+    {
+        var tray = _tray;
+        _tray = null;
+        if (tray is null) return;
+        try { tray.Dispose(); } catch { }
+    }
+
+    void OnDesktopProcessExit(object? sender, EventArgs e)
+    {
+        // 进程退出前同步移除托盘图标并结束 STA 线程，避免遗留幽灵图标。
+        DisposeTray();
+        DisposeAcpConnections();
+    }
 }

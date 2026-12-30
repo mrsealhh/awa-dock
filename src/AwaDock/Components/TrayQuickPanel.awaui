@@ -1,0 +1,282 @@
+@namespace AwaDock.Components
+
+<div class="@PanelClass()">
+    <div class="tray-card" role="dialog" aria-label="@Store.T("tray.panel.aria")">
+        <div class="tray-header">
+            <span class="tray-logo"><AppIcon Name="logo" Class="tray-logo-ico" /></span>
+            <div class="tray-head-copy">
+                <div class="tray-title-row">
+                    <text class="tray-app-name">AwaDock</text>
+                    <text class="tray-app-ver">v@(AppStore.AppVersion)</text>
+                </div>
+                <text class="tray-project-name" title="@Store.Workspace.Value">@ProjectName()</text>
+                <div class="tray-status-row">
+                    <span class="tray-status-dot"></span>
+                    <text class="tray-status-text">@Store.T("brand.tagline")</text>
+                </div>
+            </div>
+            <span class="tray-badge">@Store.T("tray.panel.badge")</span>
+        </div>
+
+        <div class="tray-divider"></div>
+
+        <div class="tray-actions" role="group" aria-label="@Store.T("tray.panel.actions")">
+            <div class="tray-action tray-action-show" role="button" tabindex="0" title="@Store.T("tray.panel.show")" aria-label="@Store.T("tray.panel.show")" @onclick="OnShowMain">
+                <span class="tray-action-ico"><AppIcon Name="window-acrylic" Class="ic-sm" /></span>
+                <text class="tray-action-label">@Store.T("tray.panel.show")</text>
+            </div>
+            <div class="tray-action tray-action-new" role="button" tabindex="0" title="@Store.T("tray.panel.newSession")" aria-label="@Store.T("tray.panel.newSession")" @onclick="OnNewSession">
+                <span class="tray-action-ico"><AppIcon Name="plus" Class="ic-sm" /></span>
+                <text class="tray-action-label">@Store.T("tray.panel.newSession")</text>
+            </div>
+            <div class="@FocusActionClass()" role="button" tabindex="0" title="@Store.T("tray.panel.focus")" aria-label="@Store.T("tray.panel.focus")" aria-pressed="@(Store.FocusMode.Value ? "true" : "false")" @onclick="OnToggleFocus">
+                <span class="tray-action-ico"><AppIcon Name="maximize" Class="ic-sm" /></span>
+                <text class="tray-action-label">@Store.T("tray.panel.focus")</text>
+            </div>
+            <div class="tray-action tray-action-theme" role="button" tabindex="0" title="@ThemeActionTitle()" aria-label="@ThemeActionTitle()" @onclick="OnToggleTheme">
+                <span class="tray-action-ico"><AppIcon Name="@(Store.Dark.Value ? "sun" : "moon")" Class="ic-sm" /></span>
+                <text class="tray-action-label">@ThemeActionLabel()</text>
+            </div>
+        </div>
+
+        <div class="tray-section">
+            <text class="tray-section-title">@Store.T("settings.window.section")</text>
+            <div class="tray-style-grid" role="group" aria-label="@Store.T("settings.window.section")">
+                <div class="@StyleCardClass(AppStore.WindowStyleMica)" role="button" tabindex="0" title="@Store.T("settings.window.style.mica.sub")" aria-label="@Store.T("settings.window.style.mica")" aria-pressed="@(Store.WindowStyle.Value == AppStore.WindowStyleMica ? "true" : "false")" @onclick="() => Store.SetWindowStyle(AppStore.WindowStyleMica)">
+                    <span class="tray-style-preview wsp-mica"><span class="tray-wsp-bar"><span></span><span></span><span></span></span><span class="tray-wsp-body"><span class="tray-wsp-side"></span><span class="tray-wsp-main"><span class="tray-wsp-card"></span><span class="tray-wsp-card"></span></span></span></span>
+                    <text class="tray-style-name">@Store.T("settings.window.style.mica")</text>
+                    <span class="tray-style-check"><AppIcon Name="check" Class="ic-xs" /></span>
+                </div>
+                <div class="@StyleCardClass(AppStore.WindowStyleAcrylic)" role="button" tabindex="0" title="@Store.T("settings.window.style.acrylic.sub")" aria-label="@Store.T("settings.window.style.acrylic")" aria-pressed="@(Store.WindowStyle.Value == AppStore.WindowStyleAcrylic ? "true" : "false")" @onclick="() => Store.SetWindowStyle(AppStore.WindowStyleAcrylic)">
+                    <span class="tray-style-preview wsp-acrylic"><span class="tray-wsp-bar"><span></span><span></span><span></span></span><span class="tray-wsp-body"><span class="tray-wsp-side"></span><span class="tray-wsp-main"><span class="tray-wsp-card"></span><span class="tray-wsp-card"></span></span></span></span>
+                    <text class="tray-style-name">@Store.T("settings.window.style.acrylic")</text>
+                    <span class="tray-style-check"><AppIcon Name="check" Class="ic-xs" /></span>
+                </div>
+                <div class="@StyleCardClass(AppStore.WindowStyleSolid)" role="button" tabindex="0" title="@Store.T("settings.window.style.solid.sub")" aria-label="@Store.T("settings.window.style.solid")" aria-pressed="@(Store.WindowStyle.Value == AppStore.WindowStyleSolid ? "true" : "false")" @onclick="() => Store.SetWindowStyle(AppStore.WindowStyleSolid)">
+                    <span class="tray-style-preview wsp-solid"><span class="tray-wsp-bar"><span></span><span></span><span></span></span><span class="tray-wsp-body"><span class="tray-wsp-side"></span><span class="tray-wsp-main"><span class="tray-wsp-card"></span><span class="tray-wsp-card"></span></span></span></span>
+                    <text class="tray-style-name">@Store.T("settings.window.style.solid")</text>
+                    <span class="tray-style-check"><AppIcon Name="check" Class="ic-xs" /></span>
+                </div>
+            </div>
+        </div>
+
+        <div class="tray-section">
+            <text class="tray-section-title">@Store.T("tray.panel.section.dock")</text>
+            <div class="tray-corner-grid" role="group" aria-label="@Store.T("window.chrome.dock.section")">
+                <div class="@CornerCardClass(AppStore.WindowCornerTopLeft, "tl")" role="button" tabindex="0" title="@Store.T("window.chrome.corner.tl")" aria-label="@Store.T("window.chrome.corner.tl")" aria-pressed="@(Store.WindowCorner.Value == AppStore.WindowCornerTopLeft ? "true" : "false")" @onclick="() => Store.SetWindowCorner(AppStore.WindowCornerTopLeft)">
+                    <span class="tray-corner-preview"><span class="tray-corner-dot"></span></span>
+                    <text class="tray-corner-label">@Store.T("window.chrome.corner.tl")</text>
+                </div>
+                <div class="@CornerCardClass(AppStore.WindowCornerTopRight, "tr")" role="button" tabindex="0" title="@Store.T("window.chrome.corner.tr")" aria-label="@Store.T("window.chrome.corner.tr")" aria-pressed="@(Store.WindowCorner.Value == AppStore.WindowCornerTopRight ? "true" : "false")" @onclick="() => Store.SetWindowCorner(AppStore.WindowCornerTopRight)">
+                    <span class="tray-corner-preview"><span class="tray-corner-dot"></span></span>
+                    <text class="tray-corner-label">@Store.T("window.chrome.corner.tr")</text>
+                </div>
+                <div class="@CornerCardClass(AppStore.WindowCornerBottomLeft, "bl")" role="button" tabindex="0" title="@Store.T("window.chrome.corner.bl")" aria-label="@Store.T("window.chrome.corner.bl")" aria-pressed="@(Store.WindowCorner.Value == AppStore.WindowCornerBottomLeft ? "true" : "false")" @onclick="() => Store.SetWindowCorner(AppStore.WindowCornerBottomLeft)">
+                    <span class="tray-corner-preview"><span class="tray-corner-dot"></span></span>
+                    <text class="tray-corner-label">@Store.T("window.chrome.corner.bl")</text>
+                </div>
+                <div class="@CornerCardClass(AppStore.WindowCornerBottomRight, "br")" role="button" tabindex="0" title="@Store.T("window.chrome.corner.br")" aria-label="@Store.T("window.chrome.corner.br")" aria-pressed="@(Store.WindowCorner.Value == AppStore.WindowCornerBottomRight ? "true" : "false")" @onclick="() => Store.SetWindowCorner(AppStore.WindowCornerBottomRight)">
+                    <span class="tray-corner-preview"><span class="tray-corner-dot"></span></span>
+                    <text class="tray-corner-label">@Store.T("window.chrome.corner.br")</text>
+                </div>
+            </div>
+            <div class="tray-dock-row">
+                <div class="tray-undock-btn tray-corner-undock" role="button" tabindex="0" title="@Store.T("window.chrome.corner.clear")" aria-label="@Store.T("window.chrome.corner.clear")" @onclick="() => Store.SetWindowCorner(AppStore.WindowCornerNone)">
+                    <AppIcon Name="pin-off" Class="ic-xs" /><text>@Store.T("window.chrome.corner.clear")</text>
+                </div>
+                <div class="@TopmostRowClass()" role="button" tabindex="0" title="@Store.T("window.chrome.topmost")" aria-label="@Store.T("window.chrome.topmost")" aria-pressed="@(Store.WindowTopmost.Value ? "true" : "false")" @onclick="Store.ToggleWindowTopmost">
+                    <span class="tray-topmost-ico"><AppIcon Name="pin" Class="ic-xs" /></span>
+                    <text class="tray-topmost-label">@Store.T("window.chrome.topmost")</text>
+                    <span class="@TopmostSwitchClass()"><span class="tray-toggle-knob"></span></span>
+                </div>
+            </div>
+        </div>
+
+        <div class="tray-section tray-section-recent">
+            <text class="tray-section-title">@Store.T("tray.panel.section.recent")</text>
+            @if (RecentSessions().Count == 0)
+            {
+                <text class="tray-recent-empty">@Store.T("tray.panel.recent.empty")</text>
+            }
+            else
+            {
+                <div class="tray-recent-list" role="group" aria-label="@Store.T("tray.panel.section.recent")">
+                    @foreach (var item in RecentSessions())
+                    {
+                        <div @key="item.Id" class="@RecentRowClass(item)" role="button" tabindex="0" title="@item.Title.Value" aria-label="@item.Title.Value" @onclick="() => OnRecent(item.Id)">
+                            <span class="@RecentDotClass(item)"></span>
+                            <div class="tray-recent-copy">
+                                <text class="tray-recent-title">@item.Title.Value</text>
+                                <text class="tray-recent-sub">@item.BackendLabel.Value</text>
+                            </div>
+                            <AppIcon Name="chevron-right" Class="ic-xs tray-recent-arrow" />
+                        </div>
+                    }
+                </div>
+            }
+        </div>
+
+        <div class="tray-footer">
+            <div class="tray-footer-btn tray-settings-btn" role="button" tabindex="0" title="@Store.T("tray.panel.settings")" aria-label="@Store.T("tray.panel.settings")" @onclick="OnOpenSettings">
+                <AppIcon Name="settings" Class="ic-xs" />
+                <text>@Store.T("tray.panel.settings")</text>
+            </div>
+            <div class="tray-footer-btn tray-exit-btn" role="button" tabindex="0" title="@Store.T("tray.panel.exit")" aria-label="@Store.T("tray.panel.exit")" @onclick="OnExit">
+                <AppIcon Name="x" Class="ic-xs" />
+                <text>@Store.T("tray.panel.exit")</text>
+            </div>
+        </div>
+    </div>
+</div>
+
+@code {
+    public AppStore Store { get; set; } = null!;
+    public Action? CloseRequested { get; set; }
+    public Action? ExitRequested { get; set; }
+
+    UIRoot? _keyboardRoot;
+
+    protected override void OnMount()
+    {
+        base.OnMount();
+        AttachKeys();
+        Root?.RequestAfterLayout(AttachKeys);
+    }
+
+    protected override void OnUnmount()
+    {
+        if (_keyboardRoot is not null)
+        {
+            try { _keyboardRoot.Input.PreviewKeyDown -= OnGlobalPreviewKeyDown; } catch { }
+            _keyboardRoot = null;
+        }
+        base.OnUnmount();
+    }
+
+    void AttachKeys()
+    {
+        var root = Root;
+        if (root is null || ReferenceEquals(root, _keyboardRoot)) return;
+        if (_keyboardRoot is not null)
+        {
+            try { _keyboardRoot.Input.PreviewKeyDown -= OnGlobalPreviewKeyDown; } catch { }
+        }
+        _keyboardRoot = root;
+        root.Input.PreviewKeyDown += OnGlobalPreviewKeyDown;
+    }
+
+    void OnGlobalPreviewKeyDown(KeyEvent e)
+    {
+        if (e.IsComposing) return;
+        bool isEsc = e.PhysicalKey == PhysicalKey.Escape || e.Key is "Escape" or "Esc";
+        if (!isEsc) return;
+        e.PreventDefault();
+        e.StopPropagation();
+        CloseRequested?.Invoke();
+    }
+
+    string PanelClass() => "tray-panel-root" + (Store.Dark.Value ? " dark" : string.Empty);
+
+    string ProjectName()
+    {
+        var project = Store.CurrentProject;
+        if (project is not null && !string.IsNullOrWhiteSpace(project.Name)) return project.Name;
+        string ws = (Store.Workspace.Value ?? string.Empty).TrimEnd('\\', '/');
+        if (ws.Length == 0) return "workspace";
+        int i = ws.LastIndexOfAny(['\\', '/']);
+        return i >= 0 && i < ws.Length - 1 ? ws[(i + 1)..] : ws;
+    }
+
+    string FocusActionClass() =>
+        "tray-action tray-action-focus" + (Store.FocusMode.Value ? " is-on" : string.Empty);
+
+    string ThemeActionTitle() => Store.Dark.Value
+        ? Store.T("tray.panel.theme.light")
+        : Store.T("tray.panel.theme.dark");
+
+    string ThemeActionLabel() => Store.Dark.Value
+        ? Store.T("tray.panel.theme.light.short")
+        : Store.T("tray.panel.theme.dark.short");
+
+    string StyleCardClass(string style) =>
+        "tray-style-card tray-style-" + style +
+        (string.Equals(Store.WindowStyle.Value, style, StringComparison.Ordinal) ? " is-on" : string.Empty);
+
+    string CornerCardClass(string cornerKey, string suffix) =>
+        "tray-corner-card tray-corner-" + suffix +
+        (string.Equals(Store.WindowCorner.Value, cornerKey, StringComparison.Ordinal) ? " is-on" : string.Empty);
+
+    string TopmostRowClass() =>
+        "tray-topmost-row" + (Store.WindowTopmost.Value ? " is-on" : string.Empty);
+
+    string TopmostSwitchClass() =>
+        "tray-switch" + (Store.WindowTopmost.Value ? " is-on" : string.Empty);
+
+    IReadOnlyList<ChatSession> RecentSessions()
+    {
+        var all = new List<ChatSession>();
+        var active = Store.ActiveChat;
+        if (active is not null && !active.Archived.Value) all.Add(active);
+        foreach (var s in Store.Sessions.Value)
+        {
+            if (all.Count >= 3) break;
+            if (s.Archived.Value) continue;
+            if (active is not null && s.Id == active.Id) continue;
+            all.Add(s);
+        }
+        return all.Count > 3 ? all.GetRange(0, 3) : all;
+    }
+
+    string RecentRowClass(ChatSession s) =>
+        "tray-recent-row" + (Store.ActiveChatId.Value == s.Id ? " is-active" : string.Empty);
+
+    string RecentDotClass(ChatSession s) => s.Status.Value switch
+    {
+        SessionStatus.Running => "tray-recent-dot is-run",
+        SessionStatus.Error => "tray-recent-dot is-err",
+        SessionStatus.Idle => "tray-recent-dot is-idle",
+        _ => "tray-recent-dot is-ok",
+    };
+
+    void OnShowMain()
+    {
+        Store.ShowMainWindow();
+        CloseRequested?.Invoke();
+    }
+
+    void OnNewSession()
+    {
+        Store.NewSession();
+        Store.ShowMainWindow();
+        CloseRequested?.Invoke();
+    }
+
+    void OnToggleFocus()
+    {
+        Store.ToggleFocusMode();
+    }
+
+    void OnToggleTheme()
+    {
+        Store.ToggleTheme();
+    }
+
+    void OnRecent(string id)
+    {
+        Store.OpenChat(id);
+        Store.ShowMainWindow();
+        CloseRequested?.Invoke();
+    }
+
+    void OnOpenSettings()
+    {
+        Store.OpenDialog("settings");
+        Store.ShowMainWindow();
+        CloseRequested?.Invoke();
+    }
+
+    void OnExit()
+    {
+        ExitRequested?.Invoke();
+    }
+}

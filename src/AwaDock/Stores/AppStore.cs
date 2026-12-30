@@ -255,6 +255,7 @@ public sealed partial class AppStore : IDisposable
     public void Dispose()
     {
         if (_disposed) return;
+        DetachTray();
         DisposeTerminalSession();
         CancelUpdateTasks();
         FlushEditorDrafts();

@@ -176,6 +176,30 @@ public sealed class AwAuiWindowShellHost : IWindowShellHost, IDisposable
         try { _window.Activate(); } catch { }
     }
 
+    public void ShowMainWindow()
+    {
+        if (_disposed) return;
+        try
+        {
+            var top = _host.TopLevel;
+            if (top is not null)
+            {
+                // AwAUI Window.BringToFront：未展示先 Show、隐藏先 Show，最小化先还原，再 Activate。
+                top.BringToFront();
+                return;
+            }
+        }
+        catch { }
+        try
+        {
+            _window.Show();
+            if (_window.WindowState == WindowState.Minimized)
+                _window.SetWindowState(WindowState.Normal);
+            _window.Activate();
+        }
+        catch { }
+    }
+
     public bool BeginDragMove()
     {
         if (_disposed) return false;

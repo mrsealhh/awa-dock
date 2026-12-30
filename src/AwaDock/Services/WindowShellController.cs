@@ -205,6 +205,13 @@ public sealed class WindowShellController : IDisposable
         try { _host.Activate(); } catch { }
     }
 
+    public void ShowMainWindow()
+    {
+        if (_disposed) return;
+        try { _host.ShowMainWindow(); } catch { }
+        SyncMaximized();
+    }
+
     public bool BeginDragMove()
     {
         if (_disposed) return false;

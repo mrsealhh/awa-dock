@@ -156,6 +156,9 @@ public sealed partial class AppStore
 
     public void ActivateMainWindow() => _windowShellController?.Activate();
 
+    /// <summary>显示并恢复主窗口（最小化还原、隐藏显示并激活），供托盘左键与面板快捷操作复用。</summary>
+    public void ShowMainWindow() => _windowShellController?.ShowMainWindow();
+
     void ResetWindowShellForInterfaceReset()
     {
         WindowStyle.Value = WindowStyleMica;

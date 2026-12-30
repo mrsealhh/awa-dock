@@ -1,3 +1,4 @@
+using System;
 using AwAUI;
 using AwAUI.Platform;
 using AwAUI.Shadcn;
@@ -31,6 +32,13 @@ public sealed class App : Application
         Host = Host,
         StartArgs = StartArgs,
     };
+
+    public override void OnExit(int exitCode)
+    {
+        // 退出前释放桌面宿主资源（含托盘图标移除与 STA 托盘线程退出）。
+        try { (Host as IDisposable)?.Dispose(); } catch { }
+        base.OnExit(exitCode);
+    }
 
     protected override void ConfigureMainWindow(WindowOptions options)
     {

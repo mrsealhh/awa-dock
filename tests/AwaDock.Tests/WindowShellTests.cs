@@ -32,7 +32,7 @@ public sealed class WindowShellTests
         public bool? LastTheme;
         public WindowShellRect? LastBoundsSet;
         public readonly List<WindowShellResizeEdge> ResizeEdges = new();
-        public int MinimizeCount, ToggleMaximizeCount, CloseCount, ActivateCount, DragMoveCount;
+        public int MinimizeCount, ToggleMaximizeCount, CloseCount, ActivateCount, DragMoveCount, ShowMainWindowCount;
         public int InvokeWhenVisibleCount;
 
         public event Action<bool>? MaximizedChanged;
@@ -52,6 +52,7 @@ public sealed class WindowShellTests
         }
         public void Close() { CloseCount++; Calls.Add("close"); }
         public void Activate() { ActivateCount++; Calls.Add("activate"); }
+        public void ShowMainWindow() { ShowMainWindowCount++; Calls.Add("showMainWindow"); }
         public bool BeginDragMove() { DragMoveCount++; Calls.Add("dragMove"); return true; }
         public bool BeginDragResize(WindowShellResizeEdge edge) { ResizeEdges.Add(edge); Calls.Add("resize:" + edge); return true; }
         public void SetTopmost(bool topmost) { LastTopmost = topmost; Calls.Add("topmost:" + topmost); }
@@ -251,10 +252,12 @@ public sealed class WindowShellTests
             store.ToggleMaximizeMainWindow();
             store.CloseMainWindow();
             store.ActivateMainWindow();
+            store.ShowMainWindow();
             Assert.Equal(1, host.MinimizeCount);
             Assert.Equal(1, host.ToggleMaximizeCount);
             Assert.Equal(1, host.CloseCount);
             Assert.Equal(1, host.ActivateCount);
+            Assert.Equal(1, host.ShowMainWindowCount);
         }
         finally
         {

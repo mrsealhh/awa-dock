@@ -52,6 +52,8 @@ public interface IWindowShellHost
     void ToggleMaximize();
     void Close();
     void Activate();
+    /// <summary>显示 / 还原（最小化或隐藏时）并激活主窗口。</summary>
+    void ShowMainWindow();
     bool BeginDragMove();
     bool BeginDragResize(WindowShellResizeEdge edge);
 
@@ -81,6 +83,7 @@ public sealed class NullWindowShellHost : IWindowShellHost
     public void ToggleMaximize() { }
     public void Close() { }
     public void Activate() { }
+    public void ShowMainWindow() { }
     public bool BeginDragMove() => false;
     public bool BeginDragResize(WindowShellResizeEdge edge) => false;
     public void SetTopmost(bool topmost) { }
