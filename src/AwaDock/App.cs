@@ -49,6 +49,13 @@ public sealed class App : Application
             }
         }
         options.Size = new Size(width, height);
+        // v3.0：去掉系统标题栏，使用自绘单层窗口 chrome；材质 / 置顶 / 停靠偏好由 WindowShellController 恢复。
+        options.Decorations = WindowDecorations.None;
+        options.Backdrop = WindowBackdrop.Mica;
+        options.CornerPreference = WindowCornerPreference.Round;
+        options.BackdropCornerRadius = 10;
+        options.Theme = WindowTheme.System;
+        try { options.Icon = AppIconAssets.TryCreateBitmap(); } catch { }
         // 小字号中文使用 ClearType / 平台最佳抗锯齿，避免默认灰度抗锯齿发虚。
         options.TextAntialiasing = TextAntialiasingMode.Auto;
     }

@@ -23,4 +23,9 @@
   <ItemGroup>
     <AwAUITailwindStylesheet Include="Styles/app.css" />
   </ItemGroup>
+
+  <ItemGroup>
+    <!-- 运行时图标资源：主窗口 / 任务栏图标，以及第二阶段托盘复用（AppIconAssets） -->
+    <EmbeddedResource Include="..\..\assets\icon-256.png" LogicalName="AwaDock.Assets.icon-256.png" />
+  </ItemGroup>
 </Project>

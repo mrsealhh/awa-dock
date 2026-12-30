@@ -1,13 +1,20 @@
 ﻿@namespace AwaDock.Pages
 
-<div @ref="_rootRef" class="@RootClass()" style="@RootStyle()" @onpointermove="OnRootPointerMove" @onpointerup="OnRootPointerUp" @onpointercancel="OnRootPointerCancel">
+<div @ref="_rootRef" class="@RootClass()" style="@RootStyle()" @onpointerdown="OnRootPointerDown" @onpointermove="OnRootPointerMove" @onpointerup="OnRootPointerUp" @onpointercancel="OnRootPointerCancel">
     <div class="app-frame">
 
         @* ══════════════════════════ 顶栏 ══════════════════════════ *@
-        <div class="titlebar">
+        <div class="titlebar" @onpointerdown="OnTitlebarPointerDown">
             <div class="brand">
                 <div class="brand-mark">
-                    <AppIcon Name="dock" Class="brand-ico" />
+                    @if (BrandLogoSource() is { } brandLogo)
+                    {
+                        <img class="brand-logo" src="@brandLogo" alt="AwaDock" />
+                    }
+                    else
+                    {
+                        <AppIcon Name="logo" Class="brand-logo" />
+                    }
                     <span class="brand-pulse"></span>
                 </div>
                 <div class="brand-copy">
@@ -81,11 +88,62 @@
                 <div class="tb-btn tb-btn-palette" role="button" tabindex="0" title="@Store.T("titlebar.palette.title")" aria-label="@Store.T("titlebar.palette.aria")" @onclick="() => Store.OpenPalette(PaletteMode.Commands)">
                     <AppIcon Name="command" Class="ic-sm" />
                 </div>
+                <div class="window-menu-wrap">
+                    <div class="@WindowDockMenuButtonClass()" role="button" tabindex="0" title="@Store.T("window.chrome.dock.menu")" aria-label="@Store.T("window.chrome.dock.menu")" aria-haspopup="dialog" aria-expanded="@(_windowDockMenuOpen.Value ? "true" : "false")" @onclick="ToggleWindowDockMenu">
+                        <AppIcon Name="@(Store.WindowCorner.Value == AppStore.WindowCornerNone ? "pin" : "pin-fill")" Class="ic-sm" />
+                    </div>
+                    @if (_windowDockMenuOpen.Value)
+                    {
+                        <div class="window-dock-pop" role="dialog" aria-label="@Store.T("window.chrome.dock.menu")">
+                            <text class="window-dock-pop-title">@Store.T("window.chrome.dock.section")</text>
+                            <div class="window-corner-grid" role="group" aria-label="@Store.T("window.chrome.dock.section")">
+                                <div class="@WindowCornerOptionClass(AppStore.WindowCornerTopLeft)" role="button" tabindex="0" title="@Store.T("window.chrome.corner.tl")" aria-label="@Store.T("window.chrome.corner.tl")" aria-pressed="@(Store.WindowCorner.Value == AppStore.WindowCornerTopLeft ? "true" : "false")" @onclick="() => ChooseWindowCorner(AppStore.WindowCornerTopLeft)">
+                                    <span class="window-corner-preview"><span class="window-corner-dot"></span></span>
+                                    <text class="window-corner-label">@Store.T("window.chrome.corner.tl")</text>
+                                </div>
+                                <div class="@WindowCornerOptionClass(AppStore.WindowCornerTopRight)" role="button" tabindex="0" title="@Store.T("window.chrome.corner.tr")" aria-label="@Store.T("window.chrome.corner.tr")" aria-pressed="@(Store.WindowCorner.Value == AppStore.WindowCornerTopRight ? "true" : "false")" @onclick="() => ChooseWindowCorner(AppStore.WindowCornerTopRight)">
+                                    <span class="window-corner-preview"><span class="window-corner-dot"></span></span>
+                                    <text class="window-corner-label">@Store.T("window.chrome.corner.tr")</text>
+                                </div>
+                                <div class="@WindowCornerOptionClass(AppStore.WindowCornerBottomLeft)" role="button" tabindex="0" title="@Store.T("window.chrome.corner.bl")" aria-label="@Store.T("window.chrome.corner.bl")" aria-pressed="@(Store.WindowCorner.Value == AppStore.WindowCornerBottomLeft ? "true" : "false")" @onclick="() => ChooseWindowCorner(AppStore.WindowCornerBottomLeft)">
+                                    <span class="window-corner-preview"><span class="window-corner-dot"></span></span>
+                                    <text class="window-corner-label">@Store.T("window.chrome.corner.bl")</text>
+                                </div>
+                                <div class="@WindowCornerOptionClass(AppStore.WindowCornerBottomRight)" role="button" tabindex="0" title="@Store.T("window.chrome.corner.br")" aria-label="@Store.T("window.chrome.corner.br")" aria-pressed="@(Store.WindowCorner.Value == AppStore.WindowCornerBottomRight ? "true" : "false")" @onclick="() => ChooseWindowCorner(AppStore.WindowCornerBottomRight)">
+                                    <span class="window-corner-preview"><span class="window-corner-dot"></span></span>
+                                    <text class="window-corner-label">@Store.T("window.chrome.corner.br")</text>
+                                </div>
+                            </div>
+                            <div class="@WindowTopmostRowClass()" role="button" tabindex="0" aria-pressed="@(Store.WindowTopmost.Value ? "true" : "false")" @onclick="Store.ToggleWindowTopmost">
+                                <span class="window-dock-row-ico"><AppIcon Name="pin" Class="ic-xs" /></span>
+                                <div class="window-dock-row-copy">
+                                    <text class="window-dock-row-title">@Store.T("window.chrome.topmost")</text>
+                                    <text class="window-dock-row-sub">@Store.T("window.chrome.topmost.sub")</text>
+                                </div>
+                                <span class="@WindowTopmostSwitchClass()"><span class="window-toggle-knob"></span></span>
+                            </div>
+                            <div class="window-undock-btn" role="button" tabindex="0" title="@Store.T("window.chrome.corner.clear")" aria-label="@Store.T("window.chrome.corner.clear")" @onclick="ClearWindowCorner">
+                                <AppIcon Name="pin-off" Class="ic-xs" /><text>@Store.T("window.chrome.corner.clear")</text>
+                            </div>
+                        </div>
+                    }
+                </div>
                 <div class="tb-btn" role="button" tabindex="0" title="@(Store.Dark.Value ? Store.T("titlebar.theme.toLight") : Store.T("titlebar.theme.toDark"))" aria-label="@Store.T("titlebar.theme.aria")" @onclick="Store.ToggleTheme">
                     <AppIcon Name="@(Store.Dark.Value ? "sun" : "moon")" Class="ic-sm" />
                 </div>
                 <div class="tb-btn" role="button" tabindex="0" title="@Store.T("titlebar.settings")" aria-label="@Store.T("titlebar.settings")" @onclick="OpenSettings">
                     <AppIcon Name="settings" Class="ic-sm" />
+                </div>
+            </div>
+            <div class="window-controls" role="group" aria-label="@Store.T("window.chrome.controls")">
+                <div class="win-btn win-btn-min" role="button" tabindex="0" title="@Store.T("window.chrome.minimize")" aria-label="@Store.T("window.chrome.minimize")" @onclick="OnWindowMinimize">
+                    <AppIcon Name="minus" Class="ic-sm" />
+                </div>
+                <div class="win-btn win-btn-max" role="button" tabindex="0" title="@(Store.WindowMaximized.Value ? Store.T("window.chrome.restore") : Store.T("window.chrome.maximize"))" aria-label="@(Store.WindowMaximized.Value ? Store.T("window.chrome.restore") : Store.T("window.chrome.maximize"))" @onclick="OnWindowToggleMaximize">
+                    <AppIcon Name="@(Store.WindowMaximized.Value ? "restore" : "maximize")" Class="ic-sm" />
+                </div>
+                <div class="win-btn win-btn-close" role="button" tabindex="0" title="@Store.T("window.chrome.close")" aria-label="@Store.T("window.chrome.close")" @onclick="OnWindowClose">
+                    <AppIcon Name="x" Class="ic-sm" />
                 </div>
             </div>
         </div>
@@ -723,6 +781,37 @@
                     </div>
 
                     <div class="modal-section">
+                        <text class="modal-section-title">@Store.T("settings.window.section")</text>
+                        <div class="window-style-grid" role="group" aria-label="@Store.T("settings.window.section")">
+                            <div class="@WindowStyleCardClass(AppStore.WindowStyleMica)" role="button" tabindex="0" title="@Store.T("settings.window.style.mica.sub")" aria-label="@Store.T("settings.window.style.mica")" aria-pressed="@(Store.WindowStyle.Value == AppStore.WindowStyleMica ? "true" : "false")" @onclick="() => Store.SetWindowStyle(AppStore.WindowStyleMica)">
+                                <span class="window-style-preview wsp-mica"><span class="wsp-bar"><span></span><span></span><span></span></span><span class="wsp-body"><span class="wsp-side"></span><span class="wsp-main"><span class="wsp-card"></span><span class="wsp-card"></span></span></span></span>
+                                <div class="window-style-copy">
+                                    <text class="window-style-name">@Store.T("settings.window.style.mica")</text>
+                                    <text class="window-style-sub">@Store.T("settings.window.style.mica.sub")</text>
+                                </div>
+                                <span class="window-style-check"><AppIcon Name="check" Class="ic-xs" /></span>
+                            </div>
+                            <div class="@WindowStyleCardClass(AppStore.WindowStyleAcrylic)" role="button" tabindex="0" title="@Store.T("settings.window.style.acrylic.sub")" aria-label="@Store.T("settings.window.style.acrylic")" aria-pressed="@(Store.WindowStyle.Value == AppStore.WindowStyleAcrylic ? "true" : "false")" @onclick="() => Store.SetWindowStyle(AppStore.WindowStyleAcrylic)">
+                                <span class="window-style-preview wsp-acrylic"><span class="wsp-bar"><span></span><span></span><span></span></span><span class="wsp-body"><span class="wsp-side"></span><span class="wsp-main"><span class="wsp-card"></span><span class="wsp-card"></span></span></span></span>
+                                <div class="window-style-copy">
+                                    <text class="window-style-name">@Store.T("settings.window.style.acrylic")</text>
+                                    <text class="window-style-sub">@Store.T("settings.window.style.acrylic.sub")</text>
+                                </div>
+                                <span class="window-style-check"><AppIcon Name="check" Class="ic-xs" /></span>
+                            </div>
+                            <div class="@WindowStyleCardClass(AppStore.WindowStyleSolid)" role="button" tabindex="0" title="@Store.T("settings.window.style.solid.sub")" aria-label="@Store.T("settings.window.style.solid")" aria-pressed="@(Store.WindowStyle.Value == AppStore.WindowStyleSolid ? "true" : "false")" @onclick="() => Store.SetWindowStyle(AppStore.WindowStyleSolid)">
+                                <span class="window-style-preview wsp-solid"><span class="wsp-bar"><span></span><span></span><span></span></span><span class="wsp-body"><span class="wsp-side"></span><span class="wsp-main"><span class="wsp-card"></span><span class="wsp-card"></span></span></span></span>
+                                <div class="window-style-copy">
+                                    <text class="window-style-name">@Store.T("settings.window.style.solid")</text>
+                                    <text class="window-style-sub">@Store.T("settings.window.style.solid.sub")</text>
+                                </div>
+                                <span class="window-style-check"><AppIcon Name="check" Class="ic-xs" /></span>
+                            </div>
+                        </div>
+                        <text class="modal-hint">@Store.T("settings.window.hint")</text>
+                    </div>
+
+                    <div class="modal-section">
                         <text class="modal-section-title">@Store.T("settings.density.section")</text>
                         <div class="settings-density" role="group" aria-label="@Store.T("settings.density.section")">
                             <div class="@DensityOptionClass(false)" role="button" tabindex="0" title="@Store.T("settings.density.standard.sub")" aria-pressed="@(Store.CompactMode.Value ? "false" : "true")" @onclick="() => Store.SetCompactMode(false)">
@@ -1002,7 +1091,7 @@
                     <div class="@SettingsPaneClass("about") settings-pane" role="tabpanel">
                     <div class="modal-section modal-about">
                         <div class="modal-about-brand">
-                            <span class="modal-about-mark"><AppIcon Name="dock" Class="ic-lg" /></span>
+                            <span class="modal-about-mark"><AppIcon Name="logo" Class="modal-about-logo" /></span>
                             <div class="modal-about-copy">
                                 <text class="modal-about-title">@Store.T("settings.about.title")</text>
                                 <text class="modal-about-text">@Store.T("settings.about.text1")</text>
@@ -1111,4 +1200,5 @@
             </div>
         </div>
     }
+
 </div>

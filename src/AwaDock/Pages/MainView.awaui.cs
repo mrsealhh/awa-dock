@@ -28,6 +28,17 @@ public partial class MainView
     readonly State<string> _activeSplitterKey = new(string.Empty);
     readonly State<string> _splitDragAxis = new(string.Empty);
     readonly State<string> _activePanelResize = new(string.Empty);
+    readonly State<bool> _windowDockMenuOpen = new(false);
+
+    // v3.0 自定义窗口外壳：可注入 fake（Headless 测试 / 第二阶段托盘），默认使用真实 UIHost.Window。
+    public IWindowShellHost? WindowShellHost { get; set; }
+    WindowShellController? _windowShell;
+    IWindowShellHost? _windowShellHostRef;
+    IDisposable? _ownedWindowShellHost;
+    long _lastTitlebarClickTick;
+    double _lastTitlebarClickX, _lastTitlebarClickY;
+    static ImageSource? _brandLogoSource;
+    static bool _brandLogoLoaded;
 
     static readonly (string Key, string LabelKey, string Icon)[] SettingsTabDefs =
     [
@@ -143,7 +154,8 @@ public partial class MainView
         base.OnMount();
         Store.EnsureLocalizationLoaded();
         AttachKeyboard();
-        Root?.RequestAfterLayout(AttachKeyboard);
+        AttachWindowShell();
+        Root?.RequestAfterLayout(() => { AttachKeyboard(); AttachWindowShell(); });
     }
 
     protected override void OnUnmount()
@@ -153,6 +165,7 @@ public partial class MainView
             try { _keyboardRoot.Input.PreviewKeyDown -= OnGlobalPreviewKeyDown; } catch { }
             _keyboardRoot = null;
         }
+        DisposeWindowShell();
         DisposeRenderMemoryTrim();
         if (_hostHook is not null)
         {
@@ -189,6 +202,71 @@ public partial class MainView
         catch
         {
         }
+        AttachWindowShell();
+    }
+
+    void AttachWindowShell()
+    {
+        if (Store is null) return;
+        IWindowShellHost? target = WindowShellHost;
+        IDisposable? owned = null;
+        if (target is null)
+        {
+            try
+            {
+                var host = Root?.Host;
+                if (host is not null && host.Window is not null)
+                {
+                    var wrapper = new AwAuiWindowShellHost(host);
+                    target = wrapper;
+                    owned = wrapper;
+                }
+            }
+            catch
+            {
+                target = null;
+                owned = null;
+            }
+        }
+        target ??= NullWindowShellHost.Instance;
+        if (ReferenceEquals(target, _windowShellHostRef) && _windowShell is not null) return;
+        DisposeWindowShell();
+        _windowShellHostRef = target;
+        _ownedWindowShellHost = owned;
+        _windowShell = new WindowShellController(Store, target);
+        _windowShell.Attach();
+    }
+
+    void DisposeWindowShell()
+    {
+        if (_windowShell is not null)
+        {
+            try { _windowShell.Dispose(); } catch { }
+            _windowShell = null;
+        }
+        _windowShellHostRef = null;
+        if (_ownedWindowShellHost is not null)
+        {
+            try { _ownedWindowShellHost.Dispose(); } catch { }
+            _ownedWindowShellHost = null;
+        }
+    }
+
+    static ImageSource? BrandLogoSource()
+    {
+        if (_brandLogoLoaded) return _brandLogoSource;
+        _brandLogoLoaded = true;
+        try
+        {
+            byte[]? bytes = AppIconAssets.TryLoadPngBytes();
+            if (bytes is { Length: > 0 })
+                _brandLogoSource = ImageSource.FromBytes(bytes, AppIconAssets.IconPngResourceName);
+        }
+        catch
+        {
+            _brandLogoSource = null;
+        }
+        return _brandLogoSource;
     }
 
     void AttachRenderMemoryTrim(UIHost host)
@@ -294,6 +372,14 @@ public partial class MainView
             if (Store.Dialog.Value is not null) return;
             e.PreventDefault();
             Store.OpenHelpDialog();
+            return;
+        }
+
+        if (isEsc && _windowDockMenuOpen.Value && Store.Dialog.Value is null)
+        {
+            e.PreventDefault();
+            e.StopPropagation();
+            _windowDockMenuOpen.Value = false;
             return;
         }
 
@@ -481,7 +567,10 @@ public partial class MainView
     string RootClass() =>
         "dock-root" +
         (Store.Dark.Value ? " dark" : string.Empty) +
-        (Store.CompactMode.Value ? " is-compact" : string.Empty);
+        (Store.CompactMode.Value ? " is-compact" : string.Empty) +
+        " win-style-" + AppStore.NormalizeWindowStyle(Store.WindowStyle.Value) +
+        (Store.WindowGlassActive.Value ? " window-glass" : string.Empty) +
+        (Store.WindowMaximized.Value ? " is-maximized" : string.Empty);
 
     string RootStyle() =>
         "--sidebar-width:" + Px(Store.SidebarWidth.Value) + ";" +
@@ -501,6 +590,152 @@ public partial class MainView
         return "settings-density-option density-card " +
             (compact ? "density-option-compact" : "density-option-standard") +
             (on ? " is-on" : string.Empty);
+    }
+
+    string WindowStyleCardClass(string style) =>
+        "window-style-card" +
+        (string.Equals(Store.WindowStyle.Value, style, StringComparison.Ordinal) ? " is-on" : string.Empty);
+
+    string WindowDockMenuButtonClass() =>
+        "tb-btn window-dock-btn" +
+        (_windowDockMenuOpen.Value ? " is-open" : string.Empty) +
+        (Store.WindowCorner.Value != AppStore.WindowCornerNone ? " is-docked" : string.Empty);
+
+    string WindowCornerOptionClass(string corner) =>
+        "window-corner-btn corner-" + corner +
+        (string.Equals(Store.WindowCorner.Value, corner, StringComparison.Ordinal) ? " is-on" : string.Empty);
+
+    string WindowTopmostRowClass() =>
+        "window-topmost-row" + (Store.WindowTopmost.Value ? " is-on" : string.Empty);
+
+    string WindowTopmostSwitchClass() =>
+        "window-toggle-switch" + (Store.WindowTopmost.Value ? " is-on" : string.Empty);
+
+    void OnTitlebarPointerDown(PointerEvent e)
+    {
+        if ((e.Button & PointerButtons.Left) == 0) return;
+        if (IsTitlebarInteractiveTarget(e.Target)) return;
+        if (TryWindowResizeHit(e, out var topEdge))
+        {
+            e.PreventDefault();
+            e.StopPropagation();
+            _windowShell?.BeginDragResize(topEdge);
+            return;
+        }
+        long now = Environment.TickCount64;
+        bool doubleClick = e.ClickCount >= 2 ||
+            (now - _lastTitlebarClickTick <= 500 &&
+             Math.Abs(e.Position.X - _lastTitlebarClickX) <= 6 &&
+             Math.Abs(e.Position.Y - _lastTitlebarClickY) <= 6);
+        if (doubleClick)
+        {
+            _lastTitlebarClickTick = 0;
+            e.PreventDefault();
+            Store.ToggleMaximizeMainWindow();
+            return;
+        }
+        _lastTitlebarClickTick = now;
+        _lastTitlebarClickX = e.Position.X;
+        _lastTitlebarClickY = e.Position.Y;
+        if (_windowDockMenuOpen.Value) _windowDockMenuOpen.Value = false;
+        e.PreventDefault();
+        Store.BeginDragMainWindow();
+    }
+
+    bool IsTitlebarInteractiveTarget(Element? target)
+    {
+        var cur = target;
+        while (cur is not null)
+        {
+            if (cur.Classes.Contains("tb-btn") ||
+                cur.Classes.Contains("titlebar-ws") ||
+                cur.Classes.Contains("tb-project-recent") ||
+                cur.Classes.Contains("layout-group") ||
+                cur.Classes.Contains("layout-btn") ||
+                cur.Classes.Contains("window-menu-wrap") ||
+                cur.Classes.Contains("window-dock-pop") ||
+                cur.Classes.Contains("window-controls") ||
+                cur.Classes.Contains("win-btn"))
+                return true;
+            if (cur.Classes.Contains("titlebar")) break;
+            cur = cur.Parent;
+        }
+        return false;
+    }
+
+    void OnRootPointerDown(PointerEvent e)
+    {
+        if ((e.Button & PointerButtons.Left) != 0 &&
+            !IsTitlebarInteractiveTarget(e.Target) &&
+            TryWindowResizeHit(e, out var edge))
+        {
+            e.PreventDefault();
+            e.StopPropagation();
+            if (_windowDockMenuOpen.Value) _windowDockMenuOpen.Value = false;
+            _windowShell?.BeginDragResize(edge);
+            return;
+        }
+        if (!_windowDockMenuOpen.Value) return;
+        var cur = e.Target;
+        while (cur is not null)
+        {
+            if (cur.Classes.Contains("window-menu-wrap")) return;
+            if (cur.Classes.Contains("dock-root")) break;
+            cur = cur.Parent;
+        }
+        _windowDockMenuOpen.Value = false;
+    }
+
+    bool TryWindowResizeHit(PointerEvent e, out WindowShellResizeEdge edge)
+    {
+        edge = default;
+        if (_windowShell is null || _windowShell.IsMaximized) return false;
+        var root = _rootRef.Current;
+        if (root is null) return false;
+        var box = root.GetBoundingClientRect();
+        if (box.Width <= 0 || box.Height <= 0) return false;
+        double x = e.Position.X - box.Left;
+        double y = e.Position.Y - box.Top;
+        const double border = 6d;
+        bool left = x >= 0 && x <= border;
+        bool right = x >= box.Width - border && x <= box.Width;
+        bool top = y >= 0 && y <= border;
+        bool bottom = y >= box.Height - border && y <= box.Height;
+        if (!left && !right && !top && !bottom) return false;
+        edge = top
+            ? (left ? WindowShellResizeEdge.NorthWest : right ? WindowShellResizeEdge.NorthEast : WindowShellResizeEdge.North)
+            : bottom
+                ? (left ? WindowShellResizeEdge.SouthWest : right ? WindowShellResizeEdge.SouthEast : WindowShellResizeEdge.South)
+                : left ? WindowShellResizeEdge.West : WindowShellResizeEdge.East;
+        return true;
+    }
+
+    void ToggleWindowDockMenu() => _windowDockMenuOpen.Value = !_windowDockMenuOpen.Value;
+
+    void ChooseWindowCorner(string corner)
+    {
+        Store.SetWindowCorner(corner);
+        _windowDockMenuOpen.Value = false;
+    }
+
+    void ClearWindowCorner()
+    {
+        Store.SetWindowCorner(AppStore.WindowCornerNone);
+        _windowDockMenuOpen.Value = false;
+    }
+
+    void OnWindowMinimize() => Store.MinimizeMainWindow();
+
+    void OnWindowToggleMaximize() => Store.ToggleMaximizeMainWindow();
+
+    void OnWindowClose() => Store.CloseMainWindow();
+
+    void OnWindowResizePointerDown(PointerEvent e, WindowShellResizeEdge edge)
+    {
+        if ((e.Button & PointerButtons.Left) == 0) return;
+        e.PreventDefault();
+        e.StopPropagation();
+        _windowShell?.BeginDragResize(edge);
     }
 
     string PanelResizerClass(string kind) =>
@@ -1935,11 +2170,7 @@ public partial class MainView
         return cls;
     }
 
-    void SetTheme(bool dark)
-    {
-        Store.Dark.Value = dark;
-        Store.PersistLayout();
-    }
+    void SetTheme(bool dark) => Store.SetDark(dark);
 
     string ThemeCardClass(bool dark) => "theme-card" + (Store.Dark.Value == dark ? " is-on" : "");
 
