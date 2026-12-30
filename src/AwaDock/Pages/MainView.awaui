@@ -1,6 +1,6 @@
 ﻿@namespace AwaDock.Pages
 
-<div class="@RootClass()" @onpointermove="OnRootPointerMove" @onpointerup="OnRootPointerUp" @onpointercancel="OnRootPointerCancel">
+<div @ref="_rootRef" class="@RootClass()" style="@RootStyle()" @onpointermove="OnRootPointerMove" @onpointerup="OnRootPointerUp" @onpointercancel="OnRootPointerCancel">
     <div class="app-frame">
 
         @* ══════════════════════════ 顶栏 ══════════════════════════ *@
@@ -63,6 +63,10 @@
                 <div class="layout-hist-btn layout-hist-reset" role="button" tabindex="0" title="@Store.T("layout.reset.title")" aria-label="@Store.T("layout.reset")" @onclick="OnResetLayout">
                     <AppIcon Name="refresh" Class="ic-sm" />
                 </div>
+                <span class="layout-sep"></span>
+                <div class="@FocusToggleClass()" role="button" tabindex="0" title="@FocusToggleTitle()" aria-label="@FocusToggleTitle()" aria-pressed="@(Store.FocusMode.Value ? "true" : "false")" @onclick="Store.ToggleFocusMode">
+                    <AppIcon Name="maximize" Class="ic-sm" />
+                </div>
             </div>
 
             <div class="titlebar-actions">
@@ -124,9 +128,9 @@
         <div class="workbody">
 
             @* ───────────── 左侧栏：项目 / 会话 ───────────── *@
-            @if (Store.SidebarOpen.Value)
+            @if (!Store.FocusMode.Value && Store.SidebarOpen.Value)
             {
-                <div class="sidebar">
+                <div @ref="_sidebarRef" class="sidebar">
                     <div class="side-top">
                         <div class="side-new" role="button" tabindex="0" title="@Store.FormatT("sidebar.new.title", Store.BackendName(Store.ActiveBackendId.Value))" @onclick="OnNewSession">
                             <span class="side-new-ico"><AppIcon Name="plus" Class="ic-sm" /></span>
@@ -315,6 +319,7 @@
                             <span class="side-foot-path">@HostStatusText()</span>
                         </div>
                     </div>
+                    <div class="@SidebarResizerClass()" role="separator" aria-orientation="vertical" aria-label="@Store.T("resizer.sidebar.aria")" title="@Store.T("resizer.sidebar.title")" tabindex="0" @onpointerdown="OnSidebarResizePointerDown" @onkeydown="OnSidebarResizeKeyDown"></div>
                 </div>
             }
 
@@ -505,23 +510,26 @@
                     </div>
 
                     @* 右侧工具栏 *@
-                    <div class="right-rail">
-                        @foreach (var r in RailItems())
-                        {
-                            <div @key="r.Tool" class="@RailClass(r)" role="button" tabindex="0" title="@r.Label" aria-label="@r.Label" @onclick="() => OnRailClick(r)">
-                                <AppIcon Name="@r.Icon" Class="ic-sm" />
-                                @if (r.Count > 0)
-                                {
-                                    <span class="rail-badge">@r.Count</span>
-                                }
-                            </div>
-                        }
-                    </div>
+                    @if (!Store.FocusMode.Value)
+                    {
+                        <div class="right-rail">
+                            @foreach (var r in RailItems())
+                            {
+                                <div @key="r.Tool" class="@RailClass(r)" role="button" tabindex="0" title="@r.Label" aria-label="@r.Label" @onclick="() => OnRailClick(r)">
+                                    <AppIcon Name="@r.Icon" Class="ic-sm" />
+                                    @if (r.Count > 0)
+                                    {
+                                        <span class="rail-badge">@r.Count</span>
+                                    }
+                                </div>
+                            }
+                        </div>
+                    }
 
                     @* 右侧工具面板 *@
-                    @if (Store.RightOpen.Value)
+                    @if (!Store.FocusMode.Value && Store.RightOpen.Value)
                     {
-                        <div class="right-dock">
+                        <div @ref="_rightDockRef" class="right-dock">
                             <div class="dock-head">
                                 <span class="dock-ico"><AppIcon Name="@RightToolIcon()" Class="ic-sm" /></span>
                                 <text class="dock-title">@RightToolTitle()</text>
@@ -566,14 +574,16 @@
                                     <UsagePanel Store="Store" />
                                 }
                             </div>
+                            <div class="@RightResizerClass()" role="separator" aria-orientation="vertical" aria-label="@Store.T("resizer.right.aria")" title="@Store.T("resizer.right.title")" tabindex="0" @onpointerdown="OnRightResizePointerDown" @onkeydown="OnRightResizeKeyDown"></div>
                         </div>
                     }
                 </div>
 
                 @* 底部命令面板 *@
-                @if (Store.BottomOpen.Value)
+                @if (!Store.FocusMode.Value && Store.BottomOpen.Value)
                 {
-                    <div class="bottom-dock">
+                    <div @ref="_bottomDockRef" class="bottom-dock">
+                        <div class="@BottomResizerClass()" role="separator" aria-orientation="horizontal" aria-label="@Store.T("resizer.bottom.aria")" title="@Store.T("resizer.bottom.title")" tabindex="0" @onpointerdown="OnBottomResizePointerDown" @onkeydown="OnBottomResizeKeyDown"></div>
                         <TerminalPanel Store="Store" />
                     </div>
                 }
@@ -589,6 +599,13 @@
                 <span class="status-sep"></span>
                 <span class="status-item"><AppIcon Name="git-branch" Class="ic-xs" /><text>@(Store.Git.Value.IsRepo ? Store.Git.Value.Branch : Store.T("status.notGit"))</text></span>
             </div>
+            @if (Store.FocusMode.Value)
+            {
+                <div class="focus-exit-pill" role="button" tabindex="0" title="@Store.T("focus.exit.title")" aria-label="@Store.T("focus.exit.title")" @onclick="Store.ExitFocusMode">
+                    <AppIcon Name="maximize" Class="ic-xs" />
+                    <text>@Store.T("focus.exit")</text>
+                </div>
+            }
             <div class="status-right">
                 <span class="status-item"><AppIcon Name="sparkles" Class="ic-xs" /><text>@Store.FormatT("status.tokens", TotalTokensText())</text></span>
                 <span class="status-sep"></span>
@@ -699,6 +716,29 @@
                                 <text class="theme-sub">@Store.T("settings.theme.dark.sub")</text>
                             </div>
                         </div>
+                    </div>
+
+                    <div class="modal-section">
+                        <text class="modal-section-title">@Store.T("settings.density.section")</text>
+                        <div class="settings-density" role="group" aria-label="@Store.T("settings.density.section")">
+                            <div class="@DensityOptionClass(false)" role="button" tabindex="0" title="@Store.T("settings.density.standard.sub")" aria-pressed="@(Store.CompactMode.Value ? "false" : "true")" @onclick="() => Store.SetCompactMode(false)">
+                                <span class="density-ico"><AppIcon Name="layout-rows2" Class="ic-sm" /></span>
+                                <div class="density-copy">
+                                    <text class="density-name">@Store.T("settings.density.standard")</text>
+                                    <text class="density-sub">@Store.T("settings.density.standard.sub")</text>
+                                </div>
+                                <span class="density-check"><AppIcon Name="check" Class="ic-xs" /></span>
+                            </div>
+                            <div class="@DensityOptionClass(true)" role="button" tabindex="0" title="@Store.T("settings.density.compact.sub")" aria-pressed="@(Store.CompactMode.Value ? "true" : "false")" @onclick="() => Store.SetCompactMode(true)">
+                                <span class="density-ico"><AppIcon Name="list-checks" Class="ic-sm" /></span>
+                                <div class="density-copy">
+                                    <text class="density-name">@Store.T("settings.density.compact")</text>
+                                    <text class="density-sub">@Store.T("settings.density.compact.sub")</text>
+                                </div>
+                                <span class="density-check"><AppIcon Name="check" Class="ic-xs" /></span>
+                            </div>
+                        </div>
+                        <text class="modal-hint">@Store.T("settings.density.hint")</text>
                     </div>
 
                     <div class="modal-section">

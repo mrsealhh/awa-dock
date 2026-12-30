@@ -446,6 +446,8 @@ public sealed partial class AppStore
         new("layout.left-right-stack", "切换布局：左二右一", "左侧上下两窗，右侧单窗", "布局", "layout-left-right-stack", "layout right stack zuoer youyi buju"),
         new("layout.rows2", "切换布局：上下分屏", "两行上下排列", "布局", "layout-rows2", "layout rows2 split shangxia pingmu buju"),
         new("layout.arrange", "整理窗口（按可见数自动排布）", "自动选择最合适的布局模板", "布局", "arrange", "arrange tile zhengli buju"),
+        new("view.focus", "切换专注模式", "隐藏外围面板，聚焦舞台（Esc 退出）", "布局", "maximize", "focus zen smoke simple clean simplify zhuanshu jianjie zhuanzhu pingmu"),
+        new("view.compact", "切换紧凑界面", "压缩间距与字号以显示更多内容", "布局", "list-checks", "compact density simple concise jin cou jincou jiandian jingmi"),
 
         new("window.next", "切换到下一个舞台窗口", "在可见舞台窗口之间循环切换（Ctrl+Tab）", "窗口", "chevron-right", "window next switch cycle tab ctrl tab chuangkou qiehuan", "Ctrl Tab"),
         new("window.prev", "切换到上一个舞台窗口", "按相反方向循环切换舞台窗口（Ctrl+Shift+Tab）", "窗口", "panel-left", "window prev previous switch cycle tab ctrl shift tab chuangkou qiehuan", "Ctrl Shift Tab"),
@@ -620,6 +622,12 @@ public sealed partial class AppStore
                 return true;
             case "layout.arrange":
                 ArrangeAll();
+                return true;
+            case "view.focus":
+                ToggleFocusMode();
+                return true;
+            case "view.compact":
+                ToggleCompactMode();
                 return true;
             case "window.next":
                 return CycleStageWindow(1);

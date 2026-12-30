@@ -17,11 +17,16 @@ public partial class MainView
 
     readonly Ref<Element> _stageRef = new();
     readonly Ref<Element> _sessionDragGhostRef = new();
+    readonly Ref<Element> _rootRef = new();
+    readonly Ref<Element> _sidebarRef = new();
+    readonly Ref<Element> _rightDockRef = new();
+    readonly Ref<Element> _bottomDockRef = new();
     readonly State<DragGuide?> _dragGuide = new((DragGuide?)null);
     readonly State<string> _settingsTab = new("appearance");
     readonly State<bool> _settingsResetConfirm = new(false);
     readonly State<string> _activeSplitterKey = new(string.Empty);
     readonly State<string> _splitDragAxis = new(string.Empty);
+    readonly State<string> _activePanelResize = new(string.Empty);
 
     static readonly (string Key, string LabelKey, string Icon)[] SettingsTabDefs =
     [
@@ -352,6 +357,11 @@ public partial class MainView
                 CancelActiveDragByEscape();
                 return;
             }
+            if (_panelResizeMode != PanelResizeKind.None)
+            {
+                CancelPanelResize();
+                return;
+            }
             if (Store.PaletteOpen.Value)
             {
                 Store.ClosePalette();
@@ -365,6 +375,12 @@ public partial class MainView
             if (Store.ProjectSwitcherOpen.Value)
             {
                 Store.CloseProjectSwitcher();
+                return;
+            }
+            if (Store.FocusMode.Value && !IsTextInputFocused())
+            {
+                e.PreventDefault();
+                Store.ExitFocusMode();
                 return;
             }
         }
@@ -415,7 +431,37 @@ public partial class MainView
 
     string TFormat(string key, params object?[] args) => Store.FormatT(key, args);
 
-    string RootClass() => "dock-root" + (Store.Dark.Value ? " dark" : "");
+    string RootClass() =>
+        "dock-root" +
+        (Store.Dark.Value ? " dark" : string.Empty) +
+        (Store.CompactMode.Value ? " is-compact" : string.Empty);
+
+    string RootStyle() =>
+        "--sidebar-width:" + Px(Store.SidebarWidth.Value) + ";" +
+        "--right-dock-width:" + Px(Store.RightDockWidth.Value) + ";" +
+        "--bottom-dock-height:" + Px(Store.BottomDockHeight.Value) + ";";
+
+    string FocusToggleClass() => "focus-toggle" + (Store.FocusMode.Value ? " is-on" : string.Empty);
+
+    string FocusToggleTitle() =>
+        Store.FocusMode.Value ? T("titlebar.focus.exit") : T("titlebar.focus.toggle");
+
+    string DensityOptionClass(bool compact)
+    {
+        bool on = Store.CompactMode.Value == compact;
+        return "settings-density-option density-card " +
+            (compact ? "density-option-compact" : "density-option-standard") +
+            (on ? " is-on" : string.Empty);
+    }
+
+    string PanelResizerClass(string kind) =>
+        "panel-resizer " + kind + "-resizer" + (_activePanelResize.Value == kind ? " is-resizing" : string.Empty);
+
+    string SidebarResizerClass() => PanelResizerClass("sidebar");
+
+    string RightResizerClass() => PanelResizerClass("right");
+
+    string BottomResizerClass() => PanelResizerClass("bottom");
 
     string WorkspaceName()
     {
@@ -815,6 +861,11 @@ public partial class MainView
 
     void OnRootPointerMove(PointerEvent e)
     {
+        if (_panelResizeMode != PanelResizeKind.None)
+        {
+            if (e.PointerId == _panelResizePointer) UpdatePanelResize(e);
+            return;
+        }
         if (_sessionDragActive)
         {
             // 舞台捕获指针时由 OnStagePointerMove 更新；捕获失败时由根节点兜底。
@@ -832,6 +883,11 @@ public partial class MainView
 
     void OnRootPointerUp(PointerEvent e)
     {
+        if (_panelResizeMode != PanelResizeKind.None)
+        {
+            if (e.PointerId == _panelResizePointer) FinishPanelResize(e);
+            return;
+        }
         if (_sessionDragActive)
         {
             FinishSessionDrag(e);
@@ -843,6 +899,11 @@ public partial class MainView
 
     void OnRootPointerCancel(PointerEvent e)
     {
+        if (_panelResizeMode != PanelResizeKind.None)
+        {
+            if (e.PointerId == _panelResizePointer) CancelPanelResize();
+            return;
+        }
         if (_sessionDragActive)
         {
             CancelSessionDrag();
@@ -926,6 +987,296 @@ public partial class MainView
         ClearDragGuide();
         Store.EndSessionDrag();
         Store.ClearSessionDragCandidate();
+    }
+
+    // ---------------------------------------------------------------- v2.8 panel resize handles
+
+    enum PanelResizeKind { None, Sidebar, Right, Bottom }
+
+    PanelResizeKind _panelResizeMode = PanelResizeKind.None;
+    long _panelResizePointer = -1;
+    double _panelResizeStartAbs;
+    double _panelResizeStartValue;
+    double _panelResizeCurrent;
+    string _lastResizeKey = string.Empty;
+    long _lastResizeTick;
+    double _lastResizeAbsX, _lastResizeAbsY;
+
+    static PanelResizeKind ParsePanelResizeKind(string kind) => kind switch
+    {
+        "sidebar" => PanelResizeKind.Sidebar,
+        "right" => PanelResizeKind.Right,
+        "bottom" => PanelResizeKind.Bottom,
+        _ => PanelResizeKind.None,
+    };
+
+    static string PanelResizeVarName(PanelResizeKind mode) => mode switch
+    {
+        PanelResizeKind.Sidebar => "--sidebar-width",
+        PanelResizeKind.Right => "--right-dock-width",
+        PanelResizeKind.Bottom => "--bottom-dock-height",
+        _ => string.Empty,
+    };
+
+    static double ClampPanelResize(PanelResizeKind mode, double value) => mode switch
+    {
+        PanelResizeKind.Sidebar => AppStore.ClampSidebarWidth(value),
+        PanelResizeKind.Right => AppStore.ClampRightDockWidth(value),
+        PanelResizeKind.Bottom => AppStore.ClampBottomDockHeight(value),
+        _ => value,
+    };
+
+    Element? PanelElement(PanelResizeKind mode) => mode switch
+    {
+        PanelResizeKind.Sidebar => _sidebarRef.Current,
+        PanelResizeKind.Right => _rightDockRef.Current,
+        PanelResizeKind.Bottom => _bottomDockRef.Current,
+        _ => null,
+    };
+
+    double CurrentPanelSize(PanelResizeKind mode)
+    {
+        var el = PanelElement(mode);
+        if (el is not null)
+        {
+            var rect = el.GetBoundingClientRect();
+            double measured = mode == PanelResizeKind.Bottom ? rect.Height : rect.Width;
+            if (measured > 1) return measured;
+        }
+        return mode switch
+        {
+            PanelResizeKind.Sidebar => Store.SidebarWidth.Value,
+            PanelResizeKind.Right => Store.RightDockWidth.Value,
+            PanelResizeKind.Bottom => Store.BottomDockHeight.Value,
+            _ => 0,
+        };
+    }
+
+    void ApplyPanelSize(PanelResizeKind mode, double value)
+    {
+        switch (mode)
+        {
+            case PanelResizeKind.Sidebar:
+                Store.SetSidebarWidth(value);
+                break;
+            case PanelResizeKind.Right:
+                Store.SetRightDockWidth(value);
+                break;
+            case PanelResizeKind.Bottom:
+                Store.SetBottomDockHeight(value);
+                break;
+        }
+    }
+
+    void ResetPanelSize(PanelResizeKind mode)
+    {
+        switch (mode)
+        {
+            case PanelResizeKind.Sidebar:
+                Store.SetSidebarWidth(AppStore.DefaultSidebarWidth);
+                break;
+            case PanelResizeKind.Right:
+                Store.SetRightDockWidth(AppStore.DefaultRightDockWidth);
+                break;
+            case PanelResizeKind.Bottom:
+                Store.SetBottomDockHeight(AppStore.DefaultBottomDockHeight);
+                break;
+        }
+    }
+
+    void ApplyPanelResizeVisual(PanelResizeKind mode, double value)
+    {
+        string px = Px(value);
+        string varName = PanelResizeVarName(mode);
+        var root = _rootRef.Current;
+        if (root is not null && varName.Length > 0)
+        {
+            try { root.SetStyleOverride(varName, px); } catch { }
+        }
+        var panel = PanelElement(mode);
+        if (panel is null) return;
+        try
+        {
+            panel.SetStyleOverride("flex", "0 0 " + px);
+            panel.SetStyleOverride("flex-basis", px);
+            if (mode == PanelResizeKind.Bottom) panel.SetStyleOverride("height", px);
+            else panel.SetStyleOverride("width", px);
+        }
+        catch
+        {
+        }
+    }
+
+    void ClearPanelResizeVisual(PanelResizeKind mode)
+    {
+        try { _rootRef.Current?.ClearStyleOverrides(); } catch { }
+        var panel = PanelElement(mode);
+        if (panel is not null)
+        {
+            try { panel.ClearStyleOverrides(); } catch { }
+        }
+    }
+
+    void OnSidebarResizePointerDown(PointerEvent e) => OnPanelResizePointerDown(e, "sidebar");
+
+    void OnRightResizePointerDown(PointerEvent e) => OnPanelResizePointerDown(e, "right");
+
+    void OnBottomResizePointerDown(PointerEvent e) => OnPanelResizePointerDown(e, "bottom");
+
+    void OnSidebarResizeKeyDown(KeyEvent e) => OnPanelResizeKeyDown(e, "sidebar");
+
+    void OnRightResizeKeyDown(KeyEvent e) => OnPanelResizeKeyDown(e, "right");
+
+    void OnBottomResizeKeyDown(KeyEvent e) => OnPanelResizeKeyDown(e, "bottom");
+
+    void OnPanelResizePointerDown(PointerEvent e, string kind)
+    {
+        if ((e.Button & PointerButtons.Left) == 0) return;
+        e.PreventDefault();
+        var mode = ParsePanelResizeKind(kind);
+        if (mode == PanelResizeKind.None) return;
+        if (e.Target is Element target)
+        {
+            try { target.Focus(); } catch { }
+        }
+        double absX = e.Position.X, absY = e.Position.Y;
+        double abs = mode == PanelResizeKind.Bottom ? absY : absX;
+        long now = Stopwatch.GetTimestamp();
+        bool manualDouble = _lastResizeKey == kind &&
+            (now - _lastResizeTick) / (double)Stopwatch.Frequency <= SplitDoubleClickSeconds &&
+            Math.Abs(absX - _lastResizeAbsX) <= 6 && Math.Abs(absY - _lastResizeAbsY) <= 6;
+        if (e.ClickCount >= 2 || manualDouble)
+        {
+            _lastResizeTick = 0;
+            _lastResizeKey = string.Empty;
+            ResetPanelSize(mode);
+            return;
+        }
+        _lastResizeTick = now;
+        _lastResizeKey = kind;
+        _lastResizeAbsX = absX;
+        _lastResizeAbsY = absY;
+        _panelResizeMode = mode;
+        _panelResizePointer = e.PointerId;
+        _panelResizeStartAbs = abs;
+        _panelResizeStartValue = CurrentPanelSize(mode);
+        _panelResizeCurrent = _panelResizeStartValue;
+        _activePanelResize.Value = kind;
+        var capture = _rootRef.Current;
+        if (capture is not null)
+        {
+            try { capture.SetPointerCapture(e.PointerId); } catch { }
+        }
+    }
+
+    void UpdatePanelResize(PointerEvent e)
+    {
+        if (_panelResizeMode == PanelResizeKind.None) return;
+        double abs = _panelResizeMode == PanelResizeKind.Bottom ? e.Position.Y : e.Position.X;
+        double delta = _panelResizeMode switch
+        {
+            PanelResizeKind.Sidebar => abs - _panelResizeStartAbs,
+            PanelResizeKind.Right => _panelResizeStartAbs - abs,
+            PanelResizeKind.Bottom => _panelResizeStartAbs - abs,
+            _ => 0,
+        };
+        double next = ClampPanelResize(_panelResizeMode, _panelResizeStartValue + delta);
+        _panelResizeCurrent = next;
+        ApplyPanelResizeVisual(_panelResizeMode, next);
+    }
+
+    void ReleasePanelResizeCapture()
+    {
+        try
+        {
+            if (_panelResizePointer >= 0) _rootRef.Current?.ReleasePointerCapture(_panelResizePointer);
+        }
+        catch
+        {
+        }
+    }
+
+    void FinishPanelResize(PointerEvent e)
+    {
+        if (_panelResizeMode == PanelResizeKind.None) return;
+        var mode = _panelResizeMode;
+        double value = _panelResizeCurrent;
+        ReleasePanelResizeCapture();
+        ClearPanelResizeVisual(mode);
+        _panelResizeMode = PanelResizeKind.None;
+        _panelResizePointer = -1;
+        _activePanelResize.Value = string.Empty;
+        ApplyPanelSize(mode, ClampPanelResize(mode, value));
+    }
+
+    void CancelPanelResize()
+    {
+        if (_panelResizeMode == PanelResizeKind.None) return;
+        var mode = _panelResizeMode;
+        ReleasePanelResizeCapture();
+        ClearPanelResizeVisual(mode);
+        _panelResizeMode = PanelResizeKind.None;
+        _panelResizePointer = -1;
+        _activePanelResize.Value = string.Empty;
+    }
+
+    void OnPanelResizeKeyDown(KeyEvent e, string kind)
+    {
+        if (e.IsComposing) return;
+        var mode = ParsePanelResizeKind(kind);
+        if (mode == PanelResizeKind.None) return;
+        bool shift = (e.Modifiers & KeyModifiers.Shift) != 0;
+        double step = shift ? 36d : 12d;
+        bool home = e.PhysicalKey == PhysicalKey.Home || string.Equals(e.Key, "Home", StringComparison.OrdinalIgnoreCase);
+        bool left = e.PhysicalKey == PhysicalKey.ArrowLeft || e.Key == "ArrowLeft";
+        bool right = e.PhysicalKey == PhysicalKey.ArrowRight || e.Key == "ArrowRight";
+        bool up = e.PhysicalKey == PhysicalKey.ArrowUp || e.Key == "ArrowUp";
+        bool down = e.PhysicalKey == PhysicalKey.ArrowDown || e.Key == "ArrowDown";
+        if (home)
+        {
+            e.PreventDefault();
+            e.StopPropagation();
+            ResetPanelSize(mode);
+            return;
+        }
+        double current = mode switch
+        {
+            PanelResizeKind.Sidebar => Store.SidebarWidth.Value,
+            PanelResizeKind.Right => Store.RightDockWidth.Value,
+            PanelResizeKind.Bottom => Store.BottomDockHeight.Value,
+            _ => 0,
+        };
+        double? next = null;
+        if (mode == PanelResizeKind.Sidebar)
+        {
+            if (right) next = current + step;
+            else if (left) next = current - step;
+        }
+        else if (mode == PanelResizeKind.Right)
+        {
+            if (left) next = current + step;
+            else if (right) next = current - step;
+        }
+        else if (mode == PanelResizeKind.Bottom)
+        {
+            if (up) next = current + step;
+            else if (down) next = current - step;
+        }
+        if (next is null) return;
+        e.PreventDefault();
+        e.StopPropagation();
+        switch (mode)
+        {
+            case PanelResizeKind.Sidebar:
+                Store.SetSidebarWidth(next.Value);
+                break;
+            case PanelResizeKind.Right:
+                Store.SetRightDockWidth(next.Value);
+                break;
+            case PanelResizeKind.Bottom:
+                Store.SetBottomDockHeight(next.Value);
+                break;
+        }
     }
 
     // ---------------------------------------------------------------- window button handlers

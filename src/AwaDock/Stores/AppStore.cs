@@ -144,6 +144,7 @@ public sealed partial class AppStore : IDisposable
                 ActiveBackendId.Value = installed.Id;
         }
 
+        InitializeLayoutFreedom(prefs);
         TerminalCwd.Value = Workspace.Value;
 
         // 首次启动（无偏好）时，桌面端默认使用真实 ACP Agent；浏览器端仍默认离线演示。
@@ -231,6 +232,7 @@ public sealed partial class AppStore : IDisposable
             _prefs.SetString(PrefActiveChat, ActiveChatId.Value);
             PersistProjects();
             PersistSidebarPrefs();
+            PersistLayoutFreedom(_prefs);
             SaveUpdatePreferences(_prefs);
         }
         catch
@@ -493,6 +495,7 @@ public sealed partial class AppStore : IDisposable
         "session.fork" => ActiveChat is not null,
         "session.retry" => ActiveChat is { } retrySession && CanRetryLastTurn(retrySession),
         "session.reconnect" => ActiveChat is { } reconnectSession && CanReconnectSession(reconnectSession),
+        "view.focus" or "view.compact" => true,
         _ => true,
     };
 
@@ -773,7 +776,7 @@ public sealed partial class AppStore : IDisposable
                 case "--scene" when val is not null:
                     ApplyScene(val);
                     break;
-                case "--fresh": ResetOnboarding(CanShowOnboardingGuide); break;
+                case "--fresh": ResetOnboarding(CanShowOnboardingGuide); FocusMode.Value = false; break;
                 case "--skip-onboarding": SkipOnboarding(); break;
                 case "--workspace" or "--project" when val is not null:
                     OpenProjectFromStartArgs(val);
