@@ -1,5 +1,18 @@
 ﻿# Changelog
 
+## v3.0.1 — 2026-12-30
+
+### 修复：无边框窗口缩放
+- 窗口外圈通过 AwAUI `NonClientHitTest` 暴露系统级边缘命中区（7px 四边/四角返回标准 resize kinds，最大化返回 Client），`App.ConfigureMainWindow` 显式设置 `Resizable=true`、`MinWidth=900`、`MinHeight=560`；主窗口与独立会话窗口共用 `WindowResizeHitTest` 纯逻辑，DOM 兜底排除内部 Resizer / Splitter / 浮窗缩放手柄。
+
+### 新增：会话独立 OS 窗口
+- 新增 `ISessionWindowHost` / `AwAuiSessionWindowHost` / `NullSessionWindowHost` 与 `DetachedSessionWindow.awaui`：每个会话可脱离主窗口成为独立顶层窗口（独立 HWND、ShowInTaskbar、无边框自绘标题栏、可拖拽到桌面任意位置、四边四角缩放、最小化/最大化/关闭、重新停靠），共享同一 `AppStore` 与 `ChatPane` 全部对话能力。
+- 入口：侧栏会话菜单「在独立窗口打开」、主窗口 chat tile 头部与内部浮窗头部按钮、启动参数 `--detach-session <sessionId|new>`；侧栏点击 detached 会话优先激活已有独立窗口；关闭独立窗口保留会话，支持重新停靠回主窗；删除/归档/重置/退出自动关闭对应独立窗口；Browser/Headless/无多窗口能力宿主自动降级为内部浮窗。
+- 新增 `SessionWindowTests` 等回归，覆盖 resize 命中、detach / reattach / close / delete / archive / reset / 降级 / 失败回滚、独立窗口组件渲染与入口 / Dock 清理。
+
+### 校验
+- 合计 **1153 core + 579 headless UI = 1732 条全部通过**；Localization 词条 **1715** 条中英对齐；NativeAOT 约 26.82 MB；实测主窗口与独立窗口四边/四角 `WM_NCHITTEST` 返回 10–17、真实拖拽缩放与独立窗口移动/关闭通过；版本号升级至 v3.0.1。
+
 ## v3.0.0 — 2026-12-30
 
 ### 自定义无边框窗口与窗口样式

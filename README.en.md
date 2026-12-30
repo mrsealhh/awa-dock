@@ -18,7 +18,7 @@
   <img alt=".NET" src="https://img.shields.io/badge/.NET-10%20%2F%20C%23-512bd4?style=flat-square" />
   <img alt="AwAUI" src="https://img.shields.io/badge/AwAUI-0.3.8-1b6fc9?style=flat-square" />
   <img alt="platform" src="https://img.shields.io/badge/platform-Desktop%20%7C%20WebAssembly-0f766e?style=flat-square" />
-  <img alt="tests" src="https://img.shields.io/badge/tests-1153%20core%20%2B%20551%20headless%20UI-22a06b?style=flat-square" />
+  <img alt="tests" src="https://img.shields.io/badge/tests-1153%20core%20%2B%20579%20headless%20UI-22a06b?style=flat-square" />
   <img alt="ACP" src="https://img.shields.io/badge/ACP-v1%20stdio%20JSON--RPC-1f6b52?style=flat-square" />
   <img alt="NativeAOT" src="https://img.shields.io/badge/NativeAOT-~22%20MB-d97706?style=flat-square" />
   <img alt="license" src="https://img.shields.io/badge/license-MIT-f0a24a?style=flat-square" />
@@ -28,7 +28,7 @@
 > **Product homepage (Windows portable build, features and screenshots)**: <https://mrsealhh.github.io/awa-dock/><br/>
 > **Online demo (offline WebAssembly demo in the browser, no install)**: <https://mrsealhh.github.io/awa-dock/app/><br/>
 > **Direct link to the dark Agent Hub demo**: <https://mrsealhh.github.io/awa-dock/app/?dark=1&tool=agents&fresh=1><br/>
-> Current version: **v3.0.0** · [Changelog](CHANGELOG.md)
+> Current version: **v3.0.1** · [Changelog](CHANGELOG.md)
 
 ![AwaDock desktop · light main view](docs/assets/screenshot-light-main.png)
 
@@ -210,7 +210,7 @@ AwaDock is built for developers who run more than one AI coding agent at a time.
 - Light and dark themes ("clear daylight" / "midnight graphite"): crisp white surfaces and low-glare graphite with system blue accents; unified radius / spacing / motion tokens, contrast corrections, accented window active states, slim scrollbars, hover / active / focus-visible feedback and `prefers-reduced-motion` / `prefers-contrast` fallbacks.
 - Settings search: multi-token (AND, case-insensitive) search across the full catalog of appearance / workspace / models & accounts / updates / shortcuts / about entries, covering zh-CN and en-US titles, summaries and keywords; the settings dialog shows a results list, tab match badges, empty state and clear button, clicking or Enter jumps to the matching tab, and Esc clears search first.
 - Safe reset: the About tab provides a two-step "Reset interface preferences" action that resets theme/language, panels and layout, sidebar filter/pins/collapse, recent palette commands and the current project layout with persistence while preserving sessions, projects, file tabs/drafts, model profiles, accounts/credentials, onboarding and auto-update preferences.
-- Simplified Chinese / English switching: a 1,709-entry AOT-safe string table with full zh/en parity and placeholder-consistency tests; zh-CN is the default, and switching in settings applies immediately and persists to `awadock.lang.v1`.
+- Simplified Chinese / English switching: a 1,715-entry AOT-safe string table with full zh/en parity and placeholder-consistency tests; zh-CN is the default, and switching in settings applies immediately and persists to `awadock.lang.v1`.
 - Shell, settings, command palette, session dialogs and primary panels are localized; some Core-generated messages remain Chinese-first (see Known Limitations).
 - Clickable elements expose `role="button"`, `tabindex`, `aria-label` / `title`; includes `:focus-visible` and `prefers-reduced-motion` fallbacks.
 
@@ -246,7 +246,7 @@ cd awa-dock
 # 2. Run the desktop app (Debug, includes F12 DevTools)
 dotnet run --project src\AwaDock.Desktop\AwaDock.Desktop.csproj
 
-# 3. Run all tests (1153 core + 551 headless UI = 1704)
+# 3. Run all tests (1153 core + 579 headless UI = 1732)
 dotnet test AwaDock.slnx
 
 # 4. Publish the NativeAOT single file (Windows x64 -> artifacts\AwaDock.exe and SHA256SUMS.txt)
@@ -374,7 +374,7 @@ AwaDock is built from scratch in **pure C# + AwAUI 0.3.8**, with no WebView shel
 ```
 ┌──────────────────────────── AwaDock.Core (pure C#, no UI / no third-party deps) ──────────────────────┐
 │ DockEngine / DockState / DockJson     MarkdownLite     DiffUtil     GitCatalog / GitCommands / GitPatch │
-│ AgentEventParser (OpenCode / Claude / Codex)   ToolPresenter   DemoCatalog   Localization (1,709 keys) │
+│ AgentEventParser (OpenCode / Claude / Codex)   ToolPresenter   DemoCatalog   Localization (1,715 keys) │
 │ SessionExport / SessionSearch   TimeTravel   WorkspaceFiles / Operations   ModelProfiles               │
 │ ExtensionsCatalog / McpProtocol / CapabilityLibrary   ToolHub   DiagnosticsLog   UpdateLogic           │
 └───────────────────────────────────────────────────────────────────────────────────────────────────────┘
@@ -412,7 +412,7 @@ awa-dock/
 │  ├─ AwaDock.CoreTests/  1153 core tests: layouts / parsers / Markdown / Diff / Git / files / Time Travel /
 │  │                      model profiles / extensions / MCP / Capability Library / Tool Hub / diagnostics /
 │  │                      localization / security regressions
-│  └─ AwaDock.Tests/      551 AwAUI.Headless integration tests (real MainView mount, simulated clicks/input)
+│  └─ AwaDock.Tests/      579 AwAUI.Headless integration tests (real MainView mount, simulated clicks/input)
 ├─ scripts/              release-desktop.ps1 (NativeAOT) · deploy-browser.ps1
 ├─ tools/                make_icon.py · screenshot-desktop.ps1 · ui-drag-test.ps1
 ├─ docs/assets/          Screenshots and icons
@@ -426,7 +426,7 @@ awa-dock/
 - **Design tokens**: `AwAUI.Shadcn` / `AwAUI.Tailwind` register themes, while `Styles/app.css` defines the full component styling and design tokens with no external CSS runtime.
 - **Fine-grained reactivity**: `State<T>` / `State<T>.Update` drive layout, per-session streams, usage, Git, terminal output and preferences; `Reactive.Effect` keeps conversations scrolled; `Ref<Element>` + `GetBoundingClientRect` convert pointer coordinates into normalized layout ratios.
 - **Native interaction**: `@onpointerdown/@onpointermove/@onpointerup/@onpointercancel`, pointer capture, `KeyEvent`, `InputEvent`; platform differences are injected only in hosts via `Platform.Preferences`, `Platform.Files.PickFolderAsync`, `Platform.Launcher.LaunchUriAsync`, etc.
-- **Headless testing**: `UIRoot.Mount(MainView)` + `Input.DispatchClick` cover 551 real interaction scenarios; `AwAUI.DevTools` is referenced only in Debug and trimmed from AOT Release builds.
+- **Headless testing**: `UIRoot.Mount(MainView)` + `Input.DispatchClick` cover 579 real interaction scenarios; `AwAUI.DevTools` is referenced only in Debug and trimmed from AOT Release builds.
 
 ---
 
@@ -450,7 +450,7 @@ dotnet test AwaDock.slnx --nologo
 ```
 
 - **AwaDock.CoreTests**: 1153 passed, covering layouts / snapping / floating windows / JSON persistence; OpenCode / Claude / Codex event parsing and `ToolPresenter`; `DiffUtil` / `MarkdownLite` / `GitCatalog` / `DemoCatalog`; Git branches / worktrees / commit graph / hunk patches / commit details; session export / search / fork slicing and titles; chat window slicing and tool collapse constants; file read/write / folder tree / cache / move validation / operation validation / image detection; editor find-replace and 60-step / 2 MB bounded history; sidebar filtering / shortcut catalog / settings catalog search; local slash command parsing and config matching; agent failure classification and recovery advice; ACP connection key / LRU / expiry policy (3 connections / 90 s); update feed parsing / tag URL construction / version comparison; WindowKind backward compatibility; Time Travel; model and account profiles / credential references; extension config / skill parsing / MCP protocol / SSE; Capability Library; Tool Hub; diagnostics filtering / redaction / export; render cache budgets / lifecycle trim policy; file tree window math and edge cases; window dock geometry and multi-monitor/DPI clamping; tray panel math and tray message decoding; localization parity and panel keys; security regressions.
-- **AwaDock.Tests**: 551 passed, AwAUI.Headless integration tests mounting `MainView` and covering workbench layout, sidebar session drag-to-dock and menu splits, sidebar filter / pin / collapse, ACP config, permission approval, persistence, Git actions, session management / search / command palette recent commands and shortcut help, session fork (message action / session menu / `session.fork`), local slash commands `/model`/`/mode`/`/thinking`/`/session`/`/retry`/`/reconnect` and argument suggestions, session interruption recovery banner / retry / reconnect / legacy fallback, chat message windowing / scroll anchor / tool input-output collapse, file editing / folder tree cache / host scanning / folder operations / drag-drop move / move picker / find-replace / undo-redo / multi-tab / conflict handling, settings search / safe interface reset, panel resizing / focus mode / compact density / all-tool popouts / right dock drag-out / sidebar collapse, memory and cache diagnostics / dormant session trimming / render cache trim, file tree virtualization and scroll windows, update banner / automatic retry / periodic polling / skip version, Time Travel, models and secure account credentials, extensions and MCP probing, Capability Library, Tool Hub, diagnostics and notifications, zh/en switching and panel localization, custom window chrome / style cards / corner docking and topmost, tray right-click card panel / recent sessions / dispatcher wiring, and security regressions.
+- **AwaDock.Tests**: 579 passed, AwAUI.Headless integration tests mounting `MainView` and covering workbench layout, sidebar session drag-to-dock and menu splits, sidebar filter / pin / collapse, ACP config, permission approval, persistence, Git actions, session management / search / command palette recent commands and shortcut help, session fork (message action / session menu / `session.fork`), local slash commands `/model`/`/mode`/`/thinking`/`/session`/`/retry`/`/reconnect` and argument suggestions, session interruption recovery banner / retry / reconnect / legacy fallback, chat message windowing / scroll anchor / tool input-output collapse, file editing / folder tree cache / host scanning / folder operations / drag-drop move / move picker / find-replace / undo-redo / multi-tab / conflict handling, settings search / safe interface reset, panel resizing / focus mode / compact density / all-tool popouts / right dock drag-out / sidebar collapse, memory and cache diagnostics / dormant session trimming / render cache trim, file tree virtualization and scroll windows, update banner / automatic retry / periodic polling / skip version, Time Travel, models and secure account credentials, extensions and MCP probing, Capability Library, Tool Hub, diagnostics and notifications, zh/en switching and panel localization, custom window chrome / style cards / corner docking and topmost, borderless resize hit-testing, detached session OS windows / detach / reattach / close cleanup, tray right-click card panel / recent sessions / dispatcher wiring, and security regressions.
 - Both browser and desktop hosts share the UI and state model, and core logic is host-independent for AOT / WASM validation on both ends.
 
 ---
@@ -465,6 +465,7 @@ dotnet test AwaDock.slnx --nologo
 - The desktop ACP connection cache lives only for the current process (max 3 entries, 90-second idle expiry with active protection); restoring an external session after an app restart depends on the Agent's `session/resume` / `session/load`, and a missing external session falls back to a new session. A configurable connection policy may arrive in a future release.
 
 - File tree virtualization uses an estimated fixed row height (46px + 1px gap) with top/bottom spacers; total scrollbar height may differ slightly from real CSS layout without affecting visible row correctness or interaction.
+- Detached session windows are maintained for the running session and are not automatically recreated after restart; closing a detached window keeps the session in the sidebar, where it can be reopened in the main window or detached again.
 - Custom borderless chrome, the system tray and the right-click card panel are primarily Windows desktop features; non-Windows platforms omit the tray, unavailable window materials/corners fall back safely, and Browser / headless builds never create real tray icons or popup windows.
 - The product homepage and browser demo are published under separate paths: the root `https://mrsealhh.github.io/awa-dock/` is the landing page while `https://mrsealhh.github.io/awa-dock/app/` is the offline WebAssembly demo; old bookmarks to the root land on the homepage and need the "Try online" button to enter `/app/`.
 - Update checks avoid the GitHub API by default but still require access to `github.com`; older builds (≤ v2.6.0) still contain the old API check and need one manual update to a build with the new logic before rate-limit-free checks and notifications take effect; transient failures retry with exponential backoff without blocking the app.
