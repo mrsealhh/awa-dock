@@ -12594,6 +12594,11 @@ html, body { background: #111112; }
 .dock-root .files-list.files-tree {
   gap: 1px;
 }
+.dock-root .files-tree-spacer {
+  flex: 0 0 auto;
+  min-height: 0;
+  pointer-events: none;
+}
 .dock-root .files-tree-row {
   display: flex;
   align-items: center;

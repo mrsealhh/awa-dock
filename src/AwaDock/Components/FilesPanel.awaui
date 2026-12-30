@@ -169,7 +169,7 @@
     }
     else
     {
-        <div class="files-list files-tree" role="tree" aria-label="@Store.T("files.tree.aria")">
+        <div @ref="_treeRef" class="files-list files-tree" role="tree" aria-label="@Store.T("files.tree.aria")">
             @if (_dragActive.Value)
             {
                 <div class="@RootDropClass()" role="button" tabindex="0" title="@Store.T("files.move.dropRoot")" aria-label="@Store.T("files.move.dropRoot")">
@@ -177,7 +177,11 @@
                     <text class="files-root-drop-label">@Store.T("files.move.dropRoot")</text>
                 </div>
             }
-            @foreach (var row in TreeRows())
+            @if (TreeWindow().Virtualized && TreeWindow().TopSpacerRows > 0)
+            {
+                <div class="files-tree-spacer files-tree-spacer-top" aria-hidden="true" style="@SpacerStyle(TreeWindow().TopSpacerHeight)"></div>
+            }
+            @foreach (var row in TreeWindowRows())
             {
                 @if (row.IsDirectory)
                 {
@@ -215,6 +219,10 @@
                         </div>
                     </div>
                 }
+            }
+            @if (TreeWindow().Virtualized && TreeWindow().BottomSpacerRows > 0)
+            {
+                <div class="files-tree-spacer files-tree-spacer-bottom" aria-hidden="true" style="@SpacerStyle(TreeWindow().BottomSpacerHeight)"></div>
             }
         </div>
     }
@@ -578,6 +586,12 @@
     readonly State<string> _moveLocalError = new(string.Empty);
     readonly Ref<Element> _panelRef = new();
     readonly Ref<Element> _dragGhostRef = new();
+    readonly Ref<Element> _treeRef = new();
+    readonly State<int> _treeWindowVersion = new(0);
+    ScrollController? _treeScrollController;
+    IDisposable? _treeRowsSub;
+    double _treeObservedOffset;
+    double _treeViewportHeight = FileTreeWindow.DefaultViewportHeight;
     readonly State<bool> _dragActive = new(false);
     readonly State<string> _dragPath = new(string.Empty);
     readonly State<bool> _dragIsFolder = new(false);
@@ -607,6 +621,13 @@
         _ = Store.EnsureWorkspaceFilesLoadedAsync();
         AttachDragListeners();
         Root?.RequestAfterLayout(AttachDragListeners);
+        Root?.RequestAfterLayout(AttachTreeScroll);
+        _treeRowsSub = Reactive.Effect(() =>
+        {
+            _ = TreeRows();
+            if (!IsMounted) return;
+            Root?.RequestAfterLayout(AttachTreeScroll);
+        });
         _seenFindFocusTick = Store.EditorFindFocusRequest.Value;
         _findFocusSub = Reactive.Effect(() =>
         {
@@ -638,6 +659,9 @@
             _hostHook = null;
         }
         CancelDragInternal();
+        _treeRowsSub?.Dispose();
+        _treeRowsSub = null;
+        DetachTreeScroll();
         _findFocusSub?.Dispose();
         _findFocusSub = null;
         _findSelectionSub?.Dispose();
@@ -747,6 +771,72 @@
     }
 
     IReadOnlyList<WorkspaceFileTreeRow> TreeRows() => Store.GetVisibleFileRows(_filter.Value);
+
+    FileTreeWindowSlice TreeWindow()
+    {
+        _ = _treeWindowVersion.Value;
+        return FileTreeWindow.Compute(TreeRows().Count, _treeObservedOffset, _treeViewportHeight);
+    }
+
+    IReadOnlyList<WorkspaceFileTreeRow> TreeWindowRows()
+    {
+        var rows = TreeRows();
+        var window = TreeWindow();
+        if (!window.Virtualized || window.Count >= rows.Count) return rows;
+        var slice = new List<WorkspaceFileTreeRow>(window.Count);
+        int end = Math.Min(rows.Count, window.End);
+        for (int i = window.Start; i < end; i++) slice.Add(rows[i]);
+        return slice;
+    }
+
+    static string SpacerStyle(double height) => "height:" + Px(height) + ";flex:0 0 auto;";
+
+    void AttachTreeScroll()
+    {
+        if (!IsMounted) return;
+        ScrollController? controller = null;
+        try { controller = _treeRef.Current?.ScrollController; } catch { }
+        if (ReferenceEquals(controller, _treeScrollController))
+        {
+            if (controller is not null) SyncTreeScroll(controller.OffsetY, controller.ViewportSize.Height);
+            return;
+        }
+        DetachTreeScroll();
+        if (controller is null) return;
+        _treeScrollController = controller;
+        controller.Scrolled += OnTreeScrolled;
+        SyncTreeScroll(controller.OffsetY, controller.ViewportSize.Height);
+    }
+
+    void DetachTreeScroll()
+    {
+        var controller = _treeScrollController;
+        _treeScrollController = null;
+        if (controller is null) return;
+        try { controller.Scrolled -= OnTreeScrolled; } catch { }
+    }
+
+    void OnTreeScrolled(ScrollEvent e)
+    {
+        if (!IsMounted) return;
+        var controller = _treeScrollController;
+        if (controller is null) return;
+        if (e.Controller is not null && !ReferenceEquals(e.Controller, controller)) return;
+        SyncTreeScroll(controller.OffsetY, controller.ViewportSize.Height);
+    }
+
+    void SyncTreeScroll(double offsetY, double viewportHeight)
+    {
+        if (!IsMounted) return;
+        double previousHeight = _treeViewportHeight;
+        double nextHeight = viewportHeight > 0 ? viewportHeight : previousHeight;
+        var rows = TreeRows();
+        var before = FileTreeWindow.Compute(rows.Count, _treeObservedOffset, previousHeight);
+        var after = FileTreeWindow.Compute(rows.Count, offsetY, nextHeight);
+        _treeViewportHeight = nextHeight;
+        _treeObservedOffset = offsetY;
+        if (before != after) _treeWindowVersion.Value++;
+    }
 
     int TotalFiles()
     {
