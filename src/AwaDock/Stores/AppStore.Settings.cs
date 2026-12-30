@@ -54,6 +54,7 @@ public sealed partial class AppStore
         RightOpen.Value = true;
         RightTool.Value = "changes";
         BottomOpen.Value = false;
+        ResetLayoutFreedomForInterfaceReset();
 
         ClearSidebarFilter();
         _pinnedSessionIds.Clear();

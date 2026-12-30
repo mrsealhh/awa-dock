@@ -14019,3 +14019,280 @@ html, body { background: #111112; }
   opacity: 0.45;
   cursor: not-allowed;
 }
+
+/* v2.8 layout freedom: resizable panels, focus mode, compact density */
+.dock-root {
+  --sidebar-width: 272px;
+  --right-dock-width: 348px;
+  --bottom-dock-height: 236px;
+}
+
+/* Keep the existing <=1280px breakpoint widths intact; free sizing applies on wider windows. */
+@media (min-width: 1281px) {
+  .dock-root .sidebar {
+    flex: 0 0 var(--sidebar-width, 272px);
+    width: var(--sidebar-width, 272px);
+  }
+  .dock-root .right-dock {
+    flex: 0 0 var(--right-dock-width, 348px);
+    width: var(--right-dock-width, 348px);
+  }
+}
+.dock-root .bottom-dock {
+  flex: 0 0 var(--bottom-dock-height, 236px);
+  height: var(--bottom-dock-height, 236px);
+}
+
+.dock-root .sidebar,
+.dock-root .right-dock,
+.dock-root .bottom-dock {
+  position: relative;
+}
+
+.dock-root .panel-resizer {
+  position: absolute;
+  z-index: 28;
+  background: transparent;
+  outline: none;
+  user-select: none;
+  touch-action: none;
+  transition: background 0.12s ease;
+}
+.dock-root .sidebar-resizer {
+  top: 0;
+  right: -3px;
+  width: 6px;
+  height: 100%;
+  cursor: col-resize;
+}
+.dock-root .right-resizer {
+  top: 0;
+  left: -3px;
+  width: 6px;
+  height: 100%;
+  cursor: col-resize;
+}
+.dock-root .bottom-resizer {
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 6px;
+  cursor: row-resize;
+  z-index: 29;
+}
+.dock-root .panel-resizer::after {
+  content: "";
+  position: absolute;
+  border-radius: 999px;
+  background: #4f8ff7;
+  opacity: 0;
+  transition: opacity 0.12s ease;
+}
+.dock-root .sidebar-resizer::after,
+.dock-root .right-resizer::after {
+  top: 0;
+  bottom: 0;
+  left: 2px;
+  width: 2px;
+}
+.dock-root .bottom-resizer::after {
+  left: 0;
+  right: 0;
+  top: 2px;
+  height: 2px;
+}
+.dock-root .panel-resizer:hover,
+.dock-root .panel-resizer:focus-visible,
+.dock-root .panel-resizer.is-resizing {
+  background: var(--accent-soft, rgba(79, 143, 247, 0.18));
+}
+.dock-root .panel-resizer:hover::after,
+.dock-root .panel-resizer:focus-visible::after,
+.dock-root .panel-resizer.is-resizing::after {
+  opacity: 0.9;
+}
+
+/* Focus mode toggle in the titlebar layout group */
+.dock-root .focus-toggle {
+  position: relative;
+  width: 30px;
+  height: 30px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  color: var(--muted);
+  cursor: pointer;
+  transition: background 0.13s ease, color 0.13s ease;
+}
+.dock-root .focus-toggle:hover { background: var(--panel-3); color: var(--ink); }
+.dock-root .focus-toggle.is-on { background: var(--panel); color: #4f8ff7; box-shadow: 0 1px 3px rgba(20, 32, 64, 0.16); }
+.dark .dock-root .focus-toggle.is-on { color: #8fb5ff; background: var(--panel-3); }
+
+.dock-root .focus-exit-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 20px;
+  padding: 0 9px;
+  border-radius: 999px;
+  border: 1px solid var(--accent-line, var(--line-2));
+  background: var(--accent-soft, var(--panel-2));
+  color: var(--accent, #3d6ef5);
+  font-size: 10px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  flex: 0 0 auto;
+}
+.dock-root .focus-exit-pill:hover { filter: brightness(1.04); }
+
+/* Settings appearance: density options */
+.dock-root .settings-density { display: flex; gap: 8px; }
+.dock-root .settings-density-option {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 9px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--panel-2);
+  cursor: pointer;
+  transition: border-color 0.12s ease, box-shadow 0.12s ease, background 0.12s ease;
+}
+.dock-root .settings-density-option:hover { border-color: var(--line-2); }
+.dock-root .settings-density-option.is-on {
+  border-color: var(--accent-line, var(--accent));
+  background: var(--panel);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+.dock-root .density-ico {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  color: var(--muted);
+  flex: 0 0 auto;
+}
+.dock-root .settings-density-option.is-on .density-ico {
+  background: var(--accent-soft);
+  border-color: var(--accent-line, var(--accent));
+  color: var(--accent);
+}
+.dock-root .density-copy { min-width: 0; flex: 1 1 auto; display: flex; flex-direction: column; gap: 2px; }
+.dock-root .density-name { font-size: 12px; font-weight: 700; color: var(--ink); }
+.dock-root .density-sub { font-size: 10px; color: var(--muted); line-height: 1.45; }
+.dock-root .density-check {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 1px solid var(--line-2);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: transparent;
+  flex: 0 0 auto;
+}
+.dock-root .settings-density-option.is-on .density-check {
+  background: var(--accent-soft);
+  border-color: var(--accent-line, var(--accent));
+  color: var(--accent);
+}
+
+/* Compact density mode */
+.dock-root.is-compact .titlebar {
+  flex: 0 0 48px;
+  height: 48px;
+  gap: 8px;
+  padding: 0 10px 0 12px;
+}
+.dock-root.is-compact .brand-mark { width: 30px; height: 30px; }
+.dock-root.is-compact .brand-ico { width: 19px; height: 19px; }
+.dock-root.is-compact .brand-name { font-size: 14px; }
+.dock-root.is-compact .titlebar-ws { height: 32px; min-width: 170px; }
+.dock-root.is-compact .layout-group { padding: 2px; gap: 2px; }
+.dock-root.is-compact .layout-btn,
+.dock-root.is-compact .focus-toggle { width: 27px; height: 27px; }
+.dock-root.is-compact .layout-btn-arrange { width: auto; padding: 0 8px 0 6px; font-size: 11.5px; }
+.dock-root.is-compact .tb-btn { height: 29px; min-width: 30px; padding: 0 7px; font-size: 12px; }
+.dock-root.is-compact .tb-btn-primary { padding: 0 10px 0 8px; }
+
+.dock-root.is-compact .tabstrip { flex: 0 0 34px; padding: 0 8px 0 5px; gap: 4px; }
+.dock-root.is-compact .tabstrip-scroll { padding-top: 4px; gap: 3px; }
+.dock-root.is-compact .tab { height: 28px; padding: 0 5px 0 8px; min-width: 78px; max-width: 190px; font-size: 11.5px; }
+.dock-root.is-compact .sidebar-toggle { width: 25px; height: 25px; }
+
+.dock-root.is-compact .side-top { padding: 7px 8px 5px; gap: 6px; }
+.dock-root.is-compact .side-new { height: 34px; border-radius: 9px; }
+.dock-root.is-compact .side-new-text { font-size: 12.5px; }
+.dock-root.is-compact .side-backends { gap: 4px; }
+.dock-root.is-compact .side-backend-chip { height: 23px; padding: 0 7px; font-size: 10.5px; }
+.dock-root.is-compact .side-scroll { padding: 2px 6px 7px; }
+.dock-root.is-compact .proj-head { padding: 6px 4px 4px; gap: 5px; }
+.dock-root.is-compact .proj-name { font-size: 11.5px; }
+.dock-root.is-compact .sess-row { padding: 5px 4px 5px 0; margin: 1px 0; border-radius: 8px; }
+.dock-root.is-compact .sess-copy { gap: 1px; }
+.dock-root.is-compact .sess-title { font-size: 12px; line-height: 1.3; }
+.dock-root.is-compact .sess-meta { font-size: 9.5px; }
+.dock-root.is-compact .sess-bar { margin: 1px 6px 1px 3px; }
+.dock-root.is-compact .side-foot { padding: 6px 8px; gap: 5px; }
+.dock-root.is-compact .side-foot-card { padding: 7px; gap: 6px; border-radius: 9px; }
+.dock-root.is-compact .side-foot-ico { width: 24px; height: 24px; }
+
+.dock-root.is-compact .dock-head { flex: 0 0 32px; padding: 0 6px 0 9px; gap: 5px; }
+.dock-root.is-compact .dock-title { font-size: 12px; }
+.dock-root.is-compact .panel-body { padding: 8px 8px 11px; gap: 7px; }
+.dock-root.is-compact .panel-hero { padding: 8px; gap: 6px; border-radius: 10px; }
+.dock-root.is-compact .panel-hero-ico { width: 28px; height: 28px; }
+.dock-root.is-compact .panel-hero-title { font-size: 13px; }
+.dock-root.is-compact .panel-hero-row { gap: 7px; }
+.dock-root.is-compact .panel-section-head { padding: 2px 2px 0; }
+.dock-root.is-compact .panel-empty { padding: 16px 12px; gap: 4px; }
+.dock-root.is-compact .panel-diff-card { border-radius: 8px; }
+
+.dock-root.is-compact .chat-meta { flex: 0 0 26px; padding: 0 8px; gap: 5px; font-size: 10px; }
+.dock-root.is-compact .chat-transcript { padding: 8px 10px 6px; gap: 7px; }
+.dock-root.is-compact .chat-empty { padding: 10px 6px; gap: 6px; }
+.dock-root.is-compact .chat-empty-orb { width: 46px; height: 46px; border-radius: 14px; }
+.dock-root.is-compact .chat-empty-title { font-size: 14px; }
+.dock-root.is-compact .chat-empty-sub { font-size: 11px; line-height: 1.55; }
+.dock-root.is-compact .suggest-chip { padding: 5px 8px; font-size: 10.5px; }
+.dock-root.is-compact .msg { gap: 6px; }
+.dock-root.is-compact .msg-user-bubble { padding: 6px 9px; border-radius: 11px 11px 4px 11px; }
+.dock-root.is-compact .msg-user-text { font-size: 12px; line-height: 1.55; }
+.dock-root.is-compact .msg-avatar { width: 23px; height: 23px; border-radius: 7px; font-size: 10px; }
+.dock-root.is-compact .msg-body { gap: 3px; }
+.dock-root.is-compact .msg-role { font-size: 9.5px; }
+.dock-root.is-compact .msg-thinking { padding: 0 0 0 7px; margin-left: 29px; gap: 2px; }
+.dock-root.is-compact .msg-thinking-text { font-size: 11px; line-height: 1.55; }
+.dock-root.is-compact .tool-card { border-radius: 9px; }
+.dock-root.is-compact .tool-head { padding: 4px 6px; gap: 5px; }
+.dock-root.is-compact .tool-ico { width: 21px; height: 21px; }
+.dock-root.is-compact .tool-title { font-size: 11px; }
+.dock-root.is-compact .tool-out { padding: 5px 8px; max-height: 140px; }
+.dock-root.is-compact .tool-out-text,
+.dock-root.is-compact .tool-input-text { font-size: 10px; line-height: 1.55; }
+.dock-root.is-compact .tool-cmd-row { padding: 0 8px 4px; }
+.dock-root.is-compact .msg-error { padding: 7px 8px; border-radius: 9px; }
+.dock-root.is-compact .msg-notice { padding: 4px 7px; font-size: 10px; border-radius: 8px; }
+.dock-root.is-compact .composer { padding: 5px 8px 7px; }
+.dock-root.is-compact .composer-text { min-height: 38px; max-height: 96px; padding: 6px 9px 2px; font-size: 12px; line-height: 1.5; }
+.dock-root.is-compact .composer-bar { padding: 3px 5px 5px 7px; gap: 4px; }
+.dock-root.is-compact .composer-send,
+.dock-root.is-compact .composer-stop { height: 25px; padding: 0 8px; font-size: 11px; }
+.dock-root.is-compact .composer-backend { height: 22px; }
+
+.dock-root.is-compact .statusbar { flex: 0 0 22px; height: 22px; padding: 0 8px; font-size: 9.5px; }
+.dock-root.is-compact .status-left,
+.dock-root.is-compact .status-right { gap: 5px; }
+.dock-root.is-compact .focus-exit-pill { height: 18px; padding: 0 7px; font-size: 9.5px; }
+.dock-root.is-compact .settings-content { padding: 12px 14px; }
+.dock-root.is-compact .settings-pane { gap: 11px; }
+.dock-root.is-compact .modal-section { gap: 6px; }
+.dock-root.is-compact .settings-density-option { padding: 7px 8px; }

@@ -66,6 +66,10 @@ public static class SettingsCatalog
             "arrange", "整理", "布局", "layout", "模板", "auto", "自动"),
         Entry("appearance.layout.reset", "appearance", "layout.reset", "layout.reset.title",
             "reset", "重置", "恢复默认", "默认布局", "layout", "布局", "default", "restore"),
+        Entry("appearance.density.standard", "appearance", "settings.density.standard", "settings.density.hint",
+            "density", "密度", "standard", "标准", "comfortable", "宽松", "spacing", "间距", "font", "字号", "compact", "紧凑"),
+        Entry("appearance.density.compact", "appearance", "settings.density.compact", "settings.density.hint",
+            "compact", "紧凑", "紧凑模式", "density", "密度", "concise", "simple", "更多内容", "spacing", "间距", "font", "字号"),
 
         // ------------------------------------------------ workspace
         Entry("workspace.pick", "workspace", "settings.search.workspace.pick.title", "settings.search.workspace.pick.summary",
