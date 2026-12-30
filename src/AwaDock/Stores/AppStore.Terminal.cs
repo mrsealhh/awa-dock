@@ -16,7 +16,7 @@ namespace AwaDock.Stores;
 /// </summary>
 public sealed partial class AppStore
 {
-    public const int MaxInteractiveTerminalLines = 3000;
+    public const int MaxInteractiveTerminalLines = 1500;
     public const int MaxTerminalHistory = 100;
 
     public State<IReadOnlyList<TermLine>> InteractiveTerminal { get; } = new(Array.Empty<TermLine>());
@@ -415,6 +415,7 @@ public sealed partial class AppStore
     public void ResetTerminalForWorkspace(string? workspace)
     {
         StopTerminalSessionInternal(clearOutput: true);
+        Terminal.Value = Array.Empty<TermLine>();
         TerminalCwd.Value = workspace ?? string.Empty;
         TerminalInput.Value = string.Empty;
         _historyCursor = -1;

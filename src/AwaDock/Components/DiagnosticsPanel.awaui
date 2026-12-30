@@ -44,6 +44,22 @@
         </div>
     </div>
 
+    <div class="diag-memory-card" role="region" aria-label="@Store.T("diag.memory.aria")" title="@Store.T("diag.memory.title")">
+        <div class="diag-memory-head">
+            <span class="diag-memory-ico"><AppIcon Name="activity" Class="ic-sm" /></span>
+            <div class="diag-memory-copy">
+                <text class="diag-memory-title">@Store.T("diag.memory.title")</text>
+                <text class="diag-memory-summary">@MemorySummary()</text>
+                <text class="diag-memory-detail">@MemoryDetail()</text>
+            </div>
+            <span class="diag-grow"></span>
+            <div class="diag-btn diag-memory-trim" role="button" tabindex="0" title="@Store.T("diag.memory.trim.title")" aria-label="@Store.T("diag.memory.trim.aria")" @onclick="TrimMemory">
+                <AppIcon Name="trash" Class="ic-xs" />
+                <text>@Store.T("diag.memory.trim")</text>
+            </div>
+        </div>
+    </div>
+
     <div class="diag-toolbar">
         <div class="diag-filters" role="group" aria-label="@Store.T("diag.filters.aria")">
             @foreach (var f in Filters())
@@ -192,6 +208,20 @@
     sealed record FilterItem(string Key, string Label, string Cls, string DotCls, LogLevel? Level, int Count);
 
     DiagnosticCounts Counts() => Store.DiagnosticCounts();
+
+    string MemorySummary()
+    {
+        var stats = Store.BuildMemoryStats();
+        return Store.FormatT("diag.memory.summary", stats.ManagedMemoryText, stats.SessionCount, stats.SessionItemCount, stats.OpenTabCount);
+    }
+
+    string MemoryDetail()
+    {
+        var stats = Store.BuildMemoryStats();
+        return Store.FormatT("diag.memory.detail", stats.EditorHistoryChars, stats.PreviewText, stats.TerminalLineCount);
+    }
+
+    void TrimMemory() => Store.TrimMemoryCaches();
 
     IReadOnlyList<DiagnosticEntry> Visible() => Store.VisibleDiagnostics();
 

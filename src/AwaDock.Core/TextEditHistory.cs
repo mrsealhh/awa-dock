@@ -9,8 +9,8 @@ namespace AwaDock.Core;
 /// </summary>
 public sealed class TextEditHistory
 {
-    public const int DefaultMaxSteps = 100;
-    public const int DefaultMaxTotalChars = 8 * 1024 * 1024;
+    public const int DefaultMaxSteps = 60;
+    public const int DefaultMaxTotalChars = 2 * 1024 * 1024;
 
     readonly int _maxSteps;
     readonly int _maxTotalChars;

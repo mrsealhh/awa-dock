@@ -30,8 +30,8 @@ public sealed partial class AppStore
     Timer? _saveTimer;
     volatile bool _restoringSessions;
 
-    /// <summary>会话当前内存条目前面被持久化窗口省略的历史条目数。</summary>
-    internal int HiddenItemsBefore(ChatSession s)
+    /// <summary>会话当前内存条目前面被持久化窗口省略（或内存裁剪）的历史条目数。</summary>
+    public int HiddenItemsBefore(ChatSession s)
     {
         if (s is null) return 0;
         lock (_persistLock)
@@ -142,6 +142,8 @@ public sealed partial class AppStore
         {
             FlushSessionsLocked();
         }
+        // 落盘完成后再裁剪休眠会话内存，避免在持久化锁内做 State 更新或递归保存。
+        AutoTrimDormantSessionMemory();
     }
 
     void FlushPersistenceAndMarkDisposed()
@@ -167,11 +169,14 @@ public sealed partial class AppStore
 
     void OnSaveTimer(object? state)
     {
+        bool saved = false;
         lock (_persistLock)
         {
             if (_prefs is null || _disposed || _restoringSessions) return;
             SaveSessionsLocked();
+            saved = true;
         }
+        if (saved) AutoTrimDormantSessionMemory();
     }
 
     void SaveSessionsLocked()

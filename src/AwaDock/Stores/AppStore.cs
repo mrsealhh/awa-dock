@@ -214,7 +214,11 @@ public sealed partial class AppStore : IDisposable
 
     void SavePrefs()
     {
-        if (_prefs is null) return;
+        if (_prefs is null)
+        {
+            AutoTrimDormantSessionMemory();
+            return;
+        }
         try
         {
             CaptureCurrentProjectState();
@@ -237,6 +241,7 @@ public sealed partial class AppStore : IDisposable
         {
             // 偏好写入失败不影响当前会话
         }
+        AutoTrimDormantSessionMemory();
     }
 
     public void PersistLayout() => SavePrefs();
@@ -250,6 +255,7 @@ public sealed partial class AppStore : IDisposable
         CancelMcpDetailCts();
         FlushPersistenceAndMarkDisposed();
         SavePrefs();
+        ReleaseTransientMemoryOnDispose();
         foreach (var s in Sessions.Value)
         {
             try { s.Cts?.Cancel(); s.Cts?.Dispose(); } catch { }
@@ -506,6 +512,7 @@ public sealed partial class AppStore : IDisposable
         AfterDockChanged(next, false, layoutChange);
         ActiveChatId.Value = s.Id;
         SavePrefs();
+        AutoTrimDormantSessionMemory();
     }
 
     public void FocusWindow(string id)
@@ -522,6 +529,7 @@ public sealed partial class AppStore : IDisposable
     {
         var next = DockEngine.Close(Dock.Value, id);
         AfterDockChanged(next, true, true);
+        AutoTrimDormantSessionMemory();
     }
 
     public void MinimizeWindow(string id)
