@@ -1,5 +1,15 @@
 ﻿# Changelog
 
+## v3.0.2 — 2026-12-30
+
+### 新增：全部工具窗口支持独立 OS 窗口
+- 将独立窗口能力从会话扩展到右侧全部 8 个工具（Changes / Git / Files / Agents / Extensions / Tools / Usage / Terminal）：每个工具可脱离主窗口成为独立顶层 OS 窗口（单例、独立任务栏项、可拖到桌面任意位置、四边四角缩放、最小化/最大化/关闭、重新停靠），共享同一 `AppStore`、主题与窗口样式；普通工具默认 760×760、终端 860×540。
+- 新增 `DetachedToolWindow`、`AppStore.ToolWindows` 与 `ISessionWindowHost` 工具能力；detach 时关闭对应右侧 dock/底部终端/内部浮动窗口避免重复展示，重新停靠恢复主位置并触发必要加载；右侧 rail 点击已独立工具激活已有窗口；删除/重置/退出清理全部独立窗口；Browser / Headless / 无多窗口能力宿主自动降级为内部浮窗。
+- 新增入口：右侧 dock 头部独立窗口按钮、底部终端头部「独立窗口」按钮、主窗口 tile / 内部 floating tool 窗口头独立按钮、启动参数 `--detach-tool <tool>`；AppIcon 新增 `detach-window` 图标，中英文文案补齐。
+
+### 校验
+- 合计 **1153 core + 598 headless UI = 1751 条全部通过**；Localization 词条 **1719** 条中英对齐；NativeAOT 约 26.85 MB；真实 smoke 验证 `--detach-tool files` 与 `--detach-tool terminal` 均创建独立 top-level 窗口并支持移动/缩放/关闭；版本号升级至 v3.0.2。
+
 ## v3.0.1 — 2026-12-30
 
 ### 修复：无边框窗口缩放
