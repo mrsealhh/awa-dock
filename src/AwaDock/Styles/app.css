@@ -13453,3 +13453,39 @@ html, body { background: #111112; }
 .dock-root .recovery-action.recovery-dismiss {
   background: transparent;
 }
+
+/* v2.7 session fork: per-message fork action and branch menu affordance */
+.dock-root .msg-fork {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  border: 1px solid transparent;
+  color: var(--muted);
+  background: transparent;
+  cursor: pointer;
+  flex: 0 0 auto;
+  opacity: 0.55;
+  transition: opacity 0.15s ease, background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+.dock-root .msg:hover .msg-fork,
+.dock-root .msg-fork:focus-visible {
+  opacity: 1;
+}
+.dock-root .msg-fork:hover {
+  opacity: 1;
+  background: var(--panel-2);
+  border-color: var(--line-2);
+  color: var(--accent);
+}
+.dock-root .msg-user .msg-fork {
+  margin-top: 2px;
+  margin-right: 2px;
+}
+.dock-root .msg-role .msg-fork {
+  width: 20px;
+  height: 20px;
+  margin-left: 2px;
+}
