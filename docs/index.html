@@ -1,115 +1,592 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover" />
-  <meta name="theme-color" content="#0c1018" />
-  <meta name="color-scheme" content="dark light" />
-  <meta name="description" content="AwaDock · AI Coding Agent 工作台 — 用纯 C# + AwAUI 打造的窗口化 AI 编程工作台：多会话并排、浮窗吸附、Git/Diff/Agent Hub/Token 用量，桌面端接入本机 OpenCode / Claude Code / Codex CLI。" />
-  <meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-title" content="AwaDock" />
-  <title>AwaDock · AI Coding Agent 工作台</title>
-  <link rel="icon" href="./favicon.ico" sizes="any" />
-  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png" />
-  <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
-  <link rel="manifest" href="./manifest.webmanifest" />
-  <style>
-    :root {
-      color-scheme: dark;
-      --bg: #0c1018;
-      --bg2: #111828;
-      --ink: #eef2fb;
-      --muted: #93a0ba;
-      --faint: #5d6a85;
-      --blue: #5b8dff;
-      --violet: #8b7cf6;
-      --amber: #f3b562;
-    }
-    html, body {
-      margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
-      background: var(--bg); color: var(--ink);
-      font-family: "Noto Sans SC", "PingFang SC", "Microsoft YaHei UI", "Segoe UI", system-ui, sans-serif;
-    }
-    body { position: fixed; inset: 0; -webkit-user-select: none; user-select: none; }
-    #app { display: block; width: 100%; height: 100%; outline: none; touch-action: none; }
-    #splash {
-      position: fixed; inset: 0; z-index: 9999;
-      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px;
-      padding: 24px; text-align: center;
-      background:
-        radial-gradient(800px 520px at 14% -6%, rgba(91, 141, 255, 0.22), transparent 62%),
-        radial-gradient(720px 540px at 92% 104%, rgba(139, 124, 246, 0.20), transparent 62%),
-        radial-gradient(480px 380px at 82% 8%, rgba(243, 181, 98, 0.10), transparent 60%),
-        linear-gradient(170deg, #0d121c 0%, #0b0f17 100%);
-      transition: opacity 0.4s ease, visibility 0.4s ease;
-    }
-    #splash::before {
-      content: ""; position: absolute; inset: 0; pointer-events: none;
-      background-image: radial-gradient(rgba(160, 180, 230, 0.16) 1px, transparent 1.4px);
-      background-size: 26px 26px;
-      -webkit-mask-image: radial-gradient(ellipse 64% 60% at 50% 46%, rgba(0, 0, 0, 0.8), transparent 78%);
-      mask-image: radial-gradient(ellipse 64% 60% at 50% 46%, rgba(0, 0, 0, 0.8), transparent 78%);
-    }
-    #splash.splash-hidden { opacity: 0; visibility: hidden; pointer-events: none; }
-    .splash-stage { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; max-width: 560px; }
-    .splash-mark {
-      width: 86px; height: 86px; border-radius: 25px; display: flex; align-items: center; justify-content: center;
-      margin-bottom: 20px;
-      background: linear-gradient(145deg, #5a8bff 0%, #7c6cf2 58%, #b06df0 100%);
-      box-shadow: 0 30px 60px -26px rgba(79, 120, 247, 0.9), inset 0 1px 0 rgba(255, 255, 255, 0.32);
-    }
-    .splash-mark svg { width: 50px; height: 50px; color: #fff; }
-    .splash-title { margin: 0; font-size: clamp(30px, 4.4vw, 38px); font-weight: 800; letter-spacing: -0.02em; line-height: 1; }
-    .splash-title span { color: var(--blue); }
-    .splash-cn { margin: 12px 0 0; font-size: 13px; font-weight: 600; letter-spacing: 0.28em; color: #a9b7d6; padding-left: 0.28em; }
-    .splash-tagline { margin: 18px 0 0; font-size: 14px; line-height: 1.7; color: var(--muted); }
-    .splash-tagline strong { color: var(--ink); font-weight: 700; }
-    .splash-chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin: 22px 0 0; padding: 0; list-style: none; }
-    .splash-chip { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 999px; background: rgba(255, 255, 255, 0.055); border: 1px solid rgba(255, 255, 255, 0.09); font-size: 12px; color: #c6d1e6; }
-    .splash-chip i { width: 6px; height: 6px; border-radius: 50%; background: var(--blue); display: inline-block; }
-    .splash-chip:nth-child(2) i { background: var(--violet); }
-    .splash-chip:nth-child(3) i { background: var(--amber); }
-    .splash-bar { width: 210px; height: 4px; border-radius: 999px; overflow: hidden; background: rgba(255, 255, 255, 0.09); margin-top: 30px; }
-    .splash-bar > span { display: block; width: 42%; height: 100%; border-radius: 999px; background: linear-gradient(90deg, #8fb5ff, #5b8dff 55%, #7c6cf2); animation: splash-slide 1.25s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite; }
-    @keyframes splash-slide { 0% { transform: translateX(-120%); } 100% { transform: translateX(340%); } }
-    .splash-hint { min-height: 1.6em; margin-top: 12px; font-size: 12px; color: var(--muted); max-width: 360px; line-height: 1.65; }
-    .splash-hint.error { color: #ff8d99; max-width: 460px; -webkit-user-select: text; user-select: text; }
-    .splash-foot { position: absolute; bottom: 26px; left: 0; right: 0; z-index: 1; font-size: 9.5px; font-weight: 600; letter-spacing: 0.2em; color: var(--faint); text-transform: uppercase; }
-    @media (prefers-reduced-motion: reduce) { .splash-bar > span { animation: none; width: 64%; margin: 0 auto; } #splash { transition: none; } }
-  </style>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>AwaDock — 把多个 AI Agent 装进一个自由编排的本地工作台</title>
+  <meta name="description" content="AwaDock 是纯 C# + AwAUI + NativeAOT 打造的本地优先多 Agent AI 编程工作台：窗口化分割树停靠、真实 ACP 会话、直连 OpenCode / Claude Code / Codex、实时 Diff、Git 工作流、工作区文件编辑、Time Travel 回合快照与免限流自动更新。Windows 便携单文件，另有 WebAssembly 在线体验。" />
+  <meta name="keywords" content="AwaDock, AI Coding Agent, OpenCode, Claude Code, Codex, ACP, NativeAOT, AwAUI, C#, 本地优先, 编程工作台" />
+  <meta name="author" content="mrsealhh" />
+  <meta name="theme-color" content="#060a12" />
+  <meta name="color-scheme" content="dark" />
+  <link rel="canonical" href="https://mrsealhh.github.io/awa-dock/" />
+  <link rel="icon" type="image/png" href="assets/icon.png" />
+  <link rel="apple-touch-icon" href="assets/icon.png" />
+
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="AwaDock" />
+  <meta property="og:locale" content="zh_CN" />
+  <meta property="og:url" content="https://mrsealhh.github.io/awa-dock/" />
+  <meta property="og:title" content="AwaDock — 不止并排，随心停靠" />
+  <meta property="og:description" content="把多个 AI Agent 装进一个自由编排的本地工作台。纯 C# + AwAUI + NativeAOT 单文件，直连 OpenCode / Claude Code / Codex，无 Electron、无 WebView。v2.8 带来聊天窗口化、内存优化、面板自由缩放、专注模式与紧凑密度。" />
+  <meta property="og:image" content="https://mrsealhh.github.io/awa-dock/assets/screenshot-dark-agents.png" />
+  <meta property="og:image:width" content="1752" />
+  <meta property="og:image:height" content="1089" />
+  <meta property="og:image:alt" content="AwaDock 深色工作台：并排的 AI 会话窗口与右侧 Agent Hub" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="AwaDock — 不止并排，随心停靠" />
+  <meta name="twitter:description" content="本地优先的多 Agent AI 编程工作台：窗口化分割树停靠、真实 ACP 会话、Git 与 Time Travel，纯 C# + NativeAOT 单文件。" />
+  <meta name="twitter:image" content="https://mrsealhh.github.io/awa-dock/assets/screenshot-dark-agents.png" />
+
+  <link rel="preload" as="image" href="assets/screenshot-dark-agents.png" />
+  <link rel="stylesheet" href="site.css" />
+  <script>document.documentElement.classList.add('js');</script>
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    "name": "AwaDock",
+    "url": "https://mrsealhh.github.io/awa-dock/",
+    "description": "本地优先的多 Agent AI 编程工作台：窗口化分割树停靠、真实 ACP 会话、直连 OpenCode / Claude Code / Codex、Git 工作流与 Time Travel，纯 C# + AwAUI + NativeAOT 单文件。",
+    "applicationCategory": "DeveloperApplication",
+    "operatingSystem": "Windows 10/11 x64",
+    "softwareVersion": "2.8",
+    "license": "https://github.com/mrsealhh/awa-dock/blob/main/LICENSE",
+    "downloadUrl": "https://github.com/mrsealhh/awa-dock/releases/latest/download/AwaDock.exe",
+    "codeRepository": "https://github.com/mrsealhh/awa-dock",
+    "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+    "author": { "@type": "Person", "name": "mrsealhh" }
+  }
+  </script>
 </head>
 <body>
-  <canvas id="app"></canvas>
+<a class="skip-link" href="#top">跳到主要内容</a>
 
-  <div id="splash" role="status" aria-live="polite">
-    <div class="splash-stage">
-      <div class="splash-mark" aria-hidden="true">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
-          <rect x="2.5" y="4" width="19" height="16" rx="3.2" />
-          <path d="M2.5 9h19M9.5 9v11" />
-          <rect x="12.2" y="11.6" width="6.6" height="5.2" rx="1.3" fill="currentColor" fill-opacity="0.2" />
-        </svg>
-      </div>
-      <h1 class="splash-title">AwaDock<span>.</span></h1>
-      <p class="splash-cn">AI CODING AGENT 工作台</p>
-      <p class="splash-tagline">把 <strong>AI Coding Agent</strong> 装进一张<strong>随你摆放的工作台</strong></p>
-      <ul class="splash-chips">
-        <li class="splash-chip"><i></i>多会话并排 · 浮窗吸附</li>
-        <li class="splash-chip"><i></i>思考 / 工具 / Diff 流式回放</li>
-        <li class="splash-chip"><i></i>Agent Hub · Token 用量</li>
-      </ul>
-      <div class="splash-bar" aria-hidden="true"><span></span></div>
-      <div class="splash-hint" id="splash-hint">正在加载 WebAssembly 运行时与中文字形…</div>
+<header class="nav" id="site-nav">
+  <div class="wrap nav-inner">
+    <a class="brand" href="#top" aria-label="AwaDock 首页">
+      <img src="assets/icon.png" width="32" height="32" alt="" />
+      AwaDock <span class="pill br-pill">LOCAL-FIRST</span>
+    </a>
+    <nav class="nav-links" id="site-nav-links" aria-label="页面导航">
+      <a href="#features">功能</a>
+      <a href="#workflow">工作流</a>
+      <a href="#updates">更新</a>
+      <a href="#gallery">截图</a>
+      <a href="#download">下载</a>
+      <a href="#faq">FAQ</a>
+    </nav>
+    <div class="nav-actions">
+      <a class="btn small hide-md" href="https://github.com/mrsealhh/awa-dock" target="_blank" rel="noopener">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 19c-4.5 1.5-5-2-7-2M16 22v-3.5c0-1 .1-1.4-.5-2 2.8-.3 5.5-1.4 5.5-6a4.6 4.6 0 0 0-1.3-3.2 4.2 4.2 0 0 0-.1-3.2s-1.1-.3-3.5 1.3a13.3 13.3 0 0 0-7 0C6.7 2.7 5.6 3 5.6 3a4.2 4.2 0 0 0-.1 3.2A4.6 4.6 0 0 0 4.2 9.4c0 4.6 2.7 5.7 5.5 6-.6.6-.6 1.2-.5 2V22"/></svg>
+        GitHub
+      </a>
+      <a class="btn small" href="app/">在线体验</a>
+      <a class="btn small primary" href="https://github.com/mrsealhh/awa-dock/releases/latest/download/AwaDock.exe">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v13M7 11l5 5 5-5M5 20h14"/></svg>
+        下载
+      </a>
+      <button class="nav-toggle" type="button" aria-label="打开导航菜单" aria-controls="site-nav-links" aria-expanded="false">
+        <svg class="icon-menu" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+        <svg class="icon-close" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
     </div>
-    <div class="splash-foot">Local-first · Pure C# · AwAUI WebAssembly</div>
+  </div>
+</header>
+
+<main id="top" class="wrap">
+
+  <!-- Hero -->
+  <section class="hero" aria-labelledby="hero-title">
+    <div>
+      <div class="eyebrow"><i></i> LOCAL-FIRST AI CODING WORKBENCH · v2.8</div>
+      <h1 class="hero-title" id="hero-title">不止并排，<br /><span class="grad">随心停靠。</span></h1>
+      <p class="lead">AwaDock 把 <b>OpenCode / Claude Code / Codex</b> 的会话装进一张可自由编排的本地工作台。纯 C# + AwAUI + NativeAOT 单文件，无 Electron、无 WebView；分屏、浮窗、Diff、Git、文件编辑与 Time Travel 都在一个窗口里完成。</p>
+      <div class="hero-actions">
+        <a class="btn primary" href="https://github.com/mrsealhh/awa-dock/releases/latest/download/AwaDock.exe">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v13M7 11l5 5 5-5M5 20h14"/></svg>
+          下载 Windows 便携版
+        </a>
+        <a class="btn" href="app/">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="14" rx="2.5"/><path d="M8 21h8M12 18v3M9 9l-2 2 2 2M15 9l2 2-2 2"/></svg>
+          在线体验 WebAssembly
+        </a>
+      </div>
+      <div class="hero-meta">
+        <span><b>v2.8</b></span>
+        <span><b>Windows 10/11 x64</b></span>
+        <span>约 26 MB · 免安装</span>
+        <span>MIT 开源</span>
+      </div>
+      <ul class="status-pills" aria-label="核心特性">
+        <li>NativeAOT 单文件 · 纯 C#</li>
+        <li>无 Electron · 无 WebView</li>
+        <li>本地优先 · 直连本机 CLI</li>
+        <li>MIT 开源 · 无遥测</li>
+      </ul>
+    </div>
+    <div class="hero-visual">
+      <div class="shot-frame glass">
+        <img src="assets/screenshot-dark-agents.png" width="1752" height="1089" fetchpriority="high" decoding="async" alt="AwaDock 深色工作台：左右并排的 AI 会话窗口与右侧 Agent Hub 面板" />
+      </div>
+      <div class="float-chip">
+        <i></i>
+        <div>本机 CLI 直连<small>OpenCode · Claude Code · Codex</small></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Metrics -->
+  <div class="stats" aria-label="项目数据">
+    <div class="stat glass reveal">
+      <b>1500+</b>
+      <span>自动化测试</span>
+      <small>1053 条核心 + 474 条无头 UI 集成并持续增加，覆盖布局、ACP、Git、文件、更新与安全回归。</small>
+    </div>
+    <div class="stat glass reveal">
+      <b>1 个可执行文件</b>
+      <span>NativeAOT 单文件</span>
+      <small>约 26 MB，免安装、不写注册表、不需要管理员权限，放在任意可写目录即可运行。</small>
+    </div>
+    <div class="stat glass reveal">
+      <b>7 种 + 任意分割</b>
+      <span>布局模板与分割树</span>
+      <small>任意嵌套分屏、浮窗与边缘吸附；v2.8 支持左右栏与底部终端自由拖拽缩放。</small>
+    </div>
+    <div class="stat glass reveal">
+      <b>0 外部运行时</b>
+      <span>纯 C# + AwAUI 0.3.8</span>
+      <small>不套 Electron / WebView；桌面端与浏览器端共享同一套 UI 核心与业务逻辑。</small>
+    </div>
   </div>
 
-  <noscript>
-    <div style="position:fixed;inset:0;z-index:10000;display:flex;align-items:center;justify-content:center;padding:24px;text-align:center;color:#eef2fb;font-size:15px;line-height:1.7">
-      需要启用 JavaScript 才能运行 AwaDock 的 WebAssembly 在线版。
+  <!-- Features -->
+  <section id="features" class="block" aria-labelledby="features-title">
+    <div class="section-head reveal">
+      <div>
+        <div class="tag">CAPABILITIES</div>
+        <h2 id="features-title">从第一句提示词，到提交代码与复盘。</h2>
+        <p>不是把终端塞进网页壳，而是把多个 Agent 的会话、工具调用、权限审批与代码改动，收进一个结构化、可自由编排的桌面工作台。</p>
+      </div>
+      <a class="btn small" href="#download">获取 AwaDock</a>
     </div>
-  </noscript>
+    <div class="features">
+      <article class="feature glass reveal">
+        <div class="ico" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M10 4v16M10 10h11M10 15h11"/></svg></div>
+        <h3>窗口化分割树停靠</h3>
+        <p>每场会话一个窗口：拖动时实时显示上 / 下 / 左 / 右 / 中五向落点并自动分割，支持任意嵌套分屏、7 种布局模板、浮窗、边缘吸附与 20 步撤销重做；也能把侧栏会话直接拖进舞台。</p>
+      </article>
+      <article class="feature glass reveal">
+        <div class="ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 5h16v11H4zM8 20h8M12 16v4"/><path d="M8 9l2 1.5L8 12M12.5 12h3.5"/></svg></div>
+        <h3>真实 ACP 会话</h3>
+        <p>内置 ACP v1 stdio 客户端（JSON-RPC 2.0），默认直连 <code>opencode acp</code>。模型 / 模式 / 思考强度芯片实时切换，<code>/</code> 斜杠命令、权限审批卡片、中断恢复、重试与重连、持久连接复用一应俱全。</p>
+      </article>
+      <article class="feature glass reveal">
+        <div class="ico" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="6" cy="6" r="2.2"/><circle cx="6" cy="18" r="2.2"/><circle cx="18" cy="12" r="2.2"/><path d="M8.2 6h4.3a3 3 0 0 1 3 3v.8M8.2 18h4.3a3 3 0 0 0 3-3v-.8"/></svg></div>
+        <h3>多 Agent 工作流</h3>
+        <p>持久 PowerShell 终端、<code>Ctrl+P</code> 快速打开与全文内容搜索、任意消息「从此处分叉」的会话分支、子 Agent 跟踪的 Agent Hub，以及 Time Travel 回合快照与按文件回退。</p>
+      </article>
+      <article class="feature glass reveal">
+        <div class="ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 5a2 2 0 0 1 2-2h5l2 2h5a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/><path d="M9 12h6M9 16h4"/></svg></div>
+        <h3>工作区文件与编辑器</h3>
+        <p>可折叠目录树、拖拽移动与「移动到…」选择器、多标签编辑、内联查找替换、逐标签独立的撤销重做与跨重启草稿恢复；支持文本 / Markdown / 图片及 DOCX、XLSX、PPTX、PDF、音视频元数据预览。</p>
+      </article>
+      <article class="feature glass reveal">
+        <div class="ico" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="6" cy="5" r="2.2"/><circle cx="6" cy="19" r="2.2"/><circle cx="18" cy="9" r="2.2"/><path d="M6 7.2v9.6M8.2 5H14a2 2 0 0 1 2 2v0M8.2 19H14a2 2 0 0 1 2-2v-5.8"/></svg></div>
+        <h3>Git 工作流</h3>
+        <p>分支切换与新建、Worktree 列表 / 创建 / 移除与一键切换、带 ref 标签的提交图、提交详情与 patch 预览；文件级 Diff 抽屉支持 hunk 暂存 / 取消暂存，以及 Fetch / Pull / Push 与提交。</p>
+      </article>
+      <article class="feature glass reveal">
+        <div class="ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M12 12l8-4.5M12 12v9M12 12L4 7.5"/></svg></div>
+        <h3>发现与管理</h3>
+        <p>模型与账户中心（API Key 仅入 Windows 凭据管理器，只保存引用元数据）、扩展中心（MCP 真实探测 / Skills / Plugins）、带签名校验的能力库、Tool Hub 工具索引与本地 MCP <code>tool-gateway</code>。</p>
+      </article>
+      <article class="feature glass reveal">
+        <div class="ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-3.4 8-8 9-4.6-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/></svg></div>
+        <h3>可靠性与体验 <em>v2.8</em></h3>
+        <p>免 API 限流的更新检查、顶部更新横幅与指数退避重试；诊断日志与脱敏支持包、设置搜索、专注模式、紧凑密度，以及 v2.8 新增的内存与缓存即时释放。</p>
+      </article>
+      <article class="feature glass reveal">
+        <div class="ico" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="10" rx="2.5"/><path d="M8 10V7.5a4 4 0 0 1 8 0V10M12 14v2.5"/></svg></div>
+        <h3>隐私本地优先</h3>
+        <p>桌面端只通过本机 CLI 执行，凭据沿用各 CLI 自身登录态，不上传代码与对话；浏览器端是离线演示，不启动本地进程，演示会话与 Token 均为虚构数据。</p>
+      </article>
+    </div>
+  </section>
 
-  <script type="module" src="./main.js"></script>
+  <!-- Workflow -->
+  <section id="workflow" class="block" aria-labelledby="workflow-title">
+    <div class="section-head reveal">
+      <div>
+        <div class="tag">WORKFLOW</div>
+        <h2 id="workflow-title">安装一次，把多个 Agent 放进同一张桌面。</h2>
+        <p>不替代你的 Agent CLI，也不接管模型账号。继续用本机已登录的 OpenCode / Claude Code / Codex，AwaDock 负责把它们的输出、工具调用、权限请求和代码改动编排到一处。</p>
+      </div>
+    </div>
+    <div class="flow-grid">
+      <div class="flow-copy glass reveal">
+        <div class="flow-steps">
+          <div class="step">
+            <div class="step-num">1</div>
+            <div>
+              <h3>下载并运行，三步完成引导</h3>
+              <p>单文件 <code>AwaDock.exe</code> 双击即可运行。首次启动引导你选择项目文件夹、检测本机 OpenCode / Claude Code / Codex CLI，然后开始第一场会话。</p>
+            </div>
+          </div>
+          <div class="step">
+            <div class="step-num">2</div>
+            <div>
+              <h3>直连本机 CLI 与真实 ACP 会话</h3>
+              <p>默认以 <code>opencode acp</code> 连接 OpenCode；检测到 <code>claude-agent-acp</code> / <code>claude-code-acp</code> / <code>codex-acp</code> 适配器时自动走 ACP，否则回退内置 JSONL 解析。无需额外服务或代理。</p>
+            </div>
+          </div>
+          <div class="step">
+            <div class="step-num">3</div>
+            <div>
+              <h3>并排、分屏、浮窗，随时重新编排</h3>
+              <p>从侧栏把会话拖到舞台任意落点，或把右侧 Changes / Git / Files / 终端面板弹出为浮窗。权限审批、统一 Diff、Token 用量与子 Agent 状态实时回流。</p>
+            </div>
+          </div>
+          <div class="step">
+            <div class="step-num">4</div>
+            <div>
+              <h3>评审、交付与复盘</h3>
+              <p>在 Changes 与 Git 面板检查 Diff、暂存 hunk、提交与推送；跑偏时用 Time Travel 恢复到任意回合的代码、对话或两者，恢复前自动备份，全程可回溯。</p>
+            </div>
+          </div>
+        </div>
+        <div class="callout"><b>离线也能体验：</b>未安装任何 CLI 时，桌面端会降级到内置演示脚本并提示；浏览器端则提供完整的离线演示后端，与桌面端共用同一套界面和状态模型。</div>
+      </div>
+      <div class="flow-visual">
+        <figure class="flow-shot glass reveal">
+          <img src="assets/screenshot-dark-quad.png" width="1752" height="1089" loading="lazy" decoding="async" alt="AwaDock 四宫格布局：四个 AI 会话窗口并排显示，右侧打开 Git 面板" />
+          <figcaption>四宫格 · 多会话并行 + 右侧 Git 面板 <span>同一舞台自由分割 / 浮窗 / 吸附</span></figcaption>
+        </figure>
+        <div class="code-card reveal" aria-label="快速开始命令示例">
+          <div class="code-head"><i></i><i></i><i></i><span>PowerShell</span></div>
+          <pre><span class="c"># 1. 确认本机 Agent CLI 可用并已登录</span>
+<span class="k">opencode</span> --version
+
+<span class="c"># 2. 启动 AwaDock.exe，选择项目文件夹</span>
+<span class="c">#    默认后端：OpenCode（ACP: opencode acp）</span>
+
+<span class="c"># 3. 新建会话并发送任务 —— 其余交给工作台</span>
+<span class="a">AwaDock.exe</span> --agent-check opencode <span class="c"># 可选：无界面自检</span></pre>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- v2.8 updates -->
+  <section id="updates" class="block" aria-labelledby="updates-title">
+    <div class="section-head reveal">
+      <div>
+        <div class="tag amber">NEW · v2.8</div>
+        <h2 id="updates-title">更轻、更快，也更自由。</h2>
+        <p>v2.8 聚焦长会话性能、内存占用与布局自由度：聊天消息窗口化、长工具输出折叠、内存与缓存诊断、左右栏与底部终端自由拖拽、专注模式与紧凑密度。</p>
+      </div>
+      <a class="btn small" href="https://github.com/mrsealhh/awa-dock/blob/main/CHANGELOG.md" target="_blank" rel="noopener">查看更新记录</a>
+    </div>
+    <div class="update-grid">
+      <div class="update-steps glass reveal">
+        <div class="step">
+          <div class="step-num">1</div>
+          <div>
+            <h3>聊天窗口化 · 长工具输出折叠</h3>
+            <p>长会话默认只渲染最近的消息窗口，顶部提供「显示更早的 N 条消息」并在加载后保持当前阅读位置；超长工具输出默认折叠为摘要，可展开全部或收起，显著降低长对话的渲染与内存压力。</p>
+          </div>
+        </div>
+        <div class="step">
+          <div class="step-num">2</div>
+          <div>
+            <h3>内存与缓存诊断</h3>
+            <p>诊断面板新增「内存与缓存」摘要与「立即释放缓存」：一次收缩会话消息缓存、编辑器历史快照、预览缓存、终端输出行与空闲 ACP 连接；底层同步收紧编辑器历史与 ACP 连接策略，减少常驻内存。</p>
+          </div>
+        </div>
+        <div class="step">
+          <div class="step-num">3</div>
+          <div>
+            <h3>左右栏 / 底部终端自由拖拽</h3>
+            <p>左侧栏、右侧工具面板与底部终端的边界均可拖动调整，双击恢复默认比例、方向键精细微调，尺寸随偏好持久化，不再被固定宽度束缚。</p>
+          </div>
+        </div>
+        <div class="step">
+          <div class="step-num">4</div>
+          <div>
+            <h3>专注模式</h3>
+            <p>顶栏一键收起外围面板，只保留舞台与当前会话，让多个 Agent 的输出占满视野；按 <code>Esc</code> 或点击退出按钮即可恢复原布局。</p>
+          </div>
+        </div>
+        <div class="step">
+          <div class="step-num">5</div>
+          <div>
+            <h3>紧凑密度</h3>
+            <p>在设置或命令面板中切换「标准 / 紧凑」密度，同步压缩标题栏、侧栏、消息卡片与状态栏的间距和字号，同一块屏幕容纳更多上下文，拖动边界仍可自由调整尺寸。</p>
+          </div>
+        </div>
+        <div class="step">
+          <div class="step-num">6</div>
+          <div>
+            <h3>全工具自由弹出与文件树加速</h3>
+            <p>右侧 Files / Extensions / Tools 等全部面板均可弹出或拖出为可停靠浮窗；文件目录树缓存与更快的目录扫描/预览读取让大项目浏览更顺滑，顶栏「整理」按钮不再换行挤压。</p>
+          </div>
+        </div>
+        <div class="callout"><b>质量与边界：</b>v2.8 继续以 <b>1500+</b> 自动化测试回归；缓存释放只清理内存中的视图缓存与空闲连接，不会删除磁盘上的会话、项目与凭据。完整变更以 <a href="https://github.com/mrsealhh/awa-dock/blob/main/CHANGELOG.md" target="_blank" rel="noopener">CHANGELOG</a> 为准。</div>
+        <div class="update-cta">
+          <a class="btn primary" href="https://github.com/mrsealhh/awa-dock/releases/latest/download/AwaDock.exe">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v13M7 11l5 5 5-5M5 20h14"/></svg>
+            下载 v2.8 · AwaDock.exe
+          </a>
+          <a class="btn" href="https://github.com/mrsealhh/awa-dock/releases" target="_blank" rel="noopener">Releases 全部版本</a>
+        </div>
+      </div>
+      <div class="update-shot glass reveal">
+        <img class="shot-main" src="assets/screenshot-dark-settings.png" width="1752" height="1089" loading="lazy" decoding="async" alt="AwaDock 深色设置与关于界面，包含主题、语言、界面密度与更新设置" />
+        <img class="shot-main" src="assets/screenshot-dark-float.png" width="1752" height="1089" loading="lazy" decoding="async" alt="AwaDock 浮窗模式：右侧面板弹出为可拖拽窗口，与并排会话共存" />
+        <div class="caption"><span>设置与关于 · 密度切换 · 浮窗与自由布局</span><span>v2.8</span></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Gallery -->
+  <section id="gallery" class="block" aria-labelledby="gallery-title">
+    <div class="section-head reveal">
+      <div>
+        <div class="tag">SCREENS</div>
+        <h2 id="gallery-title">为多线程思维设计的工作台。</h2>
+        <p>「浅色晴空 / 深色午夜」双主题，统一的设计令牌、细滚动条与焦点反馈；深色低眩光适合长时间盯盘，浅色清透利落。所有截图均来自真实界面与离线演示。</p>
+      </div>
+    </div>
+    <div class="gallery">
+      <figure class="shot glass reveal">
+        <img src="assets/screenshot-light-main.png" width="1752" height="1089" loading="lazy" decoding="async" alt="AwaDock 浅色主题主工作台：侧栏会话列表、中央对话流与右侧 Changes 面板" />
+        <figcaption>浅色晴空 · 主工作台 <span>清透白面 · 侧栏 / 舞台 / 右侧面板</span></figcaption>
+      </figure>
+      <figure class="shot glass reveal">
+        <img src="assets/screenshot-dark-agents.png" width="1752" height="1089" loading="lazy" decoding="async" alt="AwaDock 深色主题：左右并排两个 AI 会话窗口，右侧打开 Agent Hub" />
+        <figcaption>深色午夜 · 并排分屏 + Agent Hub <span>多会话并行 · 子 Agent 跟踪</span></figcaption>
+      </figure>
+      <figure class="shot glass reveal">
+        <img src="assets/screenshot-dark-quad.png" width="1752" height="1089" loading="lazy" decoding="async" alt="AwaDock 四宫格布局：四个 AI 会话窗口同屏，右侧为 Git 面板" />
+        <figcaption>四宫格 · 多会话 + Git 窗口 <span>一个舞台同时推进多个任务</span></figcaption>
+      </figure>
+      <figure class="shot glass reveal">
+        <img src="assets/screenshot-dark-float.png" width="1752" height="1089" loading="lazy" decoding="async" alt="AwaDock 浮窗模式：右侧面板弹出为可拖拽窗口" />
+        <figcaption>浮窗 · 右侧面板弹出 <span>可拖拽 / 缩放 / 边缘吸附</span></figcaption>
+      </figure>
+      <figure class="shot glass reveal">
+        <img src="assets/screenshot-dark-settings.png" width="1752" height="1089" loading="lazy" decoding="async" alt="AwaDock 深色设置与关于弹窗：外观、工作区、模型与账户、更新等分页" />
+        <figcaption>设置与关于 <span>主题 / 语言 / 密度 / 更新 / 模型与账户</span></figcaption>
+      </figure>
+      <figure class="shot glass reveal">
+        <img src="assets/screenshot-browser-light.png" width="1600" height="1000" loading="lazy" decoding="async" alt="AwaDock 浏览器端浅色界面：WebAssembly 离线演示工作台" />
+        <figcaption>浏览器端 · 浅色离线演示 <span>WebAssembly · 无需安装</span></figcaption>
+      </figure>
+      <figure class="shot glass reveal">
+        <img src="assets/screenshot-browser-dark.png" width="1600" height="1000" loading="lazy" decoding="async" alt="AwaDock 浏览器端深色界面：WebAssembly 离线演示的深色工作台" />
+        <figcaption>浏览器端 · 深色离线演示 <span>与桌面端共用 UI 核心 · 虚构演示数据</span></figcaption>
+      </figure>
+    </div>
+    <p class="gallery-note">说明：部分截图取自较早版本；浏览器端与桌面端的演示会话内容、Token 与成本均为内置的虚构演示数据，真实 ACP 会话的数据全部来自本机 Agent CLI 进程。</p>
+  </section>
+
+  <!-- Why / stack -->
+  <section id="stack" class="block" aria-labelledby="stack-title">
+    <div class="section-head reveal">
+      <div>
+        <div class="tag violet">ARCHITECTURE</div>
+        <h2 id="stack-title">纯 C# 的桌面工作台，而不是又一个网页壳。</h2>
+        <p>从布局引擎到 Markdown 渲染、Diff、Git 解析与 ACP 客户端，全部用纯 C# 实现；界面由 AwAUI 0.3.8 自绘，桌面端 NativeAOT 单文件发布，浏览器端 WebAssembly 离线运行。</p>
+      </div>
+    </div>
+    <div class="why-grid">
+      <div class="why-copy glass reveal">
+        <p><b>一套代码，两端运行。</b>AwaDock.Core 不依赖 UI 与宿主平台，承载分割树布局、事件解析、ACP 协议、Markdown / Diff、Git、会话、Time Travel、文件操作、模型档案、扩展与 MCP、能力库、Tool Hub、诊断与更新逻辑；桌面端与浏览器端共用同一套共享 UI 核心。</p>
+        <p><b>原生交互，不是 WebView 套壳。</b>界面以纯 C# <code>.awaui</code> 单文件组件构建，构建期经 Roslyn 源生成；指针捕获、拖拽落点、键盘与输入事件直接由 AwAUI 处理，NativeAOT Release 不含 XAML、Chromium 或 DevTools。</p>
+        <div class="tech-chips" aria-label="技术栈">
+          <span>C# · .NET 10</span>
+          <span>AwAUI 0.3.8</span>
+          <span>NativeAOT</span>
+          <span>WebAssembly</span>
+          <span>ACP v1 · JSON-RPC 2.0</span>
+          <span>MIT</span>
+        </div>
+        <div class="arch-mini" aria-label="架构分层">
+          <div><b>AwaDock.Core</b><small>布局 / ACP / Diff / Git / 文件 / Time Travel / 更新逻辑</small></div>
+          <div><b>AwaDock UI</b><small>共享界面、状态仓库与业务面板，AOT 安全</small></div>
+          <div><b>Desktop + Browser</b><small>NativeAOT 本机宿主与 WebAssembly 离线演示宿主</small></div>
+        </div>
+      </div>
+      <div class="compare-wrap glass reveal">
+        <table class="compare">
+          <thead>
+            <tr>
+              <th scope="col">维度</th>
+              <th scope="col" class="us">AwaDock</th>
+              <th scope="col">Electron 壳</th>
+              <th scope="col">多终端切换</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row">分发形态</th>
+              <td class="us">单个 NativeAOT 可执行文件，约 26 MB，免安装</td>
+              <td>需随应用携带浏览器运行时，体积与内存开销更大</td>
+              <td>需分别安装并登录各个 CLI，自行管理窗口</td>
+            </tr>
+            <tr>
+              <th scope="row">界面渲染</th>
+              <td class="us">纯 C# + AwAUI 自绘，桌面与 WebAssembly 共用 UI 核心</td>
+              <td>HTML / CSS / JS，依赖浏览器内核</td>
+              <td>终端文本界面，缺少结构化卡片与 Diff 视图</td>
+            </tr>
+            <tr>
+              <th scope="row">多 Agent 编排</th>
+              <td class="us">分割树停靠、浮窗吸附、会话分支、统一 Diff 与 Time Travel</td>
+              <td>能力取决于具体应用实现</td>
+              <td>依赖终端分屏或窗口管理器，无统一会话视图</td>
+            </tr>
+            <tr>
+              <th scope="row">本地数据与凭据</th>
+              <td class="us">沿用本机 CLI 登录态；可选 API Key 仅存 Windows 凭据管理器</td>
+              <td>取决于具体实现与配置</td>
+              <td>由各 CLI 各自管理</td>
+            </tr>
+          </tbody>
+        </table>
+        <p class="compare-note">仅比较架构形态（「Electron 壳」指一般形态），不针对任何具体产品，也不引用第三方基准数据；AwaDock 的 NativeAOT 宿主与 WebAssembly 宿主共享同一套 UI 与状态模型。</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- Download -->
+  <section id="download" class="block" aria-labelledby="download-title">
+    <div class="section-head reveal">
+      <div>
+        <div class="tag">DOWNLOAD · v2.8</div>
+        <h2 id="download-title">下载便携版，或直接在浏览器里体验。</h2>
+        <p>Windows 便携版与浏览器在线演示功能定位不同：前者连接真实本机 CLI、文件与 Git；后者是零安装的 WebAssembly 离线演示，适合先感受界面与交互。</p>
+      </div>
+      <a class="btn small" href="https://github.com/mrsealhh/awa-dock/releases" target="_blank" rel="noopener">GitHub Releases 全部版本</a>
+    </div>
+    <div class="download-grid">
+      <div class="dl-card main glass reveal">
+        <div><span class="tag">推荐 · Windows 便携版</span></div>
+        <h3>下载 · AwaDock.exe</h3>
+        <p>NativeAOT 单文件，免安装、不写注册表、不需要管理员权限；放在任意可写目录即可运行并保留文件名 <code>AwaDock.exe</code>。内置自动更新：免登录 GitHub API 的版本检查、SHA-256 校验、自动备份替换与失败回滚。</p>
+        <div class="dl-meta">
+          <span><b>v2.8</b> · Windows 10/11 x64 · 约 26 MB · MIT 开源</span>
+          <span>源码对应 v2.8 · 构建未做 Authenticode 代码签名，首次运行可能出现 SmartScreen 提示</span>
+        </div>
+        <div class="dl-actions">
+          <a class="btn primary" href="https://github.com/mrsealhh/awa-dock/releases/latest/download/AwaDock.exe">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v13M7 11l5 5 5-5M5 20h14"/></svg>
+            下载 AwaDock.exe
+          </a>
+          <a class="btn" href="https://github.com/mrsealhh/awa-dock/releases/latest/download/SHA256SUMS.txt">SHA256SUMS.txt</a>
+        </div>
+        <div class="verify-box"><span># 下载后核对 SHA-256，与 Release 中的 SHA256SUMS.txt 对照</span><br />Get-FileHash .\AwaDock.exe -Algorithm SHA256</div>
+        <div class="dl-sub">
+          <a href="https://github.com/mrsealhh/awa-dock/releases" target="_blank" rel="noopener">历史版本</a>
+          <a href="https://github.com/mrsealhh/awa-dock/blob/main/CHANGELOG.md" target="_blank" rel="noopener">更新记录</a>
+          <a href="https://github.com/mrsealhh/awa-dock" target="_blank" rel="noopener">GitHub 仓库</a>
+        </div>
+      </div>
+      <div class="dl-card web glass reveal">
+        <div><span class="tag violet">免安装 · 在线演示</span></div>
+        <h3>在线体验 · WebAssembly</h3>
+        <p>无需安装，直接在浏览器中打开与桌面端同源的 AwaDock 界面。浏览器端是纯前端离线演示：不启动本地进程、不连接本机 CLI，使用内置虚构演示数据；Git 为只读快照，文件修改保存在内存中，刷新后还原。</p>
+        <div class="dl-meta">
+          <span><b>桌面端与浏览器端共用</b> UI 核心、布局与状态模型</span>
+          <span>建议使用支持 WebAssembly 的现代浏览器（Edge / Chrome / Firefox / Safari）</span>
+        </div>
+        <div class="dl-actions">
+          <a class="btn primary" href="app/">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="14" rx="2.5"/><path d="M8 21h8M12 18v3M9 9l-2 2 2 2M15 9l2 2-2 2"/></svg>
+            打开在线体验
+          </a>
+          <a class="btn" href="https://github.com/mrsealhh/awa-dock" target="_blank" rel="noopener">查看源码</a>
+        </div>
+        <div class="callout"><b>直达链接：</b><a href="app/?dark=1&amp;tool=agents&amp;fresh=1">深色 Agent Hub 演示</a> · <a href="app/?scene=quad&amp;fresh=1">四宫格场景</a> · <a href="app/?light=1&amp;fresh=1">浅色主界面</a></div>
+        <div class="dl-sub">
+          <a href="https://github.com/mrsealhh/awa-dock/blob/main/LICENSE" target="_blank" rel="noopener">MIT License</a>
+          <a href="https://github.com/mrsealhh/awa-dock/blob/main/THIRD-PARTY-NOTICES.md" target="_blank" rel="noopener">第三方声明</a>
+          <a href="https://github.com/mrsealhh/awa-dock/issues" target="_blank" rel="noopener">问题反馈</a>
+        </div>
+      </div>
+    </div>
+    <div class="repo-strip glass reveal">
+      <div class="repo-brand">
+        <img src="assets/icon.png" width="30" height="30" alt="" />
+        <div><b>AwaDock · 本地优先的多 Agent AI 编程工作台</b>源码对应 v2.8 · MIT License · © 2026 mrsealhh</div>
+      </div>
+      <div class="repo-links">
+        <a href="https://github.com/mrsealhh/awa-dock" target="_blank" rel="noopener">GitHub 仓库</a>
+        <a href="https://github.com/mrsealhh/awa-dock/releases" target="_blank" rel="noopener">Releases</a>
+        <a href="https://github.com/mrsealhh/awa-dock/blob/main/CHANGELOG.md" target="_blank" rel="noopener">更新记录</a>
+        <a href="app/">在线体验</a>
+      </div>
+    </div>
+  </section>
+
+  <!-- FAQ -->
+  <section id="faq" class="block" aria-labelledby="faq-title">
+    <div class="section-head reveal">
+      <div>
+        <div class="tag">FAQ</div>
+        <h2 id="faq-title">隐私、更新与使用方式</h2>
+        <p>关于本地优先、支持的 CLI、更新机制以及浏览器端与桌面端的差别。</p>
+      </div>
+    </div>
+    <div class="faq">
+      <details class="faq-item reveal" open>
+        <summary>AwaDock 会把代码、密钥或对话上传到哪里吗？</summary>
+        <p>不会。桌面端只在本机运行你已安装并登录的 Agent CLI，模型与账号沿用各 CLI 自身配置；可选 API Key 仅保存在系统凭据管理器（Windows 凭据管理器）中，偏好、日志与诊断包只保留引用元数据，不含明文。代码与对话不会上传到 AwaDock 的服务器——项目也没有这样的云端服务。网络访问仅发生在你主动访问的 GitHub 链接、自动更新检查与下载、以及你配置的远程 MCP / 能力库目录。浏览器端是纯前端离线演示，不启动本地进程、不连接 CLI。</p>
+      </details>
+      <details class="faq-item reveal">
+        <summary>支持哪些 Agent CLI？没有安装 CLI 能用吗？</summary>
+        <p>内置支持 <b>OpenCode</b>（默认 ACP：<code>opencode acp</code>）、<b>Claude Code</b>（检测到 <code>claude-agent-acp</code> / <code>claude-code-acp</code> 走 ACP，否则回退 <code>claude -p --output-format stream-json</code>）与 <b>Codex</b>（检测到 <code>codex-acp</code> 走 ACP，否则回退 <code>codex exec --json</code>）。未安装任何 CLI 也能启动：桌面端会降级到内置离线演示脚本并在对话中提示；浏览器端则始终使用离线演示后端。</p>
+      </details>
+      <details class="faq-item reveal">
+        <summary>必须登录 GitHub 或配置 Token 吗？</summary>
+        <p>不需要。自动更新默认通过 <code>github.com/.../releases/latest</code> 的网页重定向识别最新版本，不依赖未登录 GitHub REST API 的每小时限额；只有在你提供可选的 <code>GITHUB_TOKEN</code> / <code>GH_TOKEN</code> 时才走 API 获取更丰富的发布说明。下载直接来自 GitHub Releases，无需登录。旧版本（≤ v2.6.0）仍内置旧的 API 检查逻辑，需要手动升级一次以启用免限流检查与顶部更新横幅。</p>
+      </details>
+      <details class="faq-item reveal">
+        <summary>应用内自动更新是怎么工作的？</summary>
+        <p>后台检查失败会按指数退避重试（1 分钟起、上限 30 分钟），成功后每 4 小时复查一次；发现新版本时顶部显示持久更新横幅，提供「下载更新并自动重启 / 查看详情 / 稍后」，已下载则显示「重启并安装」。下载仅接受 HTTPS、限制 512 MB，并校验 GitHub 资产摘要或 <code>SHA256SUMS.txt</code> 的 SHA-256；替换前自动备份，新版本启动失败会回滚旧版本。也可在设置中手动检查、跳过某版本或关闭自动检查。</p>
+      </details>
+      <details class="faq-item reveal">
+        <summary>浏览器端和桌面端有什么区别？</summary>
+        <p>两端共用同一套 UI 核心、布局、状态模型与主要功能，但宿主能力不同：桌面端通过本机宿主连接真实 CLI 与 ACP、读写工作区文件、执行 Git 操作、持久化 Time Travel 快照、调用 Windows 凭据管理器、发送系统通知并支持自动更新；浏览器端是 WebAssembly 离线演示，不连接本机 CLI，Git 为只读快照，文件改动保存在内存中，Time Travel 为内存快照，演示数据均为虚构内容。</p>
+      </details>
+      <details class="faq-item reveal">
+        <summary>项目是否开源？使用什么许可？</summary>
+        <p>是。AwaDock 以 <b>MIT License</b> 开源，源码托管在 <a href="https://github.com/mrsealhh/awa-dock" target="_blank" rel="noopener">github.com/mrsealhh/awa-dock</a>；界面引擎 AwAUI 0.3.8 同为 MIT，内嵌的 Noto Sans SC 字体为 SIL OFL 1.1，详见 <a href="https://github.com/mrsealhh/awa-dock/blob/main/THIRD-PARTY-NOTICES.md" target="_blank" rel="noopener">THIRD-PARTY-NOTICES.md</a>。项目是独立实现，并非现有项目的换皮或套壳。</p>
+      </details>
+      <details class="faq-item reveal">
+        <summary>系统要求是什么？会发布其他平台吗？</summary>
+        <p>当前发布脚本产出 <b>Windows x64 的 NativeAOT 单文件</b>（Windows 10/11，约 26 MB，免安装，不需要 .NET 运行时）。桌面端核心代码面向 Windows / macOS / Linux，但当前官方发布包为 Windows x64。浏览器端无需安装，使用支持 WebAssembly 的现代浏览器即可。从源码构建需要 .NET SDK 10.0。</p>
+      </details>
+      <details class="faq-item reveal">
+        <summary>同时开多个 Agent 会话，内存占用会失控吗？</summary>
+        <p>AwaDock 针对多会话场景做了持续的内存约束：休眠会话裁剪到最近 60 条消息并保持持久化一致；v2.8 将 ACP 连接池收紧为最多 3 条、空闲 90 秒按 LRU 回收，编辑器撤销历史降到 60 步 / 2 MB，终端输出缓冲限制为 1500 行。配合聊天消息窗口化、长工具输出折叠，以及诊断面板中的「内存与缓存」摘要与「立即释放缓存」按钮，可进一步手动收缩会话消息、编辑历史、预览、终端输出与空闲连接等内存缓存；释放缓存不会删除磁盘上的会话、项目或文件。</p>
+      </details>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <div class="footer-inner">
+      <div class="footer-brand">
+        <img src="assets/icon.png" width="34" height="34" alt="" />
+        <div>
+          <b>AwaDock</b>
+          <small>不止并排，随心停靠 · 本地优先的多 Agent AI 编程工作台</small>
+        </div>
+      </div>
+      <nav class="footer-links" aria-label="页脚链接">
+        <a href="https://github.com/mrsealhh/awa-dock" target="_blank" rel="noopener">GitHub</a>
+        <a href="https://github.com/mrsealhh/awa-dock/releases" target="_blank" rel="noopener">Releases</a>
+        <a href="app/">在线体验</a>
+        <a href="https://github.com/mrsealhh/awa-dock/blob/main/CHANGELOG.md" target="_blank" rel="noopener">更新记录</a>
+        <a href="https://github.com/mrsealhh/awa-dock/blob/main/LICENSE" target="_blank" rel="noopener">License</a>
+      </nav>
+    </div>
+    <div class="footer-note">MIT License · © 2026 mrsealhh · 纯 C# + AwAUI 0.3.8 + NativeAOT 实现 · 页面无外部字体、CDN 或追踪脚本。演示数据为虚构内容，实际 ACP 会话数据来自本机 Agent CLI。</div>
+  </div>
+</footer>
+
+<script src="site.js" defer></script>
 </body>
 </html>
