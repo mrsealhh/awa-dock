@@ -347,6 +347,7 @@ public sealed partial class AppStore : IDisposable
 
     public void OpenDialog(string name)
     {
+        if (name == "settings") SettingsSearchQuery.Value = string.Empty;
         if (name == "help")
         {
             ClosePalette();
@@ -357,6 +358,7 @@ public sealed partial class AppStore : IDisposable
 
     public void CloseDialog()
     {
+        SettingsSearchQuery.Value = string.Empty;
         HelpQuery.Value = string.Empty;
         Dialog.Value = null;
     }
