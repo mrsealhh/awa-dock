@@ -358,6 +358,9 @@ public sealed partial class DesktopHostServices : IWorkspaceOpsHost, IWorkspaceF
     public Task<WorkspaceFileOpResult> MoveWorkspaceFileAsync(string workspace, string relativePath, string targetFolder, CancellationToken ct) =>
         Task.Run(() => MoveWorkspaceFileCore(workspace, relativePath, targetFolder, ct), ct);
 
+    public Task<WorkspaceFileOpResult> MoveWorkspaceFolderAsync(string workspace, string relativePath, string targetFolder, CancellationToken ct) =>
+        Task.Run(() => MoveWorkspaceFolderCore(workspace, relativePath, targetFolder, ct), ct);
+
     static WorkspaceFileOpResult CreateWorkspaceFolderCore(string workspace, string relativePath, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
@@ -629,6 +632,8 @@ public sealed partial class DesktopHostServices : IWorkspaceOpsHost, IWorkspaceF
             string? targetDir = Path.GetDirectoryName(destinationFull);
             if (targetDir is null || !Directory.Exists(targetDir))
                 return new WorkspaceFileOpResult(false, fileDisplay, fileDisplay, "目标文件夹不存在：" + (folderDisplay.Length == 0 ? "工作区根目录" : folderDisplay));
+            if (string.Equals(Path.GetFullPath(fileFull), Path.GetFullPath(destinationFull), OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
+                return new WorkspaceFileOpResult(false, fileDisplay, fileDisplay, "文件已经在目标目录中");
             if (File.Exists(destinationFull) || Directory.Exists(destinationFull))
                 return new WorkspaceFileOpResult(false, fileDisplay, fileDisplay, "目标文件已存在：" + destinationFull);
             string destLinkError = WorkspaceOperations.ValidateNoReparsePoints(workspace, destinationFull);
@@ -657,6 +662,141 @@ public sealed partial class DesktopHostServices : IWorkspaceOpsHost, IWorkspaceF
                 return new WorkspaceFileOpResult(false, fileDisplay, fileDisplay, "移动文件失败：" + ex.Message);
             }
         }
+    }
+
+    static WorkspaceFileOpResult MoveWorkspaceFolderCore(string workspace, string relativePath, string targetFolder, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        string pathError = WorkspaceOperations.ValidateMoveFolderPath(
+            workspace,
+            relativePath,
+            targetFolder,
+            out string folderDisplay,
+            out string targetDisplay,
+            out string folderFull,
+            out string destinationDisplay,
+            out string destinationFull);
+        if (pathError.Length > 0)
+            return new WorkspaceFileOpResult(false, destinationDisplay.Length > 0 ? destinationDisplay : folderDisplay, folderDisplay, pathError);
+        if (string.IsNullOrWhiteSpace(workspace) || !Directory.Exists(workspace))
+            return new WorkspaceFileOpResult(false, destinationDisplay, folderDisplay, "工作区目录不存在");
+
+        lock (WorkspaceIoGate)
+        {
+            ct.ThrowIfCancellationRequested();
+            if (File.Exists(folderFull))
+                return new WorkspaceFileOpResult(false, destinationDisplay, folderDisplay, "只能移动文件夹，不支持文件");
+            if (!Directory.Exists(folderFull))
+                return new WorkspaceFileOpResult(false, destinationDisplay, folderDisplay, "文件夹不存在或已被移除：" + folderDisplay);
+            string oldLinkError = WorkspaceOperations.ValidateNoReparsePoints(workspace, folderFull);
+            if (oldLinkError.Length > 0)
+                return new WorkspaceFileOpResult(false, destinationDisplay, folderDisplay, oldLinkError);
+            if (WorkspaceOperations.IsReparsePoint(folderFull))
+                return new WorkspaceFileOpResult(false, destinationDisplay, folderDisplay, "路径包含符号链接或重解析点，无法安全操作");
+
+            string? targetDir = Path.GetDirectoryName(destinationFull);
+            if (targetDir is null || !Directory.Exists(targetDir) || File.Exists(targetDir))
+                return new WorkspaceFileOpResult(false, destinationDisplay, folderDisplay, "目标文件夹不存在：" + (targetDisplay.Length == 0 ? "工作区根目录" : targetDisplay));
+            string destLinkError = WorkspaceOperations.ValidateNoReparsePoints(workspace, destinationFull);
+            if (destLinkError.Length > 0)
+                return new WorkspaceFileOpResult(false, destinationDisplay, folderDisplay, destLinkError);
+            if (File.Exists(destinationFull) || Directory.Exists(destinationFull))
+                return new WorkspaceFileOpResult(false, destinationDisplay, folderDisplay, "目标已存在：" + destinationDisplay);
+
+            string oldNorm;
+            string newNorm;
+            try
+            {
+                oldNorm = Path.GetFullPath(folderFull);
+                newNorm = Path.GetFullPath(destinationFull);
+            }
+            catch
+            {
+                return new WorkspaceFileOpResult(false, destinationDisplay, folderDisplay, "无效的文件路径");
+            }
+            var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+            string oldPrefix = oldNorm.EndsWith(Path.DirectorySeparatorChar) ? oldNorm : oldNorm + Path.DirectorySeparatorChar;
+            if (string.Equals(oldNorm, newNorm, comparison) || newNorm.StartsWith(oldPrefix, comparison))
+                return new WorkspaceFileOpResult(false, destinationDisplay, folderDisplay, "不能把文件夹移动到自身内部");
+
+            string scanError = ScanDirectoryForMove(folderFull, folderDisplay, ct);
+            if (scanError.Length > 0)
+                return new WorkspaceFileOpResult(false, destinationDisplay, folderDisplay, scanError);
+            try
+            {
+                ct.ThrowIfCancellationRequested();
+                // 同卷目录移动原子生效；跨卷场景 Directory.Move 会抛出 IOException 并保持源目录不变。
+                Directory.Move(folderFull, destinationFull);
+                return new WorkspaceFileOpResult(true, destinationDisplay, folderDisplay, string.Empty);
+            }
+            catch (OperationCanceledException)
+            {
+                throw;
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                return new WorkspaceFileOpResult(false, destinationDisplay, folderDisplay, "没有权限移动文件夹：" + ex.Message);
+            }
+            catch (IOException ex)
+            {
+                string message = File.Exists(destinationFull) || Directory.Exists(destinationFull)
+                    ? "目标已存在：" + destinationDisplay
+                    : "移动文件夹失败：" + ex.Message;
+                return new WorkspaceFileOpResult(false, destinationDisplay, folderDisplay, message);
+            }
+            catch (Exception ex)
+            {
+                return new WorkspaceFileOpResult(false, destinationDisplay, folderDisplay, "移动文件夹失败：" + ex.Message);
+            }
+        }
+    }
+
+    static string ScanDirectoryForMove(string dir, string relative, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        FileAttributes attrs;
+        try
+        {
+            attrs = File.GetAttributes(dir);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return "无法访问文件夹内容：" + ex.Message;
+        }
+        if ((attrs & FileAttributes.ReparsePoint) != 0)
+            return "文件夹包含符号链接或重解析点，无法安全移动：" + relative;
+        string[] entries;
+        try
+        {
+            entries = Directory.GetFileSystemEntries(dir);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return "无法读取文件夹内容：" + ex.Message;
+        }
+        foreach (string entry in entries)
+        {
+            ct.ThrowIfCancellationRequested();
+            string name = Path.GetFileName(entry);
+            string childRel = relative + "/" + name;
+            FileAttributes childAttrs;
+            try
+            {
+                childAttrs = File.GetAttributes(entry);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                return "无法访问：" + childRel + "（" + ex.Message + "）";
+            }
+            if ((childAttrs & FileAttributes.ReparsePoint) != 0)
+                return "文件夹包含符号链接或重解析点，无法安全移动：" + childRel;
+            if ((childAttrs & FileAttributes.Directory) != 0)
+            {
+                string nested = ScanDirectoryForMove(entry, childRel, ct);
+                if (nested.Length > 0) return nested;
+            }
+        }
+        return string.Empty;
     }
 
     static string CoreWorkspacePath(string workspace, string fullPath)

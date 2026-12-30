@@ -336,6 +336,115 @@ public static class WorkspaceOperations
         return string.Empty;
     }
 
+    /// <summary>计算文件夹移动到目标目录后的展示路径（targetFolder 为空表示工作区根目录）。</summary>
+    public static string FolderMoveDestination(string? sourceFolder, string? targetFolder)
+    {
+        string source = WorkspaceFiles.ToDisplayPath(sourceFolder);
+        string target = WorkspaceFiles.ToDisplayPath(targetFolder);
+        if (source.Length == 0) return string.Empty;
+        string name = source.Contains('/') ? source[(source.LastIndexOf('/') + 1)..] : source;
+        if (name.Length == 0) return string.Empty;
+        return target.Length == 0 ? name : target + "/" + name;
+    }
+
+    /// <summary>
+    /// 校验移动工作区文件夹到目标目录：源目录与目标目录都必须在工作区内，拒绝越界、忽略目录、
+    /// 保留名 / 非法字符 / ADS；拒绝移动到自身、自身后代或已经所在目录。
+    /// targetFolder 为空表示工作区根目录。
+    /// </summary>
+    public static string ValidateMoveFolderPath(
+        string? workspace,
+        string? relativePath,
+        string? targetFolder,
+        out string folderDisplay,
+        out string targetFolderDisplay,
+        out string folderFull,
+        out string destinationDisplay,
+        out string destinationFull)
+    {
+        folderDisplay = WorkspaceFiles.ToDisplayPath(relativePath);
+        targetFolderDisplay = WorkspaceFiles.ToDisplayPath(targetFolder);
+        folderFull = string.Empty;
+        destinationDisplay = string.Empty;
+        destinationFull = string.Empty;
+        if (string.IsNullOrWhiteSpace(relativePath)) return "文件夹路径不能为空";
+
+        string sourceError = ValidateNewFolderPath(workspace, relativePath, out folderDisplay, out folderFull);
+        if (sourceError.Length > 0)
+        {
+            folderFull = string.Empty;
+            return sourceError;
+        }
+
+        if (string.IsNullOrWhiteSpace(targetFolder))
+        {
+            targetFolderDisplay = string.Empty;
+            string root;
+            try
+            {
+                root = Path.GetFullPath(workspace!);
+            }
+            catch
+            {
+                folderFull = string.Empty;
+                return "无效的文件路径";
+            }
+            if (root.Length == 0)
+            {
+                folderFull = string.Empty;
+                return "无效的文件路径";
+            }
+        }
+        else
+        {
+            string targetError = ValidateNewFolderPath(workspace, targetFolder, out targetFolderDisplay, out string targetFull);
+            if (targetError.Length > 0)
+            {
+                folderFull = string.Empty;
+                return targetError;
+            }
+            if (targetFull.Length == 0)
+            {
+                folderFull = string.Empty;
+                return "无效的文件路径";
+            }
+        }
+
+        if (string.Equals(ParentDisplayPath(folderDisplay), targetFolderDisplay, StringComparison.OrdinalIgnoreCase))
+        {
+            folderFull = string.Empty;
+            return "文件夹已经在目标目录中";
+        }
+        if (IsPathWithinOrEqual(targetFolderDisplay, folderDisplay))
+        {
+            folderFull = string.Empty;
+            return "不能把文件夹移动到自身内部";
+        }
+
+        destinationDisplay = FolderMoveDestination(folderDisplay, targetFolderDisplay);
+        if (destinationDisplay.Length == 0)
+        {
+            folderFull = string.Empty;
+            return "无效的文件路径";
+        }
+        string destError = ValidateNewFolderPath(workspace, destinationDisplay, out destinationDisplay, out destinationFull);
+        if (destError.Length > 0)
+        {
+            folderFull = string.Empty;
+            destinationDisplay = string.Empty;
+            destinationFull = string.Empty;
+            return destError;
+        }
+        if (string.Equals(folderDisplay, destinationDisplay, StringComparison.OrdinalIgnoreCase))
+        {
+            folderFull = string.Empty;
+            destinationDisplay = string.Empty;
+            destinationFull = string.Empty;
+            return "新旧路径相同";
+        }
+        return string.Empty;
+    }
+
     /// <summary>路径本身是否为符号链接 / 目录联接 / 其他重解析点。</summary>
     public static bool IsReparsePoint(string? path)
     {

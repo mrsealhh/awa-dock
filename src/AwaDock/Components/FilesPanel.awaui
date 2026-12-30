@@ -2,7 +2,7 @@
 @using AwaDock.Core
 @using AwaDock.Stores
 
-<div class="panel-body files-panel">
+<div @ref="_panelRef" class="panel-body files-panel" @onpointermove="OnPanelPointerMove" @onpointerup="OnPanelPointerUp" @onpointercancel="OnPanelPointerCancel">
     <div class="files-head">
         <span class="files-head-ico"><AppIcon Name="folder-open" Class="ic-sm" /></span>
         <div class="files-head-copy">
@@ -53,7 +53,67 @@
         </div>
     }
 
-    @if (_op.Value.Length > 0)
+    @if (IsMoveMode(_op.Value))
+    {
+        <div class="@MovePickerClass()">
+            <div class="files-op-head">
+                <span class="files-op-ico"><AppIcon Name="external" Class="ic-xs" /></span>
+                <text class="files-op-title">@MovePickerTitle()</text>
+                <span class="panel-grow"></span>
+                <div class="files-move-close" role="button" tabindex="0" title="@Store.T("files.move.close.title")" aria-label="@Store.T("files.move.close.title")" @onclick="CancelOp">
+                    <AppIcon Name="x" Class="ic-xs" />
+                </div>
+            </div>
+            <text class="files-op-desc files-move-source">@Store.FormatT("files.move.desc", _opTarget.Value)</text>
+            <div class="files-search files-move-search">
+                <AppIcon Name="search" Class="ic-xs" />
+                <input class="files-search-input files-move-filter" value="@_moveFilter.Value" @oninput="OnMoveFilter" @onkeydown="OnMoveKey" placeholder="@Store.T("files.move.filter.placeholder")" aria-label="@Store.T("files.move.filter.placeholder")" />
+                @if (_moveFilter.Value.Length > 0)
+                {
+                    <div class="files-search-clear files-move-filter-clear" role="button" tabindex="0" title="@Store.T("files.filter.clear")" aria-label="@Store.T("files.filter.clear")" @onclick="ClearMoveFilter">
+                        <AppIcon Name="x" Class="ic-xs" />
+                    </div>
+                }
+            </div>
+            <div class="files-move-list" role="listbox" aria-label="@Store.T("files.move.list.aria")">
+                @if (MoveTargetFolders().Count == 0)
+                {
+                    <div class="files-move-empty" role="status">
+                        <AppIcon Name="folder-search" Class="ic-sm" />
+                        <text>@(_moveFilter.Value.Trim().Length > 0 ? Store.T("files.move.emptyFiltered") : Store.T("files.move.empty"))</text>
+                    </div>
+                }
+                else
+                {
+                    @foreach (var target in MoveTargetFolders())
+                    {
+                        <div @key="@("move-target:" + target.Path)" class="@MoveTargetClass(target.Path)" role="option" tabindex="0" title="@target.Title" aria-label="@target.Title" aria-selected="@(MoveTargetSelected(target.Path) ? "true" : "false")" @onclick="() => SelectMoveTarget(target.Path)">
+                            <span class="files-move-option-ico"><AppIcon Name="@(target.Path.Length == 0 ? "folder-open" : "folder")" Class="ic-xs" /></span>
+                            <text class="files-move-option-name">@target.Label</text>
+                            @if (target.Path.Length > 0)
+                            {
+                                <text class="files-move-option-path">@target.Path</text>
+                            }
+                        </div>
+                    }
+                }
+            </div>
+            @if (_moveLocalError.Value.Length > 0)
+            {
+                <div class="files-banner files-banner-err files-move-local-error" role="alert">
+                    <AppIcon Name="alert" Class="ic-xs" />
+                    <text class="files-banner-text">@_moveLocalError.Value</text>
+                </div>
+            }
+            <div class="files-op-actions">
+                <div class="@("files-confirm-btn files-op-cancel" + (Store.FileOpBusy.Value ? " is-disabled" : ""))" role="button" tabindex="0" title="@Store.T("files.move.cancel.title")" aria-label="@Store.T("files.op.cancel.aria")" @onclick="CancelOp">@Store.T("common.cancel")</div>
+                <div class="@MoveConfirmClass()" role="button" tabindex="0" title="@Store.T("files.move.confirm.title")" aria-label="@Store.T("files.move.confirm.title")" aria-disabled="@(!_moveHasTarget.Value || Store.FileOpBusy.Value ? "true" : "false")" @onclick="ConfirmMove">
+                    <text>@(Store.FileOpBusy.Value ? Store.T("files.op.processing") : Store.T("files.move.confirm"))</text>
+                </div>
+            </div>
+        </div>
+    }
+    else if (_op.Value.Length > 0)
     {
         <div class="@OpFormClass()">
             <div class="files-op-head">
@@ -110,11 +170,18 @@
     else
     {
         <div class="files-list files-tree" role="tree" aria-label="@Store.T("files.tree.aria")">
+            @if (_dragActive.Value)
+            {
+                <div class="@RootDropClass()" role="button" tabindex="0" title="@Store.T("files.move.dropRoot")" aria-label="@Store.T("files.move.dropRoot")">
+                    <span class="files-tree-chevron"><AppIcon Name="folder-open" Class="ic-xs" /></span>
+                    <text class="files-root-drop-label">@Store.T("files.move.dropRoot")</text>
+                </div>
+            }
             @foreach (var row in TreeRows())
             {
                 @if (row.IsDirectory)
                 {
-                    <div @key="@("dir:" + row.RelativePath)" class="@DirRowClass(row)" role="treeitem" tabindex="0" title="@row.RelativePath" aria-label="@Store.FormatT("files.tree.folderAria", row.RelativePath)" aria-expanded="@(row.IsExpanded ? "true" : "false")" style="@IndentStyle(row.Depth)" @onclick="() => ClickFolder(row.RelativePath)">
+                    <div @key="@("dir:" + row.RelativePath)" class="@DirRowClass(row)" role="treeitem" tabindex="0" title="@row.RelativePath" aria-label="@Store.FormatT("files.tree.folderAria", row.RelativePath)" aria-expanded="@(row.IsExpanded ? "true" : "false")" style="@IndentStyle(row.Depth)" @onclick="() => ClickFolder(row.RelativePath)" @onpointerdown="e => OnRowPointerDown(e, row.RelativePath, true)">
                         <span class="files-tree-chevron"><AppIcon Name="@(row.IsExpanded ? "chevron-down" : "chevron-right")" Class="ic-xs" /></span>
                         <span class="files-row-ico files-dir-ico"><AppIcon Name="@(row.IsExpanded ? "folder-open" : "folder")" Class="ic-sm" /></span>
                         <div class="files-row-copy">
@@ -125,6 +192,7 @@
                         <div class="files-row-actions">
                             <span class="files-row-action files-dir-new-file" role="button" tabindex="0" title="@Store.T("files.row.newFile")" aria-label="@Store.T("files.row.newFile")" @onclick="e => StartCreateInFolder(e, row.RelativePath)"><AppIcon Name="file-plus" Class="ic-xs" /></span>
                             <span class="files-row-action files-dir-new-folder" role="button" tabindex="0" title="@Store.T("files.row.newFolder")" aria-label="@Store.T("files.row.newFolder")" @onclick="e => StartCreateFolderIn(e, row.RelativePath)"><AppIcon Name="folder" Class="ic-xs" /></span>
+                            <span class="files-row-action files-move-action files-dir-move" role="button" tabindex="0" title="@Store.T("files.row.move")" aria-label="@Store.T("files.row.moveFolder")" @onclick="e => StartMoveTarget(e, row.RelativePath, true)"><AppIcon Name="external" Class="ic-xs" /></span>
                             <span class="files-row-action files-dir-rename" role="button" tabindex="0" title="@Store.T("files.row.renameFolder")" aria-label="@Store.T("files.row.renameFolder")" @onclick="e => StartRenameTarget(e, row.RelativePath, true)"><AppIcon Name="pencil" Class="ic-xs" /></span>
                             <span class="files-row-action files-dir-delete" role="button" tabindex="0" title="@Store.T("files.row.deleteFolder")" aria-label="@Store.T("files.row.deleteFolder")" @onclick="e => StartDeleteTarget(e, row.RelativePath, true)"><AppIcon Name="trash" Class="ic-xs" /></span>
                         </div>
@@ -132,7 +200,7 @@
                 }
                 else
                 {
-                    <div @key="@("file:" + row.RelativePath)" class="@FileTreeRowClass(row)" role="treeitem" tabindex="0" title="@row.RelativePath" aria-label="@Store.FormatT("files.row.preview", row.RelativePath)" style="@IndentStyle(row.Depth)" @onclick="() => OpenFile(row.RelativePath)">
+                    <div @key="@("file:" + row.RelativePath)" class="@FileTreeRowClass(row)" role="treeitem" tabindex="0" title="@row.RelativePath" aria-label="@Store.FormatT("files.row.preview", row.RelativePath)" style="@IndentStyle(row.Depth)" @onclick="() => OpenFile(row.RelativePath)" @onpointerdown="e => OnRowPointerDown(e, row.RelativePath, false)">
                         <span class="files-tree-chevron files-tree-chevron-spacer"></span>
                         <span class="files-row-ico"><AppIcon Name="@FileIconFor(row)" Class="ic-sm" /></span>
                         <div class="files-row-copy">
@@ -141,6 +209,7 @@
                         </div>
                         <text class="files-row-size">@WorkspaceFiles.FormatSize(row.SizeBytes)</text>
                         <div class="files-row-actions">
+                            <span class="files-row-action files-move-action files-file-move" role="button" tabindex="0" title="@Store.T("files.row.move")" aria-label="@Store.T("files.row.moveFile")" @onclick="e => StartMoveTarget(e, row.RelativePath, false)"><AppIcon Name="external" Class="ic-xs" /></span>
                             <span class="files-row-action files-file-rename" role="button" tabindex="0" title="@Store.T("files.row.renameFile")" aria-label="@Store.T("files.row.renameFile")" @onclick="e => StartRenameTarget(e, row.RelativePath, false)"><AppIcon Name="pencil" Class="ic-xs" /></span>
                             <span class="files-row-action files-file-delete" role="button" tabindex="0" title="@Store.T("files.row.deleteFile")" aria-label="@Store.T("files.row.deleteFile")" @onclick="e => StartDeleteTarget(e, row.RelativePath, false)"><AppIcon Name="trash" Class="ic-xs" /></span>
                         </div>
@@ -483,6 +552,17 @@
         <AppIcon Name="shield" Class="ic-xs" />
         <text>@FootNote()</text>
     </div>
+
+    @if (_dragActive.Value)
+    {
+        <div @ref="_dragGhostRef" class="@FilesDragGhostClass()" style="@FilesDragGhostStyle()" role="status" aria-label="@Store.FormatT("files.drag.aria", _dragPath.Value)">
+            <span class="files-drag-ghost-ico"><AppIcon Name="@(_dragIsFolder.Value ? "folder" : "file-text")" Class="ic-xs" /></span>
+            <div class="files-drag-ghost-copy">
+                <text class="files-drag-ghost-name">@DragGhostName()</text>
+                <text class="files-drag-ghost-hint">@DragGhostHint()</text>
+            </div>
+        </div>
+    }
 </div>
 
 @code {
@@ -492,6 +572,28 @@
     readonly State<string> _op = new(string.Empty);
     readonly State<string> _opPath = new(string.Empty);
     readonly State<string> _opTarget = new(string.Empty);
+    readonly State<string> _moveFilter = new(string.Empty);
+    readonly State<string> _moveTarget = new(string.Empty);
+    readonly State<bool> _moveHasTarget = new(false);
+    readonly State<string> _moveLocalError = new(string.Empty);
+    readonly Ref<Element> _panelRef = new();
+    readonly Ref<Element> _dragGhostRef = new();
+    readonly State<bool> _dragActive = new(false);
+    readonly State<string> _dragPath = new(string.Empty);
+    readonly State<bool> _dragIsFolder = new(false);
+    readonly State<string> _dragHoverFolder = new(string.Empty);
+    readonly State<bool> _dragHoverActive = new(false);
+    long _dragPointerId = -1;
+    string _dragCandidatePath = string.Empty;
+    bool _dragCandidateFolder;
+    double _dragDownX;
+    double _dragDownY;
+    double _dragGhostX;
+    double _dragGhostY;
+    bool _suppressClick;
+    Element? _dragCaptureElement;
+    UIRoot? _keyboardRoot;
+    UIHost? _hostHook;
     readonly Ref<Element> _findInputRef = new();
     readonly Ref<Element> _editorInputRef = new();
     IDisposable? _findFocusSub;
@@ -503,6 +605,8 @@
     {
         base.OnMount();
         _ = Store.EnsureWorkspaceFilesLoadedAsync();
+        AttachDragListeners();
+        Root?.RequestAfterLayout(AttachDragListeners);
         _seenFindFocusTick = Store.EditorFindFocusRequest.Value;
         _findFocusSub = Reactive.Effect(() =>
         {
@@ -523,12 +627,77 @@
 
     protected override void OnUnmount()
     {
+        if (_keyboardRoot is not null)
+        {
+            try { _keyboardRoot.Input.PreviewKeyDown -= OnGlobalPreviewKeyDown; } catch { }
+            _keyboardRoot = null;
+        }
+        if (_hostHook is not null)
+        {
+            try { _hostHook.WindowActivated -= OnHostWindowActivated; } catch { }
+            _hostHook = null;
+        }
+        CancelDragInternal();
         _findFocusSub?.Dispose();
         _findFocusSub = null;
         _findSelectionSub?.Dispose();
         _findSelectionSub = null;
         base.OnUnmount();
     }
+
+    // ---------------------------------------------------------------- 拖拽监听与取消
+
+    void AttachDragListeners()
+    {
+        var root = Root;
+        if (root is null) return;
+        if (!ReferenceEquals(root, _keyboardRoot))
+        {
+            if (_keyboardRoot is not null)
+            {
+                try { _keyboardRoot.Input.PreviewKeyDown -= OnGlobalPreviewKeyDown; } catch { }
+            }
+            _keyboardRoot = root;
+            root.Input.PreviewKeyDown += OnGlobalPreviewKeyDown;
+        }
+        try
+        {
+            var host = root.Host;
+            if (host is not null && !ReferenceEquals(host, _hostHook))
+            {
+                if (_hostHook is not null) _hostHook.WindowActivated -= OnHostWindowActivated;
+                _hostHook = host;
+                _hostHook.WindowActivated += OnHostWindowActivated;
+            }
+        }
+        catch
+        {
+        }
+    }
+
+    void OnHostWindowActivated(bool active)
+    {
+        if (!active) CancelDragInternal();
+    }
+
+    void OnGlobalPreviewKeyDown(KeyEvent e)
+    {
+        if (e.IsComposing) return;
+        if (!IsEscapeKey(e)) return;
+        if (HasActiveDrag())
+        {
+            e.PreventDefault();
+            CancelDragInternal();
+            return;
+        }
+        if (IsMoveMode(_op.Value) && !Store.FileOpBusy.Value)
+        {
+            e.PreventDefault();
+            CancelOp();
+        }
+    }
+
+    bool HasActiveDrag() => _dragActive.Value || _dragCandidatePath.Length > 0;
 
     void FocusFindInput()
     {
@@ -650,15 +819,25 @@
     {
         bool active = Store.SelectedFilePath.Value.Length > 0
             && string.Equals(Store.SelectedFilePath.Value, row.RelativePath, StringComparison.OrdinalIgnoreCase);
-        return "files-row files-tree-row files-file-row" + (active ? " is-active" : "");
+        bool dragging = _dragActive.Value && PathEquals(_dragPath.Value, row.RelativePath);
+        return "files-row files-tree-row files-file-row" + (active ? " is-active" : "") + (dragging ? " is-dragging" : "");
     }
 
     string DirRowClass(WorkspaceFileTreeRow row)
     {
         bool selected = Store.SelectedFolderPath.Value.Length > 0
             && string.Equals(Store.SelectedFolderPath.Value, row.RelativePath, StringComparison.OrdinalIgnoreCase);
-        return "files-tree-row files-dir-row" + (row.IsExpanded ? " is-expanded" : " is-collapsed") + (selected ? " is-selected" : "");
+        bool dragging = _dragActive.Value && PathEquals(_dragPath.Value, row.RelativePath);
+        bool drop = _dragHoverActive.Value && _dragPath.Value.Length > 0 && PathEquals(_dragHoverFolder.Value, row.RelativePath);
+        return "files-tree-row files-dir-row" + (row.IsExpanded ? " is-expanded" : " is-collapsed") + (selected ? " is-selected" : "")
+            + (dragging ? " is-dragging" : "") + (drop ? " is-drop-target" : "");
     }
+
+    string RootDropClass() =>
+        "files-tree-root-drop" + (_dragHoverActive.Value ? " is-drop-target" : "");
+
+    static bool PathEquals(string? left, string? right) =>
+        string.Equals(left ?? string.Empty, right ?? string.Empty, StringComparison.OrdinalIgnoreCase);
 
     static string IndentStyle(int depth)
     {
@@ -853,6 +1032,7 @@
         if (!Store.SupportsWorkspaceOps) { Store.ReportWorkspaceOpsUnsupported(); return; }
         if (Store.FileOpBusy.Value) return;
         Store.ClearFileOpError();
+        ResetMoveState();
         string parent = DefaultCreateParent();
         _opTarget.Value = parent;
         _opPath.Value = parent.Length > 0 ? parent + "/" : string.Empty;
@@ -864,6 +1044,7 @@
         if (!Store.SupportsWorkspaceFolderOps) { Store.ReportWorkspaceFolderOpsUnsupported(); return; }
         if (Store.FileOpBusy.Value) return;
         Store.ClearFileOpError();
+        ResetMoveState();
         string parent = DefaultCreateParent();
         _opTarget.Value = parent;
         _opPath.Value = parent.Length > 0 ? parent + "/" : string.Empty;
@@ -876,6 +1057,7 @@
         if (!Store.SupportsWorkspaceOps) { Store.ReportWorkspaceOpsUnsupported(); return; }
         if (Store.FileOpBusy.Value) return;
         Store.ClearFileOpError();
+        ResetMoveState();
         string parent = folder ?? string.Empty;
         _opTarget.Value = parent;
         _opPath.Value = parent.Length > 0 ? parent + "/" : string.Empty;
@@ -888,10 +1070,143 @@
         if (!Store.SupportsWorkspaceFolderOps) { Store.ReportWorkspaceFolderOpsUnsupported(); return; }
         if (Store.FileOpBusy.Value) return;
         Store.ClearFileOpError();
+        ResetMoveState();
         string parent = folder ?? string.Empty;
         _opTarget.Value = parent;
         _opPath.Value = parent.Length > 0 ? parent + "/" : string.Empty;
         _op.Value = "create-folder";
+    }
+
+    // ---------------------------------------------------------------- 移动到…（可访问替代入口）
+
+    static bool IsMoveMode(string mode) => mode is "move-file" or "move-folder";
+
+    void ResetMoveState()
+    {
+        _moveFilter.Value = string.Empty;
+        _moveTarget.Value = string.Empty;
+        _moveHasTarget.Value = false;
+        _moveLocalError.Value = string.Empty;
+    }
+
+    void CloseMoveState()
+    {
+        ResetMoveState();
+        _op.Value = string.Empty;
+        _opPath.Value = string.Empty;
+        _opTarget.Value = string.Empty;
+    }
+
+    void StartMoveTarget(PointerEvent e, string path, bool isFolder)
+    {
+        e.StopPropagation();
+        if (Store.FileOpBusy.Value) return;
+        if (!Store.SupportsWorkspaceFolderOps)
+        {
+            Store.ReportWorkspaceFolderOpsUnsupported();
+            return;
+        }
+        if (string.IsNullOrEmpty(path)) return;
+        Store.ClearFileOpError();
+        ResetMoveState();
+        _opTarget.Value = path;
+        _opPath.Value = string.Empty;
+        _op.Value = isFolder ? "move-folder" : "move-file";
+    }
+
+    string MovePickerClass() =>
+        "files-op-form files-move-picker" + (_op.Value == "move-folder" ? " files-op-folder-move files-move-folder" : " files-move-file");
+
+    string MovePickerTitle() => Store.T(_op.Value == "move-folder" ? "files.op.moveFolder" : "files.op.moveFile");
+
+    string MoveConfirmClass() =>
+        "files-confirm-btn files-op-confirm files-move-confirm" + (!_moveHasTarget.Value || Store.FileOpBusy.Value ? " is-disabled" : "");
+
+    sealed record MoveTargetOption(string Path, string Label, string Title);
+
+    IReadOnlyList<MoveTargetOption> MoveTargetFolders()
+    {
+        string source = _opTarget.Value;
+        bool folderMode = _op.Value == "move-folder";
+        string query = _moveFilter.Value.Trim();
+        string rootLabel = Store.T("files.move.root");
+        var list = new List<MoveTargetOption>();
+        if (query.Length == 0 || rootLabel.IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0)
+            list.Add(new MoveTargetOption(string.Empty, rootLabel, rootLabel));
+
+        var dirs = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (string dir in WorkspaceFileTree.CollectDirectoryPaths(Store.WorkspaceFiles.Value)) dirs.Add(dir);
+        foreach (string dir in Store.ExpandedFolders.Value) dirs.Add(dir);
+        foreach (string dir in dirs)
+        {
+            if (dir.Length == 0) continue;
+            if (WorkspaceOperations.IsIgnoredPath(dir)) continue;
+            if (folderMode && WorkspaceOperations.IsPathWithinOrEqual(dir, source)) continue;
+            if (query.Length > 0 && dir.IndexOf(query, StringComparison.OrdinalIgnoreCase) < 0) continue;
+            string label = dir.Contains('/') ? dir[(dir.LastIndexOf('/') + 1)..] : dir;
+            list.Add(new MoveTargetOption(dir, label, dir));
+        }
+        return list;
+    }
+
+    bool MoveTargetSelected(string path) => _moveHasTarget.Value && PathEquals(_moveTarget.Value, path);
+
+    string MoveTargetClass(string path) => "files-move-option" + (MoveTargetSelected(path) ? " is-selected" : "");
+
+    void SelectMoveTarget(string path)
+    {
+        if (Store.FileOpBusy.Value) return;
+        _moveTarget.Value = path ?? string.Empty;
+        _moveHasTarget.Value = true;
+        _moveLocalError.Value = string.Empty;
+    }
+
+    void OnMoveFilter(InputEvent e)
+    {
+        _moveFilter.Value = e.Value ?? string.Empty;
+        _moveLocalError.Value = string.Empty;
+    }
+
+    void OnMoveKey(KeyEvent e)
+    {
+        if (e.IsComposing) return;
+        if (IsEscapeKey(e))
+        {
+            e.PreventDefault();
+            CancelOp();
+            return;
+        }
+        if (IsEnterKey(e))
+        {
+            e.PreventDefault();
+            ConfirmMove();
+        }
+    }
+
+    void ClearMoveFilter() => _moveFilter.Value = string.Empty;
+
+    void ConfirmMove()
+    {
+        if (Store.FileOpBusy.Value) return;
+        if (!_moveHasTarget.Value)
+        {
+            _moveLocalError.Value = Store.T("files.move.selectTarget");
+            return;
+        }
+        _moveLocalError.Value = string.Empty;
+        _ = ConfirmMoveAsync();
+    }
+
+    async Task ConfirmMoveAsync()
+    {
+        string mode = _op.Value;
+        if (!IsMoveMode(mode)) return;
+        string source = _opTarget.Value;
+        string target = _moveTarget.Value;
+        bool ok = mode == "move-folder"
+            ? await Store.MoveWorkspaceFolderAsync(source, target)
+            : await Store.MoveWorkspaceFileAsync(source, target);
+        if (ok && _op.Value == mode) CloseMoveState();
     }
 
     void StartRename()
@@ -931,6 +1246,7 @@
         if (Store.FileOpBusy.Value) return;
         if (string.IsNullOrEmpty(path)) return;
         Store.ClearFileOpError();
+        ResetMoveState();
         _opTarget.Value = path;
         _opPath.Value = path;
         _op.Value = isFolder ? "rename-folder" : "rename";
@@ -973,6 +1289,7 @@
         if (Store.FileOpBusy.Value) return;
         if (string.IsNullOrEmpty(path)) return;
         Store.ClearFileOpError();
+        ResetMoveState();
         _opTarget.Value = path;
         _opPath.Value = string.Empty;
         _op.Value = isFolder ? "delete-folder" : "delete";
@@ -998,6 +1315,7 @@
     void CancelOp()
     {
         if (Store.FileOpBusy.Value) return;
+        ResetMoveState();
         _op.Value = string.Empty;
         _opPath.Value = string.Empty;
         _opTarget.Value = string.Empty;
@@ -1089,14 +1407,258 @@
 
     // ---------------------------------------------------------------- 列表 / 编辑事件
 
+    bool ConsumeSuppressedClick()
+    {
+        if (!_suppressClick) return false;
+        _suppressClick = false;
+        return true;
+    }
+
+    // ---------------------------------------------------------------- 拖拽移动（鼠标 / 触控）
+
+    static bool IsInteractiveRowTarget(Element? target)
+    {
+        for (var el = target; el is not null; el = el.Parent)
+        {
+            if (el.Classes.Contains("files-row-action") || el.Classes.Contains("files-row-actions") || el.Classes.Contains("files-drag-ghost"))
+                return true;
+            string tag = el.Tag ?? string.Empty;
+            if (string.Equals(tag, "input", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(tag, "textarea", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(tag, "select", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(tag, "button", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(tag, "a", StringComparison.OrdinalIgnoreCase))
+                return true;
+            if (el.Classes.Contains("files-tree-row")) break;
+        }
+        return false;
+    }
+
+    void OnRowPointerDown(PointerEvent e, string path, bool isFolder)
+    {
+        _suppressClick = false;
+        if (_dragActive.Value) return;
+        if ((e.Button & PointerButtons.Left) == 0) return;
+        if (IsInteractiveRowTarget(e.Target)) return;
+        if (Store.FileOpBusy.Value) return;
+        if (string.IsNullOrEmpty(path)) return;
+        _dragCandidatePath = path;
+        _dragCandidateFolder = isFolder;
+        _dragPointerId = e.PointerId;
+        _dragDownX = e.Position.X;
+        _dragDownY = e.Position.Y;
+    }
+
+    void OnPanelPointerMove(PointerEvent e)
+    {
+        if (_dragActive.Value)
+        {
+            if (e.PointerId != _dragPointerId) return;
+            e.PreventDefault();
+            UpdateDragPosition(e.Position.X, e.Position.Y);
+            return;
+        }
+        if (_dragCandidatePath.Length == 0 || e.PointerId != _dragPointerId) return;
+        double dx = e.Position.X - _dragDownX;
+        double dy = e.Position.Y - _dragDownY;
+        if (dx * dx + dy * dy < 36d) return;
+        e.PreventDefault();
+        _dragActive.Value = true;
+        _dragPath.Value = _dragCandidatePath;
+        _dragIsFolder.Value = _dragCandidateFolder;
+        _dragGhostX = e.Position.X;
+        _dragGhostY = e.Position.Y;
+        _suppressClick = true;
+        if (_panelRef.Current is { } panel)
+        {
+            try
+            {
+                panel.SetPointerCapture(e.PointerId);
+                _dragCaptureElement = panel;
+            }
+            catch
+            {
+                _dragCaptureElement = null;
+            }
+        }
+        UpdateDragPosition(e.Position.X, e.Position.Y);
+    }
+
+    void UpdateDragPosition(double x, double y)
+    {
+        _dragGhostX = x;
+        _dragGhostY = y;
+        if (_dragGhostRef.Current is { } ghost)
+        {
+            ghost.SetStyleOverride("left", Px(x + 14));
+            ghost.SetStyleOverride("top", Px(y + 12));
+        }
+        bool hasTarget = TryResolveDropTarget(x, y, out string target);
+        bool active = hasTarget && IsValidDropTarget(target);
+        if (_dragHoverActive.Value != active) _dragHoverActive.Value = active;
+        string hover = active ? target : string.Empty;
+        if (!PathEquals(_dragHoverFolder.Value, hover)) _dragHoverFolder.Value = hover;
+    }
+
+    bool TryResolveDropTarget(double x, double y, out string folder)
+    {
+        folder = string.Empty;
+        var root = _panelRef.Current;
+        if (root is null) return false;
+        return HitTestDropTarget(root, x, y, out folder);
+    }
+
+    static bool ContainsPoint(Element el, double x, double y)
+    {
+        var r = el.GetBoundingClientRect();
+        return r.Width > 0 && r.Height > 0 && x >= r.Left && x <= r.Left + r.Width && y >= r.Top && y <= r.Top + r.Height;
+    }
+
+    bool HitTestDropTarget(Element parent, double x, double y, out string folder)
+    {
+        folder = string.Empty;
+        foreach (var child in parent.ElementChildren)
+        {
+            if (child.Classes.Contains("files-drag-ghost")) continue;
+            bool isRootDrop = child.Classes.Contains("files-tree-root-drop");
+            bool isDirRow = child.Classes.Contains("files-dir-row");
+            bool isFileRow = child.Classes.Contains("files-file-row");
+            if (isRootDrop || isDirRow || isFileRow)
+            {
+                if (!ContainsPoint(child, x, y)) continue;
+                if (isRootDrop)
+                {
+                    folder = string.Empty;
+                    return true;
+                }
+                if (isDirRow)
+                {
+                    folder = child.GetAttribute("title") ?? string.Empty;
+                    return true;
+                }
+                return false;
+            }
+            if (HitTestDropTarget(child, x, y, out folder)) return true;
+        }
+        return false;
+    }
+
+    bool IsValidDropTarget(string targetFolder)
+    {
+        string source = _dragPath.Value;
+        if (source.Length == 0) return false;
+        if (WorkspaceOperations.IsIgnoredPath(targetFolder)) return false;
+        if (PathEquals(WorkspaceOperations.ParentDisplayPath(source), targetFolder)) return false;
+        if (_dragIsFolder.Value && WorkspaceOperations.IsPathWithinOrEqual(targetFolder, source)) return false;
+        return true;
+    }
+
+    void OnPanelPointerUp(PointerEvent e)
+    {
+        if (_dragActive.Value)
+        {
+            if (e.PointerId != _dragPointerId) return;
+            e.PreventDefault();
+            bool hasTarget = TryResolveDropTarget(e.Position.X, e.Position.Y, out string target);
+            bool valid = hasTarget && IsValidDropTarget(target);
+            string source = _dragPath.Value;
+            bool isFolder = _dragIsFolder.Value;
+            long pointer = _dragPointerId;
+            ReleaseDragCapture(pointer);
+            ClearDragVisualState();
+            _dragCandidatePath = string.Empty;
+            _dragPointerId = -1;
+            if (valid && source.Length > 0)
+                _ = PerformDropMoveAsync(source, isFolder, target);
+            return;
+        }
+        if (_dragCandidatePath.Length > 0 && e.PointerId == _dragPointerId)
+        {
+            _dragCandidatePath = string.Empty;
+            _dragPointerId = -1;
+        }
+    }
+
+    void OnPanelPointerCancel(PointerEvent e)
+    {
+        if (_dragActive.Value && e.PointerId != _dragPointerId) return;
+        if (_dragCandidatePath.Length == 0 && !_dragActive.Value) return;
+        CancelDragInternal();
+    }
+
+    async Task PerformDropMoveAsync(string source, bool isFolder, string targetFolder)
+    {
+        try
+        {
+            if (isFolder) await Store.MoveWorkspaceFolderAsync(source, targetFolder);
+            else await Store.MoveWorkspaceFileAsync(source, targetFolder);
+        }
+        catch
+        {
+        }
+    }
+
+    void CancelDragInternal()
+    {
+        bool hadDrag = _dragActive.Value;
+        if (hadDrag && _dragPointerId >= 0) ReleaseDragCapture(_dragPointerId);
+        _dragCandidatePath = string.Empty;
+        _dragPointerId = -1;
+        ClearDragVisualState();
+        if (hadDrag) _suppressClick = true;
+    }
+
+    void ClearDragVisualState()
+    {
+        _dragHoverActive.Value = false;
+        _dragHoverFolder.Value = string.Empty;
+        _dragPath.Value = string.Empty;
+        _dragIsFolder.Value = false;
+        if (_dragActive.Value) _dragActive.Value = false;
+    }
+
+    void ReleaseDragCapture(long pointer)
+    {
+        var element = _dragCaptureElement ?? _panelRef.Current;
+        _dragCaptureElement = null;
+        if (pointer < 0 || element is null) return;
+        try { element.ReleasePointerCapture(pointer); } catch { }
+    }
+
+    string DragGhostName()
+    {
+        string p = _dragPath.Value;
+        int i = p.LastIndexOf('/');
+        return i >= 0 && i < p.Length - 1 ? p[(i + 1)..] : p;
+    }
+
+    string FilesDragGhostClass() => "files-drag-ghost" + (_dragIsFolder.Value ? " is-folder" : " is-file");
+
+    string FilesDragGhostStyle() => "left:" + Px(_dragGhostX + 14) + ";top:" + Px(_dragGhostY + 12) + ";";
+
+    static string Px(double value) => value.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) + "px";
+
+    string DragGhostHint()
+    {
+        string type = Store.T(_dragIsFolder.Value ? "files.drag.folderType" : "files.drag.fileType");
+        if (_dragHoverActive.Value)
+        {
+            string target = _dragHoverFolder.Value;
+            return type + " · " + (target.Length == 0 ? Store.T("files.drag.hint.root") : Store.FormatT("files.drag.hint.folder", target));
+        }
+        return type + " · " + Store.T("files.drag.hint");
+    }
+
     void OpenFile(string relativePath)
     {
+        if (ConsumeSuppressedClick()) return;
         Store.SelectFolder(string.Empty);
         _ = Store.OpenWorkspaceFileAsync(relativePath);
     }
 
     void ClickFolder(string relativePath)
     {
+        if (ConsumeSuppressedClick()) return;
         Store.SelectFolder(relativePath);
         Store.ToggleFolderExpanded(relativePath);
     }

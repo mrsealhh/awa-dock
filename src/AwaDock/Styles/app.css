@@ -13453,3 +13453,176 @@ html, body { background: #111112; }
 .dock-root .recovery-action.recovery-dismiss {
   background: transparent;
 }
+/* v2.7 files move: drag-to-move ghost/drop targets and accessible move picker */
+.dock-root .files-tree-row {
+  user-select: none;
+  -webkit-user-select: none;
+}
+.dock-root .files-tree-row.is-dragging {
+  opacity: 0.45;
+}
+.dock-root .files-tree-row.is-drop-target,
+.dock-root .files-tree-root-drop.is-drop-target {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent-line, var(--accent));
+}
+.dock-root .files-tree-root-drop {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 5px 8px;
+  margin-bottom: 2px;
+  border-radius: 6px;
+  border: 1px dashed var(--line-2, var(--line));
+  background: var(--panel-2);
+  color: var(--ink-2);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  user-select: none;
+}
+.dock-root .files-tree-root-drop .files-tree-chevron {
+  width: 16px;
+}
+.dock-root .files-drag-ghost {
+  position: fixed;
+  z-index: 1200;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  max-width: 280px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--accent-line, var(--line-2));
+  background: var(--panel);
+  color: var(--ink);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.22);
+  pointer-events: none;
+}
+.dock-root .files-drag-ghost-ico {
+  width: 20px;
+  height: 20px;
+  border-radius: 5px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--accent-soft);
+  color: var(--accent);
+  flex: 0 0 auto;
+}
+.dock-root .files-drag-ghost-copy {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 1px;
+}
+.dock-root .files-drag-ghost-name {
+  font-size: 11.5px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dock-root .files-drag-ghost-hint {
+  font-size: 9.5px;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dock-root .files-move-picker {
+  gap: 8px;
+  border-color: var(--accent-line, var(--line));
+}
+.dock-root .files-move-picker .files-op-head {
+  display: flex;
+  align-items: center;
+}
+.dock-root .files-move-close {
+  width: 20px;
+  height: 20px;
+  border-radius: 5px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--muted);
+  cursor: pointer;
+  flex: 0 0 auto;
+}
+.dock-root .files-move-close:hover {
+  background: var(--panel-3);
+  color: var(--ink);
+}
+.dock-root .files-move-search {
+  margin-top: 0;
+}
+.dock-root .files-move-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 168px;
+  overflow-y: auto;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel);
+}
+.dock-root .files-move-option {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 26px;
+  padding: 4px 6px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  color: var(--ink-2);
+  cursor: pointer;
+  user-select: none;
+}
+.dock-root .files-move-option:hover,
+.dock-root .files-move-option:focus-visible {
+  background: var(--panel-2);
+  color: var(--ink);
+}
+.dock-root .files-move-option.is-selected {
+  background: var(--accent-soft);
+  border-color: var(--accent-line, var(--accent));
+  color: var(--accent);
+}
+.dock-root .files-move-option-ico {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--accent);
+  flex: 0 0 auto;
+}
+.dock-root .files-move-option-name {
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.dock-root .files-move-option-path {
+  margin-left: auto;
+  font-size: 9.5px;
+  color: var(--faint, var(--muted));
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.dock-root .files-move-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 14px 8px;
+  color: var(--muted);
+  font-size: 11px;
+}
+.dock-root .files-move-confirm.is-disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}

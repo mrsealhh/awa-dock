@@ -148,6 +148,50 @@ public sealed class WorkspaceFolderOpsValidationTests
     }
 
     [Fact]
+    public void ValidateMoveFolderPath_ValidatesTargetsCycleIgnoredAndInvalidNames()
+    {
+        string error = WorkspaceOperations.ValidateMoveFolderPath(
+            Workspace,
+            "docs",
+            "archive",
+            out string folder,
+            out string target,
+            out string folderFull,
+            out string destination,
+            out string destinationFull);
+        Assert.Equal(string.Empty, error);
+        Assert.Equal("docs", folder);
+        Assert.Equal("archive", target);
+        Assert.Equal("archive/docs", destination);
+        Assert.EndsWith(@"\repo\docs", folderFull, StringComparison.OrdinalIgnoreCase);
+        Assert.EndsWith(@"\repo\archive\docs", destinationFull, StringComparison.OrdinalIgnoreCase);
+
+        error = WorkspaceOperations.ValidateMoveFolderPath(Workspace, "archive/docs", "", out folder, out target, out _, out destination, out destinationFull);
+        Assert.Equal(string.Empty, error);
+        Assert.Equal("archive/docs", folder);
+        Assert.Equal(string.Empty, target);
+        Assert.Equal("docs", destination);
+        Assert.EndsWith(@"\repo\docs", destinationFull, StringComparison.OrdinalIgnoreCase);
+
+        // 已在目标目录 / 目标为自身或后代 / 忽略目录 / 非法字符 / 保留名 / 越界
+        Assert.Contains("已经在目标目录", WorkspaceOperations.ValidateMoveFolderPath(Workspace, "docs", "", out _, out _, out _, out _, out _));
+        Assert.Contains("已经在目标目录", WorkspaceOperations.ValidateMoveFolderPath(Workspace, "src/Auth", "src", out _, out _, out _, out _, out _));
+        Assert.Contains("自身内部", WorkspaceOperations.ValidateMoveFolderPath(Workspace, "src", "src", out _, out _, out _, out _, out _));
+        Assert.Contains("自身内部", WorkspaceOperations.ValidateMoveFolderPath(Workspace, "src", "src/Auth", out _, out _, out _, out _, out _));
+        Assert.Contains("忽略", WorkspaceOperations.ValidateMoveFolderPath(Workspace, "src", "bin", out _, out _, out _, out _, out _));
+        Assert.Contains("忽略", WorkspaceOperations.ValidateMoveFolderPath(Workspace, "node_modules/pkg", "docs", out _, out _, out _, out _, out _));
+        Assert.NotEqual(string.Empty, WorkspaceOperations.ValidateMoveFolderPath(Workspace, "docs", "../outside", out _, out _, out _, out _, out _));
+        Assert.Contains("保留名称", WorkspaceOperations.ValidateMoveFolderPath(Workspace, "docs", "CON", out _, out _, out _, out _, out _));
+        Assert.Contains("保留名称", WorkspaceOperations.ValidateMoveFolderPath(Workspace, "CON", "docs", out _, out _, out _, out _, out _));
+        Assert.Contains("非法字符", WorkspaceOperations.ValidateMoveFolderPath(Workspace, "docs", "bad:name", out _, out _, out _, out _, out _));
+        Assert.Contains("非法字符", WorkspaceOperations.ValidateMoveFolderPath(Workspace, "bad:name", "docs", out _, out _, out _, out _, out _));
+        Assert.NotEqual(string.Empty, WorkspaceOperations.ValidateMoveFolderPath(Workspace, "", "docs", out _, out _, out _, out _, out _));
+        Assert.NotEqual(string.Empty, WorkspaceOperations.ValidateMoveFolderPath(Workspace, "/abs", "docs", out _, out _, out _, out _, out _));
+        Assert.Equal("archive/docs", WorkspaceOperations.FolderMoveDestination("docs", "archive"));
+        Assert.Equal("docs", WorkspaceOperations.FolderMoveDestination("docs", ""));
+    }
+
+    [Fact]
     public void PathHelpers_AreCaseInsensitiveAndBoundaryAware()
     {
         Assert.True(WorkspaceOperations.IsPathWithinOrEqual("docs/a.md", "docs"));
