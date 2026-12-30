@@ -28,6 +28,8 @@ public static class Program
 
         return AwAppBuilder.Create()
             .ConfigureFonts(fonts => fonts.Register(FontSource.FromMemory(fontBytes, 0)))
+            // 收紧 AwAUI 渲染缓存硬预算（GPU 32 MiB / 图片 16 MiB / 图层 8 MiB / 栅格 16 MiB / 字形 4 MiB），压低集成显卡私有内存。
+            .UseRenderCacheOptions(RenderCacheBudget.Apply)
 #if DEBUG
             // DevTools 只在 Debug 构建启用：F12 拾取、Ctrl+Shift+I 面板、--devtools 启动即开
             .UseDevToolsPanel()
