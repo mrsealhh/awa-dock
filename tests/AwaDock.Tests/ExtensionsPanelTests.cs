@@ -324,8 +324,10 @@ public sealed class ExtensionsPanelTests
         Assert.Equal(2, ByClass(root, "extensions-mcp-row").Count);
         Assert.Equal(4, ByClass(root, "extensions-tab").Count);
         Assert.Equal("2", ByClass(root, "extensions-tab-mcp").Single().ElementChildren.First(c => c.Classes.Contains("extensions-tab-count")).TextContent.Trim());
-        // extensions 面板不显示「弹出为浮窗」按钮，仅保留收起按钮
-        Assert.Single(ByClass(root, "dock-btn"));
+        // extensions 面板同样提供「弹出为浮窗」与收起按钮
+        Assert.Equal(2, ByClass(root, "dock-btn").Count);
+        Assert.Single(ByClass(root, "dock-popout"));
+        Assert.Single(ByClass(root, "dock-collapse"));
 
         // 再次点击 rail 收起，再点重新展开
         Assert.True(Click(root, ByClass(root, "rail-btn")[3]));

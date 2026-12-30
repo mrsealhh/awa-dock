@@ -132,10 +132,15 @@
             {
                 <div @ref="_sidebarRef" class="sidebar">
                     <div class="side-top">
-                        <div class="side-new" role="button" tabindex="0" title="@Store.FormatT("sidebar.new.title", Store.BackendName(Store.ActiveBackendId.Value))" @onclick="OnNewSession">
-                            <span class="side-new-ico"><AppIcon Name="plus" Class="ic-sm" /></span>
-                            <text class="side-new-text">@Store.T("sidebar.new")</text>
-                            <span class="side-new-hint">@Store.BackendName(Store.ActiveBackendId.Value)</span>
+                        <div class="side-top-row">
+                            <div class="side-new" role="button" tabindex="0" title="@Store.FormatT("sidebar.new.title", Store.BackendName(Store.ActiveBackendId.Value))" @onclick="OnNewSession">
+                                <span class="side-new-ico"><AppIcon Name="plus" Class="ic-sm" /></span>
+                                <text class="side-new-text">@Store.T("sidebar.new")</text>
+                                <span class="side-new-hint">@Store.BackendName(Store.ActiveBackendId.Value)</span>
+                            </div>
+                            <div class="side-collapse-btn" role="button" tabindex="0" title="@Store.T("sidebar.collapse")" aria-label="@Store.T("sidebar.collapse")" @onclick="Store.ToggleSidebar">
+                                <AppIcon Name="chevron-left" Class="ic-sm" />
+                            </div>
                         </div>
                         <div class="side-block-label">
                             <text>@Store.T("sidebar.backend.label")</text>
@@ -326,7 +331,7 @@
             @* ───────────── 工作台 ───────────── *@
             <div class="workbench">
                 <div class="tabstrip">
-                    <div class="sidebar-toggle" role="button" tabindex="0" title="@(Store.SidebarOpen.Value ? Store.T("sidebar.collapse") : Store.T("sidebar.expand"))" @onclick="Store.ToggleSidebar">
+                    <div class="@SidebarToggleClass()" role="button" tabindex="0" title="@(Store.SidebarOpen.Value ? Store.T("sidebar.collapse") : Store.T("sidebar.expand"))" aria-label="@(Store.SidebarOpen.Value ? Store.T("sidebar.collapse") : Store.T("sidebar.expand"))" aria-expanded="@(Store.SidebarOpen.Value ? "true" : "false")" @onclick="Store.ToggleSidebar">
                         <AppIcon Name="panel-left" Class="ic-sm" />
                     </div>
                     <div class="tabstrip-scroll">
@@ -531,16 +536,15 @@
                     {
                         <div @ref="_rightDockRef" class="right-dock">
                             <div class="dock-head">
-                                <span class="dock-ico"><AppIcon Name="@RightToolIcon()" Class="ic-sm" /></span>
-                                <text class="dock-title">@RightToolTitle()</text>
-                                <span class="dock-grow"></span>
-                                @if (Store.RightTool.Value != "files" && Store.RightTool.Value != "extensions" && Store.RightTool.Value != "tools")
-                                {
-                                    <div class="dock-btn" role="button" tabindex="0" title="@Store.T("dock.popout.title")" @onclick="() => Store.PopOutTool(Store.RightTool.Value)">
-                                        <AppIcon Name="external" Class="ic-xs" />
-                                    </div>
-                                }
-                                <div class="dock-btn" role="button" tabindex="0" title="@Store.T("dock.collapse.title")" @onclick="Store.ToggleRight">
+                                <div class="dock-drag" title="@Store.T("dock.drag.title")" @onpointerdown="OnDockHeadPointerDown">
+                                    <span class="dock-ico"><AppIcon Name="@RightToolIcon()" Class="ic-sm" /></span>
+                                    <text class="dock-title">@RightToolTitle()</text>
+                                    <span class="dock-grow"></span>
+                                </div>
+                                <div class="dock-btn dock-popout" role="button" tabindex="0" title="@Store.T("dock.popout.title")" aria-label="@Store.T("dock.popout.title")" @onclick="() => Store.PopOutTool(Store.RightTool.Value)">
+                                    <AppIcon Name="external" Class="ic-xs" />
+                                </div>
+                                <div class="dock-btn dock-collapse" role="button" tabindex="0" title="@Store.T("dock.collapse.title")" aria-label="@Store.T("dock.collapse.title")" @onclick="Store.ToggleRight">
                                     <AppIcon Name="x" Class="ic-xs" />
                                 </div>
                             </div>

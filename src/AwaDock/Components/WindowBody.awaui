@@ -25,6 +25,18 @@ else if (Window.Kind == WindowKind.Terminal)
 {
     <TerminalPanel Store="Store" />
 }
+else if (Window.Kind == WindowKind.Files)
+{
+    <FilesPanel Store="Store" />
+}
+else if (Window.Kind == WindowKind.Extensions)
+{
+    <ExtensionsPanel Store="Store" />
+}
+else if (Window.Kind == WindowKind.Tools)
+{
+    <ToolHubPanel Store="Store" />
+}
 else
 {
     <div class="panel-empty">

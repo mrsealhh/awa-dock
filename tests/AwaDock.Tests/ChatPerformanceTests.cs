@@ -193,6 +193,12 @@ public sealed class ChatPerformanceTests
             Frames(root, 4);
             var reopened = Pane(root, "switch-a-200");
             Assert.Equal(60, ByClass(reopened, "msg-user").Count);
+            // v2.8 memory pressure trims a dormant (closed) session to its latest 60 items;
+            // rehydrate the full history on the reopened window to verify its windowing resets to default.
+            first.Items.Value = UserItems("switch-a", 200);
+            Frames(root, 4);
+            reopened = Pane(root, "switch-a-200");
+            Assert.Equal(60, ByClass(reopened, "msg-user").Count);
             Assert.Contains("140", Assert.Single(ByClass(reopened, "chat-load-older")).TextContent);
         }
         finally
