@@ -18,7 +18,7 @@
   <meta property="og:locale" content="zh_CN" />
   <meta property="og:url" content="https://mrsealhh.github.io/awa-dock/" />
   <meta property="og:title" content="AwaDock — 不止并排，随心停靠" />
-  <meta property="og:description" content="把多个 AI Agent 装进一个自由编排的本地工作台。纯 C# + AwAUI + NativeAOT 单文件，直连 OpenCode / Claude Code / Codex，无 Electron、无 WebView。v3.0.3 带来更顺手的对话流：工具/命令/思考默认折叠、会话侧子 Agent 抽屉、图片文件复制，以及无边框窗口、全部工具独立化与托盘卡片面板。" />
+  <meta property="og:description" content="把多个 AI Agent 装进一个自由编排的本地工作台。纯 C# + AwAUI + NativeAOT 单文件，直连 OpenCode / Claude Code / Codex，无 Electron、无 WebView。v3.0.4 带来跨会话 @ 沟通、运行中消息队列、链接/地址右键复制与选中复制，并保留默认折叠、子 Agent 抽屉、图片复制、独立窗口与托盘卡片面板。" />
   <meta property="og:image" content="https://mrsealhh.github.io/awa-dock/assets/screenshot-dark-agents.png" />
   <meta property="og:image:width" content="1752" />
   <meta property="og:image:height" content="1089" />
@@ -40,7 +40,7 @@
     "description": "本地优先的多 Agent AI 编程工作台：窗口化分割树停靠、真实 ACP 会话、直连 OpenCode / Claude Code / Codex、Git 工作流与 Time Travel，纯 C# + AwAUI + NativeAOT 单文件。",
     "applicationCategory": "DeveloperApplication",
     "operatingSystem": "Windows 10/11 x64",
-    "softwareVersion": "3.0.3",
+    "softwareVersion": "3.0.4",
     "license": "https://github.com/mrsealhh/awa-dock/blob/main/LICENSE",
     "downloadUrl": "https://github.com/mrsealhh/awa-dock/releases/latest/download/AwaDock.exe",
     "codeRepository": "https://github.com/mrsealhh/awa-dock",
@@ -89,7 +89,7 @@
   <!-- Hero -->
   <section class="hero" aria-labelledby="hero-title">
     <div>
-      <div class="eyebrow"><i></i> LOCAL-FIRST AI CODING WORKBENCH · v3.0.3</div>
+      <div class="eyebrow"><i></i> LOCAL-FIRST AI CODING WORKBENCH · v3.0.4</div>
       <h1 class="hero-title" id="hero-title">不止并排，<br /><span class="grad">随心停靠。</span></h1>
       <p class="lead">AwaDock 把 <b>OpenCode / Claude Code / Codex</b> 的会话装进一张可自由编排的本地工作台。纯 C# + AwAUI + NativeAOT 单文件，无 Electron、无 WebView；分屏、浮窗、Diff、Git、文件编辑与 Time Travel 都在一个窗口里完成。</p>
       <div class="hero-actions">
@@ -103,7 +103,7 @@
         </a>
       </div>
       <div class="hero-meta">
-        <span><b>v3.0.3</b></span>
+        <span><b>v3.0.4</b></span>
         <span><b>Windows 10/11 x64</b></span>
         <span>约 26 MB · 免安装</span>
         <span>MIT 开源</span>
@@ -129,9 +129,9 @@
   <!-- Metrics -->
   <div class="stats" aria-label="项目数据">
     <div class="stat glass reveal">
-      <b>1759</b>
+      <b>1792</b>
       <span>自动化测试</span>
-      <small>1154 条核心 + 605 条无头 UI 集成全部通过，覆盖布局、ACP、Git、文件、对话折叠、子 Agent 抽屉、图片复制、独立窗口、托盘、更新与安全回归。</small>
+      <small>1174 条核心 + 618 条无头 UI 集成全部通过，覆盖布局、ACP、Git、文件、对话折叠、跨会话队列、链接复制、子 Agent 抽屉、图片复制、独立窗口、托盘与安全回归。</small>
     </div>
     <div class="stat glass reveal">
       <b>1 个可执行文件</b>
@@ -141,7 +141,7 @@
     <div class="stat glass reveal">
       <b>7 种 + 任意分割</b>
       <span>布局模板与分割树</span>
-      <small>任意嵌套分屏、浮窗与边缘吸附；v3.0.3 带来对话交互增强（默认折叠、子 Agent 侧边抽屉、图片复制）与完整独立窗口/托盘/样式能力。</small>
+      <small>任意嵌套分屏、浮窗与边缘吸附；v3.0.4 带来跨会话 @ 沟通、运行中消息队列、链接/地址右键复制与选中复制，以及完整独立窗口/托盘/样式能力。</small>
     </div>
     <div class="stat glass reveal">
       <b>0 外部运行时</b>
@@ -193,8 +193,8 @@
       </article>
       <article class="feature glass reveal">
         <div class="ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-3.4 8-8 9-4.6-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/></svg></div>
-        <h3>可靠性与体验 <em>v3.0.3</em></h3>
-        <p>免 API 限流的更新检查、顶部更新横幅与指数退避重试；诊断日志与脱敏支持包、设置搜索、专注模式、紧凑密度，以及 v3.0.3 新增的工具/思考默认折叠、每会话子 Agent 抽屉、图片文件复制、全部工具独立 OS 窗口与托盘卡片面板。</p>
+        <h3>可靠性与体验 <em>v3.0.4</em></h3>
+        <p>免 API 限流的更新检查、顶部更新横幅与指数退避重试；诊断日志与脱敏支持包、设置搜索、专注模式、紧凑密度，以及 v3.0.4 新增的跨会话 @ 沟通、运行中消息队列、链接地址右键/选中复制、工具/思考默认折叠、子 Agent 抽屉与独立窗口。</p>
       </article>
       <article class="feature glass reveal">
         <div class="ico" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="10" rx="2.5"/><path d="M8 10V7.5a4 4 0 0 1 8 0V10M12 14v2.5"/></svg></div>
@@ -267,13 +267,13 @@
     </div>
   </section>
 
-  <!-- v3.0.3 updates -->
+  <!-- v3.0.4 updates -->
   <section id="updates" class="block" aria-labelledby="updates-title">
     <div class="section-head reveal">
       <div>
-        <div class="tag amber">NEW · v3.0.3</div>
+        <div class="tag amber">NEW · v3.0.4</div>
         <h2 id="updates-title">更轻、更快，也更自由。</h2>
-        <p>v3.0.3 聚焦对话流与桌面体验：工具调用/命令执行/思考过程默认折叠、每个会话侧边的子 Agent 查看抽屉、图片与文件剪贴板复制；同时保留无边框窗口与样式卡片、全部工具/会话独立 OS 窗口、常驻托盘卡片面板、四角停靠与 v2.9 渲染缓存/文件树虚拟化。</p>
+        <p>v3.0.4 聚焦对话流与协作：运行中发送消息自动进入 FIFO 队列，`@` 可找到其它会话并路由消息；链接/地址右键复制、选中复制与地址提取；同时保留默认折叠、子 Agent 抽屉、图片复制、无边框窗口、全部工具/会话独立 OS 窗口与托盘卡片面板。</p>
       </div>
       <a class="btn small" href="https://github.com/mrsealhh/awa-dock/blob/main/CHANGELOG.md" target="_blank" rel="noopener">查看更新记录</a>
     </div>
@@ -356,11 +356,18 @@
             <p>工具调用、Shell 命令执行、Diff 与思考过程默认折叠为摘要行，点击展开/收起；每个会话右侧提供子 Agent 数量入口与侧边抽屉；文件预览图片支持「复制图片」到剪贴板与「复制文件」到文件列表，流式状态实时更新且不丢失展开状态。</p>
           </div>
         </div>
-        <div class="callout"><b>质量与边界：</b>v3.0.3 以 <b>1759</b> 条自动化测试（1154 core + 605 headless UI）回归；缓存释放只清理内存中的视图缓存与空闲连接，不会删除磁盘上的会话、项目与凭据；独立会话/工具窗口为运行期窗口，重启后不会自动重建。完整变更以 <a href="https://github.com/mrsealhh/awa-dock/blob/main/CHANGELOG.md" target="_blank" rel="noopener">CHANGELOG</a> 为准。</div>
+                <div class="step">
+          <div class="step-num">12</div>
+          <div>
+            <h3>运行中队列 · 跨会话 @ · 链接/地址复制</h3>
+            <p>分析过程中发送的新消息自动进入 FIFO 队列并在当前回合后顺序执行；Composer 的 `@` 可选择其它会话（Running 优先）作为发送目标；Markdown 链接可点击，消息右键提供复制选中文本 / 链接 / 代码块 / 整条消息与地址提取列表。</p>
+          </div>
+        </div>
+        <div class="callout"><b>质量与边界：</b>v3.0.4 以 <b>1792</b> 条自动化测试（1174 core + 618 headless UI）回归；缓存释放只清理内存中的视图缓存与空闲连接，不会删除磁盘上的会话、项目与凭据；独立会话/工具窗口与消息队列为运行期状态，重启后不会自动恢复。完整变更以 <a href="https://github.com/mrsealhh/awa-dock/blob/main/CHANGELOG.md" target="_blank" rel="noopener">CHANGELOG</a> 为准。</div>
         <div class="update-cta">
           <a class="btn primary" href="https://github.com/mrsealhh/awa-dock/releases/latest/download/AwaDock.exe">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v13M7 11l5 5 5-5M5 20h14"/></svg>
-            下载 v3.0.3 · AwaDock.exe
+            下载 v3.0.4 · AwaDock.exe
           </a>
           <a class="btn" href="https://github.com/mrsealhh/awa-dock/releases" target="_blank" rel="noopener">Releases 全部版本</a>
         </div>
@@ -368,7 +375,7 @@
       <div class="update-shot glass reveal">
         <img class="shot-main" src="assets/screenshot-dark-settings.png" width="1752" height="1089" loading="lazy" decoding="async" alt="AwaDock 深色设置与关于界面，包含主题、语言、界面密度与更新设置" />
         <img class="shot-main" src="assets/screenshot-dark-float.png" width="1752" height="1089" loading="lazy" decoding="async" alt="AwaDock 浮窗模式：右侧面板弹出为可拖拽窗口，与并排会话共存" />
-        <div class="caption"><span>默认折叠 · 子 Agent 侧边抽屉 · 图片文件复制</span><span>v3.0.3</span></div>
+        <div class="caption"><span>跨会话 @ · 运行中队列 · 链接地址复制</span><span>v3.0.4</span></div>
       </div>
     </div>
   </section>
@@ -488,7 +495,7 @@
   <section id="download" class="block" aria-labelledby="download-title">
     <div class="section-head reveal">
       <div>
-        <div class="tag">DOWNLOAD · v3.0.3</div>
+        <div class="tag">DOWNLOAD · v3.0.4</div>
         <h2 id="download-title">下载便携版，或直接在浏览器里体验。</h2>
         <p>Windows 便携版与浏览器在线演示功能定位不同：前者连接真实本机 CLI、文件与 Git；后者是零安装的 WebAssembly 离线演示，适合先感受界面与交互。</p>
       </div>
@@ -500,8 +507,8 @@
         <h3>下载 · AwaDock.exe</h3>
         <p>NativeAOT 单文件，免安装、不写注册表、不需要管理员权限；放在任意可写目录即可运行并保留文件名 <code>AwaDock.exe</code>。内置自动更新：免登录 GitHub API 的版本检查、SHA-256 校验、自动备份替换与失败回滚。</p>
         <div class="dl-meta">
-          <span><b>v3.0.3</b> · Windows 10/11 x64 · 约 27 MB · MIT 开源</span>
-          <span>源码对应 v3.0.3 · 构建未做 Authenticode 代码签名，首次运行可能出现 SmartScreen 提示</span>
+          <span><b>v3.0.4</b> · Windows 10/11 x64 · 约 27 MB · MIT 开源</span>
+          <span>源码对应 v3.0.4 · 构建未做 Authenticode 代码签名，首次运行可能出现 SmartScreen 提示</span>
         </div>
         <div class="dl-actions">
           <a class="btn primary" href="https://github.com/mrsealhh/awa-dock/releases/latest/download/AwaDock.exe">
@@ -543,7 +550,7 @@
     <div class="repo-strip glass reveal">
       <div class="repo-brand">
         <img src="assets/icon.png" width="30" height="30" alt="" />
-        <div><b>AwaDock · 本地优先的多 Agent AI 编程工作台</b>源码对应 v3.0.3 · MIT License · © 2026 mrsealhh</div>
+        <div><b>AwaDock · 本地优先的多 Agent AI 编程工作台</b>源码对应 v3.0.4 · MIT License · © 2026 mrsealhh</div>
       </div>
       <div class="repo-links">
         <a href="https://github.com/mrsealhh/awa-dock" target="_blank" rel="noopener">GitHub 仓库</a>
