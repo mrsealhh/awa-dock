@@ -18,7 +18,14 @@ else if (Block.Kind == MdBlockKind.Heading)
     <div class="@HeadingClass()">
         @foreach (var s in Spans(Block.Inline))
         {
-            <span @key="s.Index" class="@s.Class">@s.Text</span>
+            @if (s.IsLink)
+            {
+                <span @key="s.Index" class="@s.Class" role="link" tabindex="0" title="@s.Link" @onclick="e => OnSpanClick(e, s.Link)">@s.Text</span>
+            }
+            else
+            {
+                <span @key="s.Index" class="@s.Class">@s.Text</span>
+            }
         }
     </div>
 }
@@ -29,7 +36,14 @@ else if (Block.Kind == MdBlockKind.Bullet || Block.Kind == MdBlockKind.Ordered)
         <div class="md-li-body">
             @foreach (var s in Spans(Block.Inline))
             {
-                <span @key="s.Index" class="@s.Class">@s.Text</span>
+                @if (s.IsLink)
+                {
+                    <span @key="s.Index" class="@s.Class" role="link" tabindex="0" title="@s.Link" @onclick="e => OnSpanClick(e, s.Link)">@s.Text</span>
+                }
+                else
+                {
+                    <span @key="s.Index" class="@s.Class">@s.Text</span>
+                }
             }
         </div>
     </div>
@@ -39,7 +53,14 @@ else if (Block.Kind == MdBlockKind.Quote)
     <div class="md-quote">
         @foreach (var s in Spans(Block.Inline))
         {
-            <span @key="s.Index" class="@s.Class">@s.Text</span>
+            @if (s.IsLink)
+            {
+                <span @key="s.Index" class="@s.Class" role="link" tabindex="0" title="@s.Link" @onclick="e => OnSpanClick(e, s.Link)">@s.Text</span>
+            }
+            else
+            {
+                <span @key="s.Index" class="@s.Class">@s.Text</span>
+            }
         }
     </div>
 }
@@ -53,7 +74,14 @@ else if (Block.Kind == MdBlockKind.Table)
                     <div @key="cell.Index" class="md-th">
                         @foreach (var s in cell.Spans)
                         {
-                            <span @key="s.Index" class="@s.Class">@s.Text</span>
+                            @if (s.IsLink)
+                            {
+                                <span @key="s.Index" class="@s.Class" role="link" tabindex="0" title="@s.Link" @onclick="e => OnSpanClick(e, s.Link)">@s.Text</span>
+                            }
+                            else
+                            {
+                                <span @key="s.Index" class="@s.Class">@s.Text</span>
+                            }
                         }
                     </div>
                 }
@@ -66,7 +94,14 @@ else if (Block.Kind == MdBlockKind.Table)
                         <div @key="cell.Index" class="md-td">
                             @foreach (var s in cell.Spans)
                             {
-                                <span @key="s.Index" class="@s.Class">@s.Text</span>
+                                @if (s.IsLink)
+                                {
+                                    <span @key="s.Index" class="@s.Class" role="link" tabindex="0" title="@s.Link" @onclick="e => OnSpanClick(e, s.Link)">@s.Text</span>
+                                }
+                                else
+                                {
+                                    <span @key="s.Index" class="@s.Class">@s.Text</span>
+                                }
                             }
                         </div>
                     }
@@ -80,15 +115,27 @@ else
     <div class="md-p">
         @foreach (var s in Spans(Block.Inline))
         {
-            <span @key="s.Index" class="@s.Class">@s.Text</span>
+            @if (s.IsLink)
+            {
+                <span @key="s.Index" class="@s.Class" role="link" tabindex="0" title="@s.Link" @onclick="e => OnSpanClick(e, s.Link)">@s.Text</span>
+            }
+            else
+            {
+                <span @key="s.Index" class="@s.Class">@s.Text</span>
+            }
         }
     </div>
 }
 
 @code {
     public MdBlock Block { get; set; } = new(MdBlockKind.Paragraph);
+    /// <summary>点击 http/https 链接时触发的可选回调；未传入时安全忽略。</summary>
+    public Action<string>? OpenLink { get; set; }
 
-    sealed record SpanRow(int Index, string Text, string Class);
+    sealed record SpanRow(int Index, string Text, string Class, string Link)
+    {
+        public bool IsLink => Link.Length > 0;
+    }
     sealed record CellRow(int Index, IReadOnlyList<SpanRow> Spans);
     sealed record TableRow(int Index, IReadOnlyList<CellRow> Cells);
 
@@ -111,9 +158,17 @@ else
             if (s.Bold) cls += " md-b";
             if (s.Code) cls += " md-c";
             if (s.Italic) cls += " md-i";
-            list.Add(new SpanRow(i, s.Text, cls));
+            if (!string.IsNullOrEmpty(s.Link)) cls += " md-link";
+            list.Add(new SpanRow(i, s.Text, cls, s.Link ?? string.Empty));
         }
         return list;
+    }
+
+    void OnSpanClick(PointerEvent e, string link)
+    {
+        e.StopPropagation();
+        if (string.IsNullOrEmpty(link) || !ChatLinkExtractor.IsWebLink(link)) return;
+        OpenLink?.Invoke(link);
     }
 
     IReadOnlyList<CellRow> Cells(IReadOnlyList<IReadOnlyList<MdSpan>>? cells)

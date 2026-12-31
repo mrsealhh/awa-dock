@@ -114,6 +114,7 @@ public sealed partial class AppStore
         bool wasActive = ActiveChatId.Value == id || Dock.Value.ActiveId == s.WindowId;
 
         Stop(s);
+        ClearQueuedMessages(s);
         CancelPendingPermissions(s);
         CloseDetachedSession(id);
         ForgetActiveSession(id);
@@ -214,6 +215,7 @@ public sealed partial class AppStore
         if (s.Archived.Value) return false;
         int idx = SessionIndex(id);
         bool wasActive = ActiveChatId.Value == id || Dock.Value.ActiveId == s.WindowId;
+        ClearQueuedMessages(s);
         s.Archived.Value = true;
         CloseDetachedSession(id);
         ForgetActiveSession(id);

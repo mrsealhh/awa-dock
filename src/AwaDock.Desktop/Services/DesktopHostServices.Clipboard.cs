@@ -10,8 +10,24 @@ using AwAUI.Platform;
 
 namespace AwaDock.Desktop.Services;
 
-public sealed partial class DesktopHostServices : IWorkspaceClipboardHost
+public sealed partial class DesktopHostServices : IWorkspaceClipboardHost, ITextClipboardHost
 {
+    public async Task<bool> SetTextAsync(string text)
+    {
+        var platform = _platform;
+        if (platform is null) return false;
+        try
+        {
+            Clipboard? clipboard = platform.Clipboard;
+            if (clipboard is null || !clipboard.IsSupported) return false;
+            return await clipboard.SetTextAsync(text ?? string.Empty).ConfigureAwait(true);
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
     public async Task<WorkspaceClipboardResult> CopyWorkspaceImageAsync(string workspace, string relativePath, byte[] imageBytes, string contentType, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();

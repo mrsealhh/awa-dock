@@ -46,6 +46,37 @@ public enum TerminalConnectionState
 /// <summary>命令面板快速打开中的一条文件候选。</summary>
 public sealed record QuickOpenItem(string Path, string Name, string Dir, bool Recent, bool Open, int Score);
 
+/// <summary>等待当前回合结束后自动发送的一条排队消息。</summary>
+public sealed record QueuedMessage(string Id, string Text);
+
+/// <summary>跨会话 @ 提及的目标会话候选（Running 优先排序）。</summary>
+public sealed record SessionMentionCandidate(
+    string SessionId,
+    string Title,
+    string Project,
+    string Workspace,
+    string BackendLabel,
+    SessionStatus Status,
+    bool Running,
+    int QueuedCount);
+
+/// <summary>跨会话发送结果状态。</summary>
+public enum CrossSessionSendStatus
+{
+    Sent,
+    Queued,
+    Missing,
+    Archived,
+    Empty,
+}
+
+/// <summary>向指定会话发送消息的结果；Queued 表示目标正在运行、消息已进入其队列。</summary>
+public sealed record CrossSessionSendResult(CrossSessionSendStatus Status, string SessionId, string Title, string Text)
+{
+    public bool Ok => Status is CrossSessionSendStatus.Sent or CrossSessionSendStatus.Queued;
+    public bool Queued => Status == CrossSessionSendStatus.Queued;
+}
+
 /// <summary>文件预览定位目标（由内容搜索 / 快速打开写入，FilesPanel 用于高亮目标行）。</summary>
 public sealed record FileLocationTarget(string Path, int Line, int Column);
 
@@ -82,6 +113,9 @@ public sealed class ChatSession
     public State<IReadOnlyList<PendingPermission>> PendingPermissions { get; } = new(Array.Empty<PendingPermission>());
     public State<IReadOnlyList<AcpConfigOption>> ConfigOptions { get; } = new(Array.Empty<AcpConfigOption>());
     public State<IReadOnlyList<AcpAvailableCommand>> Commands { get; } = new(Array.Empty<AcpAvailableCommand>());
+    /// <summary>等待当前回合结束后按 FIFO 自动发送的消息队列（不持久化）。</summary>
+    public State<IReadOnlyList<QueuedMessage>> QueuedMessages { get; } = new(Array.Empty<QueuedMessage>());
+    internal readonly object QueueLock = new();
     public string ExternalSessionId { get; set; } = string.Empty;
     /// <summary>最近一次用户提示（用于失败 / 中断后的重试；仅本地持久化，不写入日志或诊断包）。</summary>
     public string LastPrompt { get; set; } = string.Empty;

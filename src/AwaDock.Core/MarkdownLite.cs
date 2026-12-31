@@ -5,7 +5,7 @@ using System.Text;
 
 namespace AwaDock.Core;
 
-public sealed record MdSpan(string Text, bool Bold = false, bool Code = false, bool Italic = false);
+public sealed record MdSpan(string Text, bool Bold = false, bool Code = false, bool Italic = false, string Link = "");
 
 public enum MdBlockKind
 {
@@ -192,7 +192,7 @@ public static class MarkdownLite
         return s.Split('|').Select(x => x.Trim()).ToList();
     }
 
-    /// <summary>解析行内样式：**粗体**、*斜体*、`代码`、[链接](url)。</summary>
+    /// <summary>解析行内样式：**粗体**、*斜体*、`代码`、[链接](url) 与裸 http(s) / mailto 链接。</summary>
     public static IReadOnlyList<MdSpan> ParseInline(string? text)
     {
         var spans = new List<MdSpan>();
@@ -208,6 +208,20 @@ public static class MarkdownLite
         while (i < text.Length)
         {
             char c = text[i];
+            if ((c is 'h' or 'H') && ChatLinkExtractor.TryMatchHttpUrl(text, i, out var url, out var urlEnd))
+            {
+                Flush();
+                spans.Add(new MdSpan(url, Link: url));
+                i = urlEnd;
+                continue;
+            }
+            if ((c is 'm' or 'M') && ChatLinkExtractor.TryMatchMailto(text, i, out var mail, out var mailEnd))
+            {
+                Flush();
+                spans.Add(new MdSpan(mail, Link: mail));
+                i = mailEnd;
+                continue;
+            }
             if (c == '`')
             {
                 int end = text.IndexOf('`', i + 1);
@@ -239,7 +253,7 @@ public static class MarkdownLite
                     if (end > close)
                     {
                         Flush();
-                        spans.Add(new MdSpan(text[(i + 1)..close], Bold: true));
+                        spans.Add(new MdSpan(text[(i + 1)..close], Bold: true, Link: text[(close + 2)..end].Trim()));
                         i = end + 1;
                         continue;
                     }

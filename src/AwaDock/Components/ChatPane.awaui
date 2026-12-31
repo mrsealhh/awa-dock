@@ -1,7 +1,7 @@
 @namespace AwaDock.Components
 @using AwaDock.Core
 
-<div class="@PaneClass()" tabindex="-1" @onkeydown="OnPaneKeyDown">
+<div @ref="_paneRef" class="@PaneClass()" tabindex="-1" @onkeydown="OnPaneKeyDown">
     <div class="chat-meta">
         <span class="chat-meta-item"><AppIcon Name="folder" Class="ic-xs" /><text>@ShortWs()</text></span>
         <span class="chat-meta-sep"></span>
@@ -96,7 +96,7 @@
             {
                 @if (item.Kind == ItemKind.User)
                 {
-                    <div @key="item.Id" class="msg msg-user">
+                    <div @key="item.Id" class="msg msg-user" @onpointerdown="e => OnMessagePointerDown(e, item.Id, item.Text)">
                         <div class="msg-fork" role="button" tabindex="0" title="@Store.T("chat.fork.item.title")" aria-label="@Store.T("chat.fork.item.aria")" @onclick="e => OnForkAt(e, item.Id)">
                             <AppIcon Name="git-branch" Class="ic-xs" />
                         </div>
@@ -106,7 +106,7 @@
                 }
                 else if (item.Kind == ItemKind.Assistant)
                 {
-                    <div @key="item.Id" class="msg msg-assistant">
+                    <div @key="item.Id" class="msg msg-assistant" @onpointerdown="e => OnMessagePointerDown(e, item.Id, item.Text)">
                         <div class="msg-avatar agent"><AppIcon Name="sparkles" Class="ic-sm" /></div>
                         <div class="msg-body">
                             <div class="msg-role">
@@ -115,14 +115,14 @@
                                     <AppIcon Name="git-branch" Class="ic-xs" />
                                 </div>
                             </div>
-                            <MarkdownView Text="@item.Text" />
+                            <MarkdownView Text="@item.Text" OpenLink="OpenLink" />
                         </div>
                     </div>
                 }
                 else if (item.Kind == ItemKind.Thinking)
                 {
                     bool thinkingExpanded = IsThinkingExpanded(item.Id);
-                    <div @key="item.Id" class="@ThinkingClass(item)">
+                    <div @key="item.Id" class="@ThinkingClass(item)" @onpointerdown="e => OnMessagePointerDown(e, item.Id, item.Text)">
                         <div class="@("msg-thinking-head msg-thinking-toggle" + (thinkingExpanded ? " is-expanded" : " is-collapsed"))" role="button" tabindex="0" title="@ThinkingToggleTitle(item)" aria-label="@ThinkingToggleTitle(item)" aria-expanded="@(thinkingExpanded ? "true" : "false")" @onclick="() => ToggleThinking(item.Id)">
                             <AppIcon Name="bulb" Class="ic-xs" />
                             <text>@Store.T("chat.thinking")</text>
@@ -139,7 +139,7 @@
                 else if (item.Kind == ItemKind.Tool)
                 {
                     bool toolExpanded = IsToolCardExpanded(item.Id);
-                    <div @key="item.Id" class="@ToolCardClass(item)">
+                    <div @key="item.Id" class="@ToolCardClass(item)" @onpointerdown="e => OnMessagePointerDown(e, item.Id, ToolMessageText(item))">
                         <div class="@("tool-head tool-card-toggle" + (toolExpanded ? " is-expanded" : " is-collapsed"))" role="button" tabindex="0" title="@ToolCardToggleTitle(item)" aria-label="@ToolCardToggleTitle(item)" aria-expanded="@(toolExpanded ? "true" : "false")" @onclick="() => ToggleToolCard(item.Id)">
                             <span class="@("tool-ico " + ToolTone(item.Tool))"><AppIcon Name="@ToolIcon(item.Tool)" Class="ic-sm" /></span>
                             <span class="tool-label">@ToolLabel(item.Tool)</span>
@@ -242,7 +242,7 @@
                 }
                 else if (item.Kind == ItemKind.Subagent)
                 {
-                    <div @key="item.Id" class="subagent-card">
+                    <div @key="item.Id" class="subagent-card" @onpointerdown="e => OnMessagePointerDown(e, item.Id, SubagentMessageText(item))">
                         <div class="subagent-head">
                             <span class="subagent-ico"><AppIcon Name="bot" Class="ic-sm" /></span>
                             <div class="subagent-title-wrap">
@@ -278,14 +278,14 @@
                 }
                 else if (item.Kind == ItemKind.Error)
                 {
-                    <div @key="item.Id" class="msg-error">
+                    <div @key="item.Id" class="msg-error" @onpointerdown="e => OnMessagePointerDown(e, item.Id, item.Text)">
                         <AppIcon Name="alert" Class="ic-sm" />
                         <text class="msg-error-text">@item.Text</text>
                     </div>
                 }
                 else
                 {
-                    <div @key="item.Id" class="msg-notice">
+                    <div @key="item.Id" class="msg-notice" @onpointerdown="e => OnMessagePointerDown(e, item.Id, item.Text)">
                         <AppIcon Name="info" Class="ic-xs" />
                         <text>@item.Text</text>
                     </div>
@@ -460,6 +460,61 @@
                 </div>
             </div>
         }
+        @if (MentionTarget() is { } targetSession)
+        {
+            <div class="composer-mention-row">
+                <text class="composer-mention-label">@Store.T("chat.mention.target.label")</text>
+                <div class="composer-mention-chip" title="@Store.T("chat.mention.chip.title")">
+                    <AppIcon Name="send" Class="ic-xs" />
+                    <text class="composer-mention-chip-text">@("@" + MentionTargetTitle(targetSession))</text>
+                    <div class="composer-mention-cancel" role="button" tabindex="0" title="@Store.T("chat.mention.chip.remove")" aria-label="@Store.T("chat.mention.chip.remove")" @onclick="ClearMentionTarget">
+                        <AppIcon Name="x" Class="ic-xs" />
+                    </div>
+                </div>
+            </div>
+        }
+        @if (MentionOverlayVisible())
+        {
+            <div class="mention-suggest" role="listbox" aria-label="@Store.T("chat.mention.title")">
+                <div class="mention-suggest-head">
+                    <text class="mention-suggest-title">@Store.T("chat.mention.title")</text>
+                    <span class="mention-suggest-count"><text>@Store.FormatT("chat.mention.count", MentionRows().Count)</text></span>
+                </div>
+                <div class="mention-suggest-list">
+                    @if (MentionRows().Count == 0)
+                    {
+                        <div class="mention-empty" role="status">
+                            <AppIcon Name="bot" Class="ic-sm" />
+                            <text>@Store.T("chat.mention.empty")</text>
+                        </div>
+                    }
+                    else
+                    {
+                        @foreach (var row in MentionRows())
+                        {
+                            <div @key="row.Candidate.SessionId" class="@MentionRowClass(row)" role="option" tabindex="0" aria-selected="@(row.Selected ? "true" : "false")" title="@MentionRowTitle(row.Candidate)" @onclick="() => PickMentionCandidate(row.Candidate)">
+                                <span class="@MentionDotClass(row.Candidate)"></span>
+                                <div class="mention-row-copy">
+                                    <div class="mention-row-top">
+                                        <text class="mention-row-title">@row.Candidate.Title</text>
+                                        <span class="mention-row-status"><text>@MentionStatusText(row.Candidate)</text></span>
+                                    </div>
+                                    <div class="mention-row-meta">
+                                        <text class="mention-row-project">@MentionProject(row.Candidate)</text>
+                                        <text class="mention-row-sep">·</text>
+                                        <text class="mention-row-backend">@row.Candidate.BackendLabel</text>
+                                        @if (row.Candidate.QueuedCount > 0)
+                                        {
+                                            <text class="mention-row-queue">@Store.FormatT("chat.queue.title", row.Candidate.QueuedCount)</text>
+                                        }
+                                    </div>
+                                </div>
+                            </div>
+                        }
+                    }
+                </div>
+            </div>
+        }
         @if (SlashSuggestionRows() is { Count: > 0 } rows)
         {
             <div class="cmd-suggest">
@@ -507,8 +562,32 @@
                 </div>
             </div>
         }
+        @if (Session.QueuedMessages.Value.Count > 0)
+        {
+            <div class="chat-queue" role="status" aria-label="@Store.T("chat.queue.aria")">
+                <div class="chat-queue-head">
+                    <AppIcon Name="clock" Class="ic-xs" />
+                    <text class="chat-queue-title">@Store.FormatT("chat.queue.title", Session.QueuedMessages.Value.Count)</text>
+                    <span class="chat-queue-grow"></span>
+                    <div class="chat-queue-clear" role="button" tabindex="0" title="@Store.T("chat.queue.clear.title")" aria-label="@Store.T("chat.queue.clear.title")" @onclick="ClearQueue">
+                        <text>@Store.T("chat.queue.clear")</text>
+                    </div>
+                </div>
+                <div class="chat-queue-list">
+                    @foreach (var q in Session.QueuedMessages.Value)
+                    {
+                        <div @key="q.Id" class="chat-queue-item">
+                            <text class="chat-queue-text" title="@q.Text">@QueuePreview(q.Text)</text>
+                            <div class="chat-queue-remove" role="button" tabindex="0" title="@Store.T("chat.queue.remove.title")" aria-label="@Store.FormatT("chat.queue.remove.aria", QueuePreview(q.Text))" @onclick="() => RemoveQueued(q.Id)">
+                                <AppIcon Name="x" Class="ic-xs" />
+                            </div>
+                        </div>
+                    }
+                </div>
+            </div>
+        }
         <div class="composer-box">
-            <textarea class="composer-text" value="@_draft.Value" @oninput="OnDraftInput" @onkeydown="OnKeyDown" placeholder="@Placeholder()"></textarea>
+            <textarea @ref="_composerRef" class="composer-text" value="@_draft.Value" @oninput="OnDraftInput" @onkeydown="OnKeyDown" placeholder="@Placeholder()"></textarea>
             <div class="composer-bar">
                 <div class="composer-backend" role="button" tabindex="0" title="@Store.T("chat.backend.switch.title")" @onclick="() => Store.SwitchSessionBackend(Session)">
                     <span class="@("composer-dot " + BackendTone(Session.BackendId))"></span>
@@ -519,25 +598,81 @@
                 <div class="@("composer-slash-btn" + (SlashActive() ? " is-on" : ""))" role="button" tabindex="0" title="@Store.T("chat.slash.insert.title")" @onclick="OpenCommands">
                     <text>/</text>
                 </div>
+                <div class="@("composer-mention-btn" + (MentionOverlayVisible() ? " is-on" : ""))" role="button" tabindex="0" title="@Store.T("chat.mention.insert.title")" aria-label="@Store.T("chat.mention.insert.title")" @onclick="OpenMention">
+                    <text>@@</text>
+                </div>
                 <span class="composer-grow"></span>
-                <text class="composer-hint">@Store.T("chat.hint")</text>
+                <text class="composer-hint">@HintText()</text>
                 @if (Session.Status.Value == SessionStatus.Running)
                 {
                     <div class="composer-stop" role="button" tabindex="0" title="@Store.T("chat.stop.title")" @onclick="() => Store.Stop(Session)">
-                        <AppIcon Name="stop" Class="ic-sm" />
+                        <AppIcon Name="stop" class="ic-sm" />
                         <text>@Store.T("chat.stop")</text>
                     </div>
                 }
-                else
-                {
-                    <div class="@SendButtonClass()" role="button" tabindex="0" title="@Store.T("chat.send.title")" @onclick="SendDraft">
-                        <AppIcon Name="send" Class="ic-sm" />
-                        <text>@Store.T("chat.send")</text>
-                    </div>
-                }
+                <div class="@SendButtonClass()" role="button" tabindex="0" title="@SendTitle()" aria-label="@Store.T("chat.send")" aria-disabled="@SendAriaDisabled()" @onclick="SendDraft">
+                    <AppIcon Name="send" Class="ic-sm" />
+                    <text>@Store.T("chat.send")</text>
+                </div>
             </div>
         </div>
     </div>
+
+    @if (_contextMenuOpen.Value)
+    {
+        <div class="chat-context-menu" style="@ContextMenuStyle()" role="menu" aria-label="@Store.T("chat.menu.aria")" @onpointerdown="e => e.StopPropagation()">
+            @if (CtxHasSelection())
+            {
+                <div class="chat-context-item chat-context-copy-selection" role="menuitem" tabindex="0" @onclick="MenuCopySelection">
+                    <AppIcon Name="files" Class="ic-xs" />
+                    <text class="chat-context-label">@Store.T("chat.menu.copySelection")</text>
+                </div>
+            }
+            @if (CtxHasLink())
+            {
+                <div class="chat-context-item chat-context-copy-link" role="menuitem" tabindex="0" title="@CtxLink()" @onclick="MenuCopyLink">
+                    <AppIcon Name="globe" Class="ic-xs" />
+                    <text class="chat-context-label">@Store.T("chat.menu.copyLink")</text>
+                </div>
+                @if (CtxLinkOpenable())
+                {
+                    <div class="chat-context-item chat-context-open-link" role="menuitem" tabindex="0" title="@CtxLink()" @onclick="MenuOpenLink">
+                        <AppIcon Name="external" Class="ic-xs" />
+                        <text class="chat-context-label">@Store.T("chat.menu.openLink")</text>
+                    </div>
+                }
+            }
+            @if (CtxHasCode())
+            {
+                <div class="chat-context-item chat-context-copy-code" role="menuitem" tabindex="0" @onclick="MenuCopyCode">
+                    <AppIcon Name="code" Class="ic-xs" />
+                    <text class="chat-context-label">@Store.T("chat.menu.copyCode")</text>
+                </div>
+            }
+            <div class="chat-context-item chat-context-copy-message" role="menuitem" tabindex="0" @onclick="MenuCopyMessage">
+                <AppIcon Name="file-text" Class="ic-xs" />
+                <text class="chat-context-label">@Store.T("chat.menu.copyMessage")</text>
+            </div>
+            @if (CtxAddresses().Count > 0)
+            {
+                <div class="chat-context-sep"></div>
+                <div class="chat-context-head"><text>@Store.FormatT("chat.menu.links", CtxAddresses().Count)</text></div>
+                @foreach (var addr in CtxAddresses())
+                {
+                    <div @key="@("addr:" + addr.Value)" class="@CtxAddressClass(addr)" role="menuitem" tabindex="0" title="@Store.FormatT("chat.menu.copyAddress.title", addr.Value)" @onclick="() => MenuCopyAddress(addr.Value)">
+                        <span class="chat-context-address-kind"><AppIcon Name="@CtxAddressIcon(addr)" Class="ic-xs" /></span>
+                        <text class="chat-context-address-text">@CtxTruncate(addr.Value)</text>
+                        @if (addr.CanOpen)
+                        {
+                            <span class="chat-context-address-open" role="button" tabindex="0" title="@Store.FormatT("chat.menu.openAddress.title", addr.Value)" aria-label="@Store.FormatT("chat.menu.openAddress.title", addr.Value)" @onclick="e => MenuOpenAddress(e, addr.Value)">
+                                <AppIcon Name="arrow-up-right" Class="ic-xs" />
+                            </span>
+                        }
+                    </div>
+                }
+            }
+        </div>
+    }
 </div>
 
 @code {
@@ -554,6 +689,20 @@
     readonly HashSet<string> _expandedToolCards = new(StringComparer.Ordinal);
     readonly HashSet<string> _expandedThinking = new(StringComparer.Ordinal);
     readonly State<bool> _subagentDrawerOpen = new(false);
+    readonly State<string> _mentionTargetId = new(string.Empty);
+    readonly State<int> _mentionMove = new(-1);
+    readonly State<bool> _mentionClosed = new(false);
+    readonly Ref<Element> _paneRef = new();
+    readonly Ref<Element> _composerRef = new();
+    readonly State<bool> _contextMenuOpen = new(false);
+    readonly List<LinkAddress> _ctxAddresses = new();
+    string _ctxText = string.Empty;
+    string _ctxSelection = string.Empty;
+    string _ctxLink = string.Empty;
+    string _ctxCode = string.Empty;
+    double _ctxLeft;
+    double _ctxTop;
+    UIRoot? _previewRoot;
     IDisposable? _itemsSub;
     int _seenCount = -1;
     int _visibleLimit = ChatViewWindow.DefaultVisibleItems;
@@ -567,12 +716,15 @@
         base.OnMount();
         EnsureWindowState();
         SubscribeItems();
+        AttachPreviewListeners();
         Root?.RequestAfterLayout(ScrollToEnd);
         if (Store.SupportsTimeTravel) _ = Store.EnsureSnapshotsLoadedAsync(Session);
     }
 
     protected override void OnUnmount()
     {
+        DetachPreviewListeners();
+        CloseContextMenu();
         _itemsSub?.Dispose();
         _itemsSub = null;
         _expandedTools.Clear();
@@ -581,6 +733,29 @@
         _subagentDrawerOpen.Value = false;
         _subagentDrawerSessionId = string.Empty;
         base.OnUnmount();
+    }
+
+    void AttachPreviewListeners()
+    {
+        var root = Root;
+        if (root is null || ReferenceEquals(root, _previewRoot)) return;
+        DetachPreviewListeners();
+        _previewRoot = root;
+        root.Input.PreviewPointerDown += OnPreviewPointerDown;
+        root.Input.PreviewKeyDown += OnPreviewKeyDown;
+    }
+
+    void DetachPreviewListeners()
+    {
+        var root = _previewRoot;
+        _previewRoot = null;
+        if (root is null) return;
+        try
+        {
+            root.Input.PreviewPointerDown -= OnPreviewPointerDown;
+            root.Input.PreviewKeyDown -= OnPreviewKeyDown;
+        }
+        catch { }
     }
 
     void SubscribeItems()
@@ -827,9 +1002,30 @@
         if (e.IsComposing) return;
         if (e.PhysicalKey == PhysicalKey.Escape || e.Key is "Escape" or "Esc")
         {
-            if (!IsSubagentDrawerOpen()) return;
-            CloseSubagentDrawer();
-            e.PreventDefault();
+            if (_contextMenuOpen.Value)
+            {
+                CloseContextMenu();
+                e.PreventDefault();
+                return;
+            }
+            if (MentionOverlayVisible())
+            {
+                CloseMentionSuggestion();
+                e.PreventDefault();
+                return;
+            }
+            if (IsSubagentDrawerOpen())
+            {
+                CloseSubagentDrawer();
+                e.PreventDefault();
+                return;
+            }
+            if (!_suggestClosed.Value && SlashSuggestionRows().Count > 0)
+            {
+                _suggestClosed.Value = true;
+                _suggestMove.Value = -1;
+                e.PreventDefault();
+            }
         }
     }
 
@@ -887,7 +1083,6 @@
 
     void UseSuggestion(string text)
     {
-        if (Session.Status.Value == SessionStatus.Running) return;
         Store.Send(Session, text);
     }
 
@@ -904,6 +1099,16 @@
             ? Store.T("chat.placeholder.demo")
             : Store.FormatT("chat.placeholder.local", Session.BackendLabel.Value);
     }
+
+    string HintText() => Session.Status.Value == SessionStatus.Running
+        ? Store.T("chat.hint.running")
+        : Store.T("chat.hint");
+
+    string SendTitle() => Session.Status.Value == SessionStatus.Running
+        ? Store.T("chat.send.queue.title")
+        : Store.T("chat.send.title");
+
+    string SendAriaDisabled() => string.IsNullOrWhiteSpace(_draft.Value) ? "true" : "false";
 
     string ShortWs()
     {
@@ -1062,7 +1267,7 @@
         _ => "bd-violet",
     };
 
-    string SendButtonClass() => string.IsNullOrWhiteSpace(_draft.Value) || Session.Status.Value == SessionStatus.Running
+    string SendButtonClass() => string.IsNullOrWhiteSpace(_draft.Value)
         ? "composer-send composer-send-idle"
         : "composer-send";
 
@@ -1161,16 +1366,196 @@
         return -1;
     }
 
+    // ---------------------------------------------------------------- @ 跨会话提及 / 队列 / 复制菜单（v3.1）
+
+    sealed record MentionRow(int Index, SessionMentionCandidate Candidate, bool Selected);
+
+    bool TryGetMentionToken(out int start, out string query)
+    {
+        start = -1;
+        query = string.Empty;
+        string d = _draft.Value ?? string.Empty;
+        if (d.Length == 0) return false;
+        int idx = -1;
+        for (int i = d.Length - 1; i >= 0; i--)
+        {
+            char c = d[i];
+            if (char.IsWhiteSpace(c)) break;
+            if (c == '@') { idx = i; break; }
+        }
+        if (idx < 0) return false;
+        if (idx > 0)
+        {
+            char prev = d[idx - 1];
+            if (!char.IsWhiteSpace(prev) && prev != '(' && prev != '（' && prev != '[') return false;
+        }
+        start = idx;
+        query = d[(idx + 1)..];
+        return true;
+    }
+
+    bool MentionTokenActive() => TryGetMentionToken(out _, out _);
+
+    bool MentionOverlayVisible() => !_mentionClosed.Value && MentionTokenActive();
+
+    IReadOnlyList<MentionRow> MentionRows()
+    {
+        if (!MentionOverlayVisible()) return Array.Empty<MentionRow>();
+        TryGetMentionToken(out _, out string query);
+        var candidates = Store.SessionMentionCandidates(Session.Id, query);
+        var rows = new List<MentionRow>(candidates.Count);
+        int selected = candidates.Count == 0 ? -1 : Math.Clamp(_mentionMove.Value, 0, candidates.Count - 1);
+        for (int i = 0; i < candidates.Count; i++)
+            rows.Add(new MentionRow(i, candidates[i], i == selected));
+        return rows;
+    }
+
+    string MentionRowClass(MentionRow row)
+    {
+        string cls = "mention-row";
+        if (row.Candidate.Running) cls += " is-running";
+        if (row.Selected) cls += " is-selected";
+        return cls;
+    }
+
+    string MentionDotClass(SessionMentionCandidate c) =>
+        "mention-dot " + (c.Running ? "is-running" : c.Status switch
+        {
+            SessionStatus.Error => "is-error",
+            SessionStatus.Idle => "is-idle",
+            SessionStatus.Running => "is-running",
+            _ => "is-done",
+        });
+
+    string MentionStatusText(SessionMentionCandidate c) => c.Status switch
+    {
+        SessionStatus.Running => Store.T("chat.status.running"),
+        SessionStatus.Error => Store.T("chat.status.error"),
+        SessionStatus.Idle => Store.T("chat.status.idle"),
+        _ => Store.T("chat.status.done"),
+    };
+
+    string MentionProject(SessionMentionCandidate c) =>
+        string.IsNullOrWhiteSpace(c.Project) ? Store.T("chat.ws.none") : c.Project;
+
+    string MentionRowTitle(SessionMentionCandidate c) =>
+        c.Title + " · " + MentionProject(c) + " · " + c.BackendLabel + " · " + MentionStatusText(c);
+
+    void OpenMention()
+    {
+        _openConfigId.Value = string.Empty;
+        _mentionClosed.Value = false;
+        string d = _draft.Value ?? string.Empty;
+        if (!TryGetMentionToken(out _, out _))
+        {
+            _draft.Value = d.Length == 0 || char.IsWhiteSpace(d[^1]) ? d + "@" : d + " @";
+        }
+        _mentionMove.Value = 0;
+        FocusComposer();
+        Root?.RequestAfterLayout(FocusComposer);
+    }
+
+    void FocusComposer()
+    {
+        if (_composerRef.Current is not { } el) return;
+        try { Root?.FocusManager.Focus(el, new FocusOptions { Origin = FocusOrigin.Programmatic }); } catch { }
+    }
+
+    void CloseMentionSuggestion()
+    {
+        _mentionClosed.Value = true;
+        _mentionMove.Value = -1;
+    }
+
+    void PickMentionCandidate(SessionMentionCandidate candidate)
+    {
+        if (string.IsNullOrEmpty(candidate.SessionId)) return;
+        if (TryGetMentionToken(out int start, out _))
+        {
+            string d = _draft.Value ?? string.Empty;
+            if (start >= 0 && start < d.Length) _draft.Value = d.Remove(start, d.Length - start);
+        }
+        _mentionTargetId.Value = candidate.SessionId;
+        _mentionClosed.Value = false;
+        _mentionMove.Value = -1;
+        FocusComposer();
+        Root?.RequestAfterLayout(FocusComposer);
+    }
+
+    bool MoveMention(int delta)
+    {
+        var rows = MentionRows();
+        if (rows.Count == 0) return false;
+        int cur = Math.Clamp(_mentionMove.Value, 0, rows.Count - 1);
+        int next = (cur + delta + rows.Count) % rows.Count;
+        _mentionMove.Value = next;
+        return true;
+    }
+
+    bool ConfirmMention()
+    {
+        var rows = MentionRows();
+        if (rows.Count == 0) return false;
+        int idx = Math.Clamp(_mentionMove.Value, 0, rows.Count - 1);
+        _mentionMove.Value = -1;
+        PickMentionCandidate(rows[idx].Candidate);
+        return true;
+    }
+
+    ChatSession? MentionTarget()
+    {
+        string id = _mentionTargetId.Value;
+        if (string.IsNullOrEmpty(id)) return null;
+        return Store.Session(id);
+    }
+
+    string MentionTargetTitle(ChatSession s) =>
+        string.IsNullOrWhiteSpace(s.Title.Value) ? "新会话" : s.Title.Value;
+
+    void ClearMentionTarget()
+    {
+        _mentionTargetId.Value = string.Empty;
+    }
+
+    string QueuePreview(string text)
+    {
+        var sb = new StringBuilder();
+        bool space = false;
+        foreach (char c in text ?? string.Empty)
+        {
+            if (char.IsWhiteSpace(c))
+            {
+                space = sb.Length > 0;
+                continue;
+            }
+            if (space) { sb.Append(' '); space = false; }
+            sb.Append(c);
+        }
+        string one = sb.ToString();
+        return one.Length <= 56 ? one : one[..55] + "…";
+    }
+
+    void RemoveQueued(string id)
+    {
+        Store.RemoveQueuedMessage(Session, id);
+    }
+
+    void ClearQueue()
+    {
+        Store.ClearQueuedMessages(Session);
+    }
+
     bool SlashActive()
     {
         string d = _draft.Value ?? string.Empty;
+        if (MentionTokenActive()) return false;
         if (!d.StartsWith('/') || _suggestClosed.Value) return false;
         return FirstWhitespace(d, 1) < 0 || SlashSuggestionRows().Count > 0;
     }
 
     IReadOnlyList<SlashSuggestionRow> SlashSuggestionRows()
     {
-        if (_suggestClosed.Value) return Array.Empty<SlashSuggestionRow>();
+        if (_suggestClosed.Value || MentionTokenActive()) return Array.Empty<SlashSuggestionRow>();
         string d = _draft.Value ?? string.Empty;
         if (!d.StartsWith('/')) return Array.Empty<SlashSuggestionRow>();
         int ws = FirstWhitespace(d, 1);
@@ -1315,6 +1700,8 @@
         _openConfigId.Value = string.Empty;
         _suggestClosed.Value = false;
         _suggestMove.Value = -1;
+        _mentionClosed.Value = false;
+        _mentionMove.Value = -1;
         string d = _draft.Value ?? string.Empty;
         if (d.Trim().Length == 0) _draft.Value = "/";
         else if (!d.StartsWith('/')) _draft.Value = "/" + d;
@@ -1358,12 +1745,15 @@
         {
             _justSent = false;
             _draft.Value = string.Empty;
+            _mentionMove.Value = -1;
             return;
         }
         string next = e.Value ?? string.Empty;
         _draft.Value = next;
         _suggestClosed.Value = false;
         _suggestMove.Value = -1;
+        _mentionClosed.Value = false;
+        _mentionMove.Value = MentionTokenActive() ? 0 : -1;
         if (next.StartsWith('/')) _openConfigId.Value = string.Empty;
     }
 
@@ -1372,6 +1762,18 @@
         if (e.IsComposing) return;
         if (e.Key is "Escape" or "Esc")
         {
+            if (_contextMenuOpen.Value)
+            {
+                CloseContextMenu();
+                e.PreventDefault();
+                return;
+            }
+            if (MentionOverlayVisible())
+            {
+                CloseMentionSuggestion();
+                e.PreventDefault();
+                return;
+            }
             if (IsSubagentDrawerOpen())
             {
                 CloseSubagentDrawer();
@@ -1388,17 +1790,29 @@
         }
         if (e.Key == "ArrowDown" || e.PhysicalKey == PhysicalKey.ArrowDown)
         {
+            if (MentionOverlayVisible() && MoveMention(1)) { e.PreventDefault(); return; }
             if (MoveSuggestion(1)) e.PreventDefault();
             return;
         }
         if (e.Key == "ArrowUp" || e.PhysicalKey == PhysicalKey.ArrowUp)
         {
+            if (MentionOverlayVisible() && MoveMention(-1)) { e.PreventDefault(); return; }
             if (MoveSuggestion(-1)) e.PreventDefault();
             return;
         }
         if (e.Key != "Enter") return;
         if ((e.Modifiers & KeyModifiers.Shift) != 0) return;
         if ((e.Modifiers & KeyModifiers.Control) != 0) return;
+        if (MentionOverlayVisible())
+        {
+            if (MentionRows().Count > 0)
+            {
+                e.PreventDefault();
+                ConfirmMention();
+                return;
+            }
+            CloseMentionSuggestion();
+        }
         if (_suggestMove.Value >= 0)
         {
             var rows = SlashSuggestionRows();
@@ -1418,13 +1832,39 @@
     {
         string text = _draft.Value.Trim();
         if (text.Length == 0) return;
-        var parsed = SlashCommands.Parse(text);
-        if (Session.Status.Value == SessionStatus.Running && !parsed.IsLocal) return;
+        string targetId = _mentionTargetId.Value;
+        if (!string.IsNullOrEmpty(targetId))
+        {
+            var result = Store.SendToSession(targetId, text);
+            if (!result.Ok)
+            {
+                if (result.Status is CrossSessionSendStatus.Missing or CrossSessionSendStatus.Archived)
+                    _mentionTargetId.Value = string.Empty;
+                return;
+            }
+            _justSent = true;
+            _draft.Value = string.Empty;
+            _mentionTargetId.Value = string.Empty;
+            _openConfigId.Value = string.Empty;
+            _suggestClosed.Value = false;
+            _suggestMove.Value = -1;
+            _mentionClosed.Value = false;
+            _mentionMove.Value = -1;
+            _seenCount = -1;
+            Root?.RequestAfterLayout(() =>
+            {
+                _justSent = false;
+                ScrollToEnd();
+            });
+            return;
+        }
         _justSent = true;
         _draft.Value = string.Empty;
         _openConfigId.Value = string.Empty;
         _suggestClosed.Value = false;
         _suggestMove.Value = -1;
+        _mentionClosed.Value = false;
+        _mentionMove.Value = -1;
         Store.Send(Session, text);
         _seenCount = -1;
         Root?.RequestAfterLayout(() =>
@@ -1516,6 +1956,293 @@
         cls += IsToolCardExpanded(item.Id) ? " is-expanded" : " is-collapsed";
         if (item.Status == ToolState.Running) cls += " is-running";
         return cls;
+    }
+
+    // ---------------------------------------------------------------- 右键复制菜单 / 链接 / 选中复制（v3.1）
+
+    string ToolMessageText(ChatItem item)
+    {
+        var parts = new List<string>();
+        if (!string.IsNullOrWhiteSpace(item.ToolTitle)) parts.Add(item.ToolTitle);
+        if (!string.IsNullOrWhiteSpace(item.Input) && !string.Equals(item.Input, item.ToolTitle, StringComparison.Ordinal))
+            parts.Add(item.Input);
+        if (!string.IsNullOrWhiteSpace(item.Output)) parts.Add(item.Output);
+        if (!string.IsNullOrWhiteSpace(item.Diff)) parts.Add(item.Diff);
+        return string.Join("\n", parts);
+    }
+
+    string SubagentMessageText(ChatItem item)
+    {
+        var parts = new List<string>();
+        if (!string.IsNullOrWhiteSpace(item.ToolTitle)) parts.Add(item.ToolTitle);
+        if (!string.IsNullOrWhiteSpace(item.Input)) parts.Add(item.Input);
+        if (!string.IsNullOrWhiteSpace(item.Output)) parts.Add(item.Output);
+        return string.Join("\n", parts);
+    }
+
+    void OnMessagePointerDown(PointerEvent e, string itemId, string text)
+    {
+        if ((e.Button & PointerButtons.Right) == 0) return;
+        e.PreventDefault();
+        e.StopPropagation();
+        OpenContextMenu(e, itemId, text);
+    }
+
+    static Element? FindAncestorWithClass(Element? target, string cls)
+    {
+        for (var cur = target; cur is not null; cur = cur.Parent)
+        {
+            if (cur.Classes.Contains(cls)) return cur;
+            if (cur.Classes.Contains("chat-pane") || cur.Classes.Contains("chat-context-menu")) break;
+        }
+        return null;
+    }
+
+    static Element? FindDescendantWithClass(Element root, string cls)
+    {
+        foreach (var child in root.ElementChildren)
+        {
+            if (child.Classes.Contains(cls)) return child;
+            var nested = FindDescendantWithClass(child, cls);
+            if (nested is not null) return nested;
+        }
+        return null;
+    }
+
+    static string FindAncestorLink(Element? target)
+    {
+        var link = FindAncestorWithClass(target, "md-link");
+        if (link is null) return string.Empty;
+        return (link.GetAttribute("title") ?? string.Empty).Trim();
+    }
+
+    static string FindAncestorCode(Element? target)
+    {
+        var pre = FindAncestorWithClass(target, "md-pre");
+        if (pre is not null) return pre.TextContent ?? string.Empty;
+        var code = FindAncestorWithClass(target, "md-code");
+        if (code is null) return string.Empty;
+        var nestedPre = FindDescendantWithClass(code, "md-pre");
+        return nestedPre?.TextContent ?? string.Empty;
+    }
+
+    static int IndexOfAddress(List<LinkAddress> list, string value)
+    {
+        for (int i = 0; i < list.Count; i++)
+        {
+            if (string.Equals(list[i].Value, value, StringComparison.OrdinalIgnoreCase)) return i;
+        }
+        return -1;
+    }
+
+    void OpenContextMenu(PointerEvent e, string itemId, string text)
+    {
+        string selection = string.Empty;
+        try { selection = Root?.Selection?.SelectedText ?? string.Empty; } catch { }
+        _ctxText = text ?? string.Empty;
+        _ctxSelection = selection;
+        _ctxLink = string.Empty;
+        _ctxCode = string.Empty;
+        _ctxAddresses.Clear();
+
+        Element? target = e.Target;
+        string targetLink = FindAncestorLink(target);
+        string code = FindAncestorCode(target);
+        if (!string.IsNullOrEmpty(targetLink)) _ctxLink = targetLink;
+        _ctxCode = code;
+
+        var extracted = ChatLinkExtractor.Extract(_ctxText);
+        for (int i = 0; i < extracted.Count; i++) _ctxAddresses.Add(extracted[i]);
+        if (_ctxLink.Length == 0 && _ctxAddresses.Count == 1 && _ctxAddresses[0].IsLink)
+            _ctxLink = _ctxAddresses[0].Value;
+
+        if (_ctxLink.Length > 0)
+        {
+            int idx = IndexOfAddress(_ctxAddresses, _ctxLink);
+            if (idx > 0)
+            {
+                var item = _ctxAddresses[idx];
+                _ctxAddresses.RemoveAt(idx);
+                _ctxAddresses.Insert(0, item);
+            }
+            else if (idx < 0)
+            {
+                var kind = ChatLinkExtractor.IsWebLink(_ctxLink) ? LinkAddressKind.Http
+                    : _ctxLink.StartsWith("mailto:", StringComparison.OrdinalIgnoreCase) ? LinkAddressKind.Mailto
+                    : LinkAddressKind.Path;
+                _ctxAddresses.Insert(0, new LinkAddress(_ctxLink, kind));
+            }
+        }
+
+        ComputeMenuPosition(e.Position.X, e.Position.Y);
+        _contextMenuOpen.Value = true;
+        Invalidate();
+    }
+
+    void ComputeMenuPosition(float pointerX, float pointerY)
+    {
+        double width = 280;
+        int actions = (CtxHasSelection() ? 1 : 0) + (CtxHasLink() ? 1 : 0) + (CtxLinkOpenable() ? 1 : 0)
+            + (CtxHasCode() ? 1 : 0) + 1;
+        double height = 16 + actions * 32 + (_ctxAddresses.Count > 0 ? 34 + Math.Min(_ctxAddresses.Count, 6) * 30 : 0);
+        double left = Math.Max(4, pointerX);
+        double top = Math.Max(4, pointerY);
+        var pane = _paneRef.Current;
+        if (pane is not null)
+        {
+            try
+            {
+                Rect rect = pane.GetBoundingClientRect();
+                if (rect.Width > 0 && rect.Height > 0)
+                {
+                    double localX = pointerX - rect.Left;
+                    double localY = pointerY - rect.Top;
+                    double maxX = Math.Max(4, rect.Width - width - 4);
+                    double maxY = Math.Max(4, rect.Height - height - 4);
+                    left = Math.Clamp(localX, 4, maxX);
+                    top = Math.Clamp(localY, 4, maxY);
+                }
+            }
+            catch { }
+        }
+        _ctxLeft = Math.Max(4, left);
+        _ctxTop = Math.Max(4, top);
+    }
+
+    void OnPreviewPointerDown(PointerEvent e)
+    {
+        if (!_contextMenuOpen.Value) return;
+        if (IsInsideContextMenu(e.Target)) return;
+        CloseContextMenu();
+    }
+
+    static bool IsInsideContextMenu(Element? target)
+    {
+        for (var cur = target; cur is not null; cur = cur.Parent)
+        {
+            if (cur.Classes.Contains("chat-context-menu")) return true;
+        }
+        return false;
+    }
+
+    void OnPreviewKeyDown(KeyEvent e)
+    {
+        if (e.IsComposing) return;
+        if (e.PhysicalKey == PhysicalKey.Escape || e.Key is "Escape" or "Esc")
+        {
+            if (!_contextMenuOpen.Value) return;
+            CloseContextMenu();
+            e.PreventDefault();
+        }
+    }
+
+    void CloseContextMenu()
+    {
+        if (!_contextMenuOpen.Value)
+        {
+            _ctxAddresses.Clear();
+            return;
+        }
+        _contextMenuOpen.Value = false;
+        _ctxText = string.Empty;
+        _ctxSelection = string.Empty;
+        _ctxLink = string.Empty;
+        _ctxCode = string.Empty;
+        _ctxAddresses.Clear();
+        Invalidate();
+    }
+
+    string ContextMenuStyle() =>
+        "left:" + _ctxLeft.ToString("0.#", CultureInfo.InvariantCulture) + "px;top:" +
+        _ctxTop.ToString("0.#", CultureInfo.InvariantCulture) + "px;";
+
+    bool CtxHasSelection() => _ctxSelection.Length > 0;
+    bool CtxHasLink() => _ctxLink.Length > 0;
+    bool CtxLinkOpenable() => ChatLinkExtractor.IsWebLink(_ctxLink);
+    bool CtxHasCode() => _ctxCode.Length > 0;
+    string CtxLink() => _ctxLink;
+    IReadOnlyList<LinkAddress> CtxAddresses() => _ctxAddresses;
+
+    string CtxAddressClass(LinkAddress addr) =>
+        "chat-context-item chat-context-address " + (addr.CanOpen ? "is-link" : "is-path");
+
+    string CtxAddressIcon(LinkAddress addr) => addr.Kind switch
+    {
+        LinkAddressKind.Http => "globe",
+        LinkAddressKind.Mailto => "send",
+        LinkAddressKind.WindowsPath or LinkAddressKind.UncPath => "folder",
+        _ => "file-text",
+    };
+
+    static string CtxTruncate(string value)
+    {
+        string v = value ?? string.Empty;
+        return v.Length <= 44 ? v : v[..43] + "…";
+    }
+
+    void CopyText(string? text)
+    {
+        if (string.IsNullOrEmpty(text)) return;
+        _ = Store.CopyTextAsync(text);
+    }
+
+    void MenuCopySelection()
+    {
+        string text = _ctxSelection;
+        try
+        {
+            string live = Root?.Selection?.SelectedText ?? string.Empty;
+            if (live.Length > 0) text = live;
+        }
+        catch { }
+        CloseContextMenu();
+        CopyText(text);
+    }
+
+    void MenuCopyLink()
+    {
+        string link = _ctxLink;
+        CloseContextMenu();
+        CopyText(link);
+    }
+
+    void MenuOpenLink()
+    {
+        string link = _ctxLink;
+        CloseContextMenu();
+        Store.OpenWebLink(link);
+    }
+
+    void MenuCopyCode()
+    {
+        string code = _ctxCode;
+        CloseContextMenu();
+        CopyText(code);
+    }
+
+    void MenuCopyMessage()
+    {
+        string text = _ctxText;
+        CloseContextMenu();
+        CopyText(text);
+    }
+
+    void MenuCopyAddress(string value)
+    {
+        CloseContextMenu();
+        CopyText(value);
+    }
+
+    void MenuOpenAddress(PointerEvent e, string value)
+    {
+        e.StopPropagation();
+        CloseContextMenu();
+        Store.OpenWebLink(value);
+    }
+
+    void OpenLink(string url)
+    {
+        Store.OpenWebLink(url);
     }
 
     void OnForkAt(PointerEvent e, string itemId)

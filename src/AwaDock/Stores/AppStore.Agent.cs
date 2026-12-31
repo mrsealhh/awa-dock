@@ -16,6 +16,7 @@ public sealed partial class AppStore
     readonly ConcurrentDictionary<string, long> _toolStarts = new();
     readonly ConcurrentDictionary<string, (ChatSession Session, PendingPermission Pending)> _pendingPermissions = new(StringComparer.Ordinal);
     int _permissionSeq;
+    int _queueSeq;
 
     /// <summary>无头测试可跳过演示脚本的等待时间。</summary>
     public bool SkipDemoDelay { get; set; }
@@ -86,6 +87,7 @@ public sealed partial class AppStore
 
     public void Send(ChatSession s, string raw)
     {
+        if (s is null) return;
         string text = (raw ?? string.Empty).Trim();
         if (text.Length == 0) return;
         // 本地斜杠命令必须在 Running 拦截与用户气泡/标题/回合逻辑之前处理，运行中是否允许由命令定义决定。
@@ -95,7 +97,48 @@ public sealed partial class AppStore
             _ = ExecuteLocalSlashCommandAsync(s, slash);
             return;
         }
-        if (s.Status.Value == SessionStatus.Running) return;
+        if (s.Status.Value == SessionStatus.Running)
+        {
+            EnqueueMessage(s, text);
+            // 若入队瞬间上一轮刚好结束，立即推进队列，避免消息滞留。
+            if (s.Status.Value != SessionStatus.Running) TryStartNextQueued(s);
+            ShowToast(T("chat.queue.added"), "ok");
+            return;
+        }
+        if (s.QueuedMessages.Value.Count > 0)
+        {
+            // 极少数竞态：上一轮已结束但队列尚未推进；先入队再尝试推进，保证 FIFO。
+            EnqueueMessage(s, text);
+            TryStartNextQueued(s);
+            ShowToast(T("chat.queue.added"), "ok");
+            return;
+        }
+        StartUserTurn(s, text);
+    }
+
+    /// <summary>把文本追加到会话的待发送队列（真正开始该轮时才追加用户气泡）。</summary>
+    public QueuedMessage EnqueueMessage(ChatSession s, string raw)
+    {
+        string text = (raw ?? string.Empty).Trim();
+        string id = "q" + Interlocked.Increment(ref _queueSeq).ToString(CultureInfo.InvariantCulture);
+        var msg = new QueuedMessage(id, text);
+        if (s is null || text.Length == 0) return msg;
+        lock (s.QueueLock)
+        {
+            s.QueuedMessages.Update(list =>
+            {
+                var next = new List<QueuedMessage>(list.Count + 1);
+                next.AddRange(list);
+                next.Add(msg);
+                return next;
+            });
+        }
+        return msg;
+    }
+
+    /// <summary>当前会话空闲时启动一轮新对话（追加用户气泡、更新标题 / LastPrompt 与恢复状态）。</summary>
+    void StartUserTurn(ChatSession s, string text)
+    {
         if (s.Title.Value is "新会话" or "")
         {
             string title = MakeTitle(text);
@@ -109,17 +152,159 @@ public sealed partial class AppStore
         s.LastPrompt = text;
         ClearRecoveryState(s);
         if (IsRealAgentSession(s)) s.Connection.Value = SessionConnectionState.Connecting;
-        AppendUser(s, text);
-        s.Cts?.Dispose();
-        var cts = new CancellationTokenSource();
-        s.Cts = cts;
-        s.Status.Value = SessionStatus.Running;
-        ScheduleSaveSessions();
-        _ = RunTurnAsync(s, text, cts);
+        StartTurn(s, text, appendUser: true);
+    }
+
+    /// <summary>删除队列中的一条消息；返回是否确实移除。</summary>
+    public bool RemoveQueuedMessage(ChatSession s, string id)
+    {
+        if (s is null || string.IsNullOrEmpty(id)) return false;
+        lock (s.QueueLock)
+        {
+            var list = s.QueuedMessages.Value;
+            int idx = -1;
+            for (int i = 0; i < list.Count; i++)
+            {
+                if (string.Equals(list[i].Id, id, StringComparison.Ordinal)) { idx = i; break; }
+            }
+            if (idx < 0) return false;
+            var next = new List<QueuedMessage>(list.Count - 1);
+            for (int i = 0; i < list.Count; i++)
+            {
+                if (i != idx) next.Add(list[i]);
+            }
+            s.QueuedMessages.Update(_ => next);
+            return true;
+        }
+    }
+
+    /// <summary>清空会话的待发送队列（停止 / 删除 / 归档 / Dispose 时调用）。</summary>
+    public void ClearQueuedMessages(ChatSession s)
+    {
+        if (s is null) return;
+        lock (s.QueueLock)
+        {
+            if (s.QueuedMessages.Value.Count == 0) return;
+            s.QueuedMessages.Update(_ => Array.Empty<QueuedMessage>());
+        }
+    }
+
+    /// <summary>若会话已空闲且队列非空，取队首启动下一轮；取消 / 删除 / 归档 / Dispose 后不会自动启动。</summary>
+    bool TryStartNextQueued(ChatSession s)
+    {
+        if (_disposed || s is null || s.Archived.Value) return false;
+        QueuedMessage? next;
+        lock (s.QueueLock)
+        {
+            if (s.Status.Value == SessionStatus.Running) return false;
+            if (Session(s.Id) is null) return false;
+            var list = s.QueuedMessages.Value;
+            if (list.Count == 0) return false;
+            next = list[0];
+            if (list.Count == 1)
+            {
+                s.QueuedMessages.Update(_ => Array.Empty<QueuedMessage>());
+            }
+            else
+            {
+                var rest = new List<QueuedMessage>(list.Count - 1);
+                for (int i = 1; i < list.Count; i++) rest.Add(list[i]);
+                s.QueuedMessages.Update(_ => rest);
+            }
+            // 在释放队列锁前标记为 Running，避免并发调用重复取同一条消息。
+            s.Status.Value = SessionStatus.Running;
+        }
+        if (next is null) return false;
+        StartUserTurn(s, next.Text);
+        return true;
+    }
+
+    /// <summary>
+    /// 跨会话发送：目标会话不存在 / 已归档时安全失败并提示；目标运行中则加入其队列，空闲则直接启动目标回合。
+    /// 当前会话不追加该消息，也不改变当前 ActiveChat。
+    /// </summary>
+    public CrossSessionSendResult SendToSession(string sessionId, string raw)
+    {
+        string text = (raw ?? string.Empty).Trim();
+        if (text.Length == 0)
+        {
+            ShowToast(T("chat.mention.toast.empty"), "warn");
+            return new CrossSessionSendResult(CrossSessionSendStatus.Empty, sessionId ?? string.Empty, string.Empty, string.Empty);
+        }
+        var target = Session(sessionId);
+        if (target is null)
+        {
+            ShowToast(T("chat.mention.toast.missing"), "warn");
+            return new CrossSessionSendResult(CrossSessionSendStatus.Missing, sessionId ?? string.Empty, string.Empty, text);
+        }
+        string title = string.IsNullOrWhiteSpace(target.Title.Value) ? "新会话" : target.Title.Value;
+        if (target.Archived.Value)
+        {
+            ShowToast(FormatT("chat.mention.toast.archived", title), "warn");
+            return new CrossSessionSendResult(CrossSessionSendStatus.Archived, target.Id, title, text);
+        }
+        if (target.Status.Value == SessionStatus.Running)
+        {
+            EnqueueMessage(target, text);
+            ShowToast(FormatT("chat.mention.toast.queued", title), "ok");
+            return new CrossSessionSendResult(CrossSessionSendStatus.Queued, target.Id, title, text);
+        }
+        if (target.QueuedMessages.Value.Count > 0)
+        {
+            EnqueueMessage(target, text);
+            TryStartNextQueued(target);
+            ShowToast(FormatT("chat.mention.toast.queued", title), "ok");
+            return new CrossSessionSendResult(CrossSessionSendStatus.Queued, target.Id, title, text);
+        }
+        StartUserTurn(target, text);
+        ShowToast(FormatT("chat.mention.toast.sent", title), "ok");
+        return new CrossSessionSendResult(CrossSessionSendStatus.Sent, target.Id, title, text);
+    }
+
+    /// <summary>
+    /// @ 提及候选：排除当前会话与已归档会话；支持按标题 / 项目（工作区）/ 后端 / id 过滤；
+    /// 运行中的会话排在最前，其余保持会话列表顺序。
+    /// </summary>
+    public IReadOnlyList<SessionMentionCandidate> SessionMentionCandidates(string? excludeSessionId, string? query = null)
+    {
+        string rawQuery = (query ?? string.Empty).Trim().TrimStart('@');
+        string[] tokens = rawQuery.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        var running = new List<SessionMentionCandidate>();
+        var others = new List<SessionMentionCandidate>();
+        foreach (var s in Sessions.Value)
+        {
+            if (s is null || s.Archived.Value) continue;
+            if (!string.IsNullOrEmpty(excludeSessionId) && string.Equals(s.Id, excludeSessionId, StringComparison.Ordinal)) continue;
+            string workspace = s.Workspace.Value ?? string.Empty;
+            string project = workspace.Length > 0 ? ProjectNameOf(workspace) : string.Empty;
+            string title = string.IsNullOrWhiteSpace(s.Title.Value) ? "新会话" : s.Title.Value;
+            if (tokens.Length > 0)
+            {
+                string haystack = title + " " + project + " " + workspace + " " + s.BackendLabel.Value + " " +
+                                  s.BackendId + " " + s.Id;
+                bool match = true;
+                foreach (string token in tokens)
+                {
+                    if (haystack.IndexOf(token, StringComparison.OrdinalIgnoreCase) < 0) { match = false; break; }
+                }
+                if (!match) continue;
+            }
+            bool isRunning = s.Status.Value == SessionStatus.Running;
+            var candidate = new SessionMentionCandidate(
+                s.Id, title, project, workspace, s.BackendLabel.Value, s.Status.Value, isRunning, s.QueuedMessages.Value.Count);
+            if (isRunning) running.Add(candidate);
+            else others.Add(candidate);
+        }
+        if (running.Count == 0) return others;
+        running.AddRange(others);
+        return running;
     }
 
     public void Stop(ChatSession s)
     {
+        if (s is null) return;
+        // 停止当前回合时清空排队消息，避免取消后意外继续执行旧队列。
+        ClearQueuedMessages(s);
         try { s.Cts?.Cancel(); } catch { }
         CancelPendingPermissions(s);
     }
@@ -317,6 +502,9 @@ public sealed partial class AppStore
             if (stillExists) RecordTurnOutcome(s, sawError, cancelled, errorText, elapsed, text);
             // 会话在回合进行中被删除时不再为其创建孤儿快照。
             if (_host is ITimeTravelHost && stillExists) _ = CaptureTurnSnapshotAsync(s);
+            // 本回合正常结束（或出错结束）后按 FIFO 自动启动下一条排队消息；停止取消会先清空队列，不会走到这里。
+            if (!_disposed && !cancelled && stillExists && !s.Archived.Value)
+                TryStartNextQueued(s);
         }
     }
 
