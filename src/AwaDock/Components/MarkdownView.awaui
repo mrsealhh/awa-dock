@@ -4,12 +4,14 @@
 <div class="md">
     @foreach (var row in Rows())
     {
-        <MarkdownBlockView @key="row.Index" Block="row.Block" />
+        <MarkdownBlockView @key="row.Index" Block="row.Block" OpenLink="OpenLink" />
     }
 </div>
 
 @code {
     public string Text { get; set; } = string.Empty;
+    /// <summary>点击 http/https 链接时触发的可选回调；未传入时安全忽略。</summary>
+    public Action<string>? OpenLink { get; set; }
     IReadOnlyList<BlockRow> _rows = Array.Empty<BlockRow>();
     string _src = "\0";
 

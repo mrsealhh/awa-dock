@@ -266,6 +266,7 @@ public sealed partial class AppStore : IDisposable
         ReleaseTransientMemoryOnDispose();
         foreach (var s in Sessions.Value)
         {
+            ClearQueuedMessages(s);
             try { s.Cts?.Cancel(); s.Cts?.Dispose(); } catch { }
             s.Cts = null;
         }
