@@ -16,7 +16,7 @@ namespace AwaDock.Tests;
 
 public sealed class FilesEditorTests
 {
-    sealed class FakeEditorHost : IHostServices, IWorkspaceWriteHost, IWorkspaceMediaHost
+    sealed class FakeEditorHost : IHostServices, IWorkspaceWriteHost, IWorkspaceMediaHost, IWorkspaceClipboardHost
     {
         readonly DemoHostServices _inner = new("FakeDesktop", @"C:\fake\workspace");
 
@@ -27,6 +27,14 @@ public sealed class FilesEditorTests
         public int ReadCalls;
         public int WriteCalls;
         public int ImageCalls;
+        public int CopyImageCalls;
+        public int CopyFileCalls;
+        public string LastCopiedImagePath = string.Empty;
+        public byte[]? LastCopiedImageBytes;
+        public string LastCopiedFilePath = string.Empty;
+        public string LastCopiedWorkspace = string.Empty;
+        public Func<string, byte[], WorkspaceClipboardResult>? CopyImageHandler;
+        public Func<string, string, WorkspaceClipboardResult>? CopyFileHandler;
         public Func<string, string, CancellationToken, Task<WorkspaceFileWriteResult>>? WriteHandler;
         public Func<string, CancellationToken, Task<WorkspaceImageResult>>? ImageHandler;
 
@@ -84,6 +92,29 @@ public sealed class FilesEditorTests
             Interlocked.Increment(ref ImageCalls);
             if (ImageHandler is not null) return ImageHandler(relativePath, ct);
             return Task.FromResult(new WorkspaceImageResult(false, relativePath, Array.Empty<byte>(), WorkspaceFiles.ImageContentTypeFor(relativePath), "未配置图片"));
+        }
+
+        public Task<WorkspaceClipboardResult> CopyWorkspaceImageAsync(string workspace, string relativePath, byte[] imageBytes, string contentType, CancellationToken ct)
+        {
+            Interlocked.Increment(ref CopyImageCalls);
+            LastCopiedWorkspace = workspace;
+            LastCopiedImagePath = relativePath;
+            LastCopiedImageBytes = imageBytes;
+            WorkspaceClipboardResult result = CopyImageHandler is not null
+                ? CopyImageHandler(relativePath, imageBytes)
+                : WorkspaceClipboardResult.Success();
+            return Task.FromResult(result);
+        }
+
+        public Task<WorkspaceClipboardResult> CopyWorkspaceFileAsync(string workspace, string relativePath, CancellationToken ct)
+        {
+            Interlocked.Increment(ref CopyFileCalls);
+            LastCopiedWorkspace = workspace;
+            LastCopiedFilePath = relativePath;
+            WorkspaceClipboardResult result = CopyFileHandler is not null
+                ? CopyFileHandler(workspace, relativePath)
+                : WorkspaceClipboardResult.Success();
+            return Task.FromResult(result);
         }
     }
 
@@ -213,6 +244,30 @@ public sealed class FilesEditorTests
         public Task<AcpConfigChangeResult> SetAcpConfigOptionAsync(string backendId, string workspace, string sessionId, string configId, string value, CancellationToken ct) => _inner.SetAcpConfigOptionAsync(backendId, workspace, sessionId, configId, value, ct);
         public Task<IReadOnlyList<WorkspaceFileEntry>> ListWorkspaceFilesAsync(string workspace, CancellationToken ct) => _inner.ListWorkspaceFilesAsync(workspace, ct);
         public Task<WorkspaceFileContent> ReadWorkspaceFileAsync(string workspace, string relativePath, CancellationToken ct) => _inner.ReadWorkspaceFileAsync(workspace, relativePath, ct);
+    }
+
+    sealed class NoClipboardHost : IHostServices, IWorkspaceMediaHost
+    {
+        readonly FakeEditorHost _inner;
+        public NoClipboardHost(FakeEditorHost inner) => _inner = inner;
+        public string HostName => _inner.HostName;
+        public bool CanRunProcesses => _inner.CanRunProcesses;
+        public string DefaultWorkspace => _inner.DefaultWorkspace;
+        public IReadOnlyList<BackendInfo> DetectBackends() => _inner.DetectBackends();
+        public Task RunAgentAsync(AgentRunRequest request, Action<AgentEvent> onEvent, CancellationToken ct) => _inner.RunAgentAsync(request, onEvent, ct);
+        public Task<string> RunShellAsync(string command, string cwd, Action<string>? onLine, CancellationToken ct) => _inner.RunShellAsync(command, cwd, onLine, ct);
+        public Task<string?> PickFolderAsync() => _inner.PickFolderAsync();
+        public Task OpenUrlAsync(string url) => Task.CompletedTask;
+        public void AttachPlatform(PlatformServices platform) { }
+        public bool SupportsAutoUpdate => false;
+        public Task<UpdateCheckResult> CheckForUpdatesAsync(string currentVersion, CancellationToken ct) => _inner.CheckForUpdatesAsync(currentVersion, ct);
+        public Task<UpdateDownloadResult> DownloadUpdateAsync(UpdateRelease release, Action<UpdateProgress>? onProgress, CancellationToken ct) => _inner.DownloadUpdateAsync(release, onProgress, ct);
+        public Task<bool> ApplyUpdateAndRestartAsync(string downloadedExePath, CancellationToken ct) => _inner.ApplyUpdateAndRestartAsync(downloadedExePath, ct);
+        public void ExitForRestart() { }
+        public Task<AcpConfigChangeResult> SetAcpConfigOptionAsync(string backendId, string workspace, string sessionId, string configId, string value, CancellationToken ct) => _inner.SetAcpConfigOptionAsync(backendId, workspace, sessionId, configId, value, ct);
+        public Task<IReadOnlyList<WorkspaceFileEntry>> ListWorkspaceFilesAsync(string workspace, CancellationToken ct) => _inner.ListWorkspaceFilesAsync(workspace, ct);
+        public Task<WorkspaceFileContent> ReadWorkspaceFileAsync(string workspace, string relativePath, CancellationToken ct) => _inner.ReadWorkspaceFileAsync(workspace, relativePath, ct);
+        public Task<WorkspaceImageResult> ReadWorkspaceImageAsync(string workspace, string relativePath, CancellationToken ct) => _inner.ReadWorkspaceImageAsync(workspace, relativePath, ct);
     }
 
     static void OpenFile(UIRoot root, AppStore store, string path)
@@ -587,6 +642,105 @@ public sealed class FilesEditorTests
         Assert.Contains("图片预览不可用", TreeText(root));
         Assert.Empty(ByClass(root, "files-image"));
         Assert.Equal(0, inner.ImageCalls);
+    }
+
+    [Fact]
+    public void ImagePreview_CopyImageAndFile_InvokeClipboardHostAndShowToast()
+    {
+        byte[] png = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D];
+        var host = MakeHost();
+        host.Entries.Add(new WorkspaceFileEntry("assets/logo.png", "logo.png", false, png.Length, "Image"));
+        host.Contents["assets/logo.png"] = WorkspaceFiles.CreateContent("assets/logo.png", png);
+        host.ImageHandler = (path, ct) => Task.FromResult(new WorkspaceImageResult(true, path, png, "image/png", string.Empty));
+        var (root, store, _) = Mount(host, ["--tool", "files"]);
+
+        OpenFile(root, store, "assets/logo.png");
+        WaitUntil(() => store.PreviewImageDataUrl.Value.Length > 0 && store.PreviewImageBytes.Value.Length > 0 && !store.ImagePreviewLoading.Value);
+        Frames(root, 3);
+
+        Assert.Equal(png, store.PreviewImageBytes.Value);
+        Assert.Equal(2, ByClass(root, "files-copy-btn").Count);
+        var copyImage = Assert.Single(ByClass(root, "files-copy-image-btn"));
+        Assert.Equal("button", copyImage.GetAttribute("role"));
+        Assert.False(string.IsNullOrEmpty(copyImage.GetAttribute("title")));
+        Assert.False(string.IsNullOrEmpty(copyImage.GetAttribute("aria-label")));
+        Assert.True(Click(root, copyImage));
+        WaitUntil(() => host.CopyImageCalls == 1);
+        Frames(root, 2);
+        Assert.Equal(@"C:\fake\workspace", host.LastCopiedWorkspace);
+        Assert.Equal("assets/logo.png", host.LastCopiedImagePath);
+        Assert.Equal(png, host.LastCopiedImageBytes);
+        Assert.Contains("已复制图片", store.Toast.Value);
+        Assert.Equal("ok", store.ToastKind.Value);
+
+        var copyFile = Assert.Single(ByClass(root, "files-copy-file-btn"));
+        Assert.Equal("button", copyFile.GetAttribute("role"));
+        Assert.True(Click(root, copyFile));
+        WaitUntil(() => host.CopyFileCalls == 1);
+        Frames(root, 2);
+        Assert.Equal("assets/logo.png", host.LastCopiedFilePath);
+        Assert.Equal(@"C:\fake\workspace", host.LastCopiedWorkspace);
+        Assert.Contains("已复制文件", store.Toast.Value);
+        Assert.Contains("assets/logo.png", store.Toast.Value);
+        Assert.Equal("ok", store.ToastKind.Value);
+    }
+
+    [Fact]
+    public void ImagePreview_CopyFailures_ShowLocalizedToastWithoutCrash()
+    {
+        byte[] png = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D];
+        var host = MakeHost();
+        host.Entries.Add(new WorkspaceFileEntry("assets/logo.png", "logo.png", false, png.Length, "Image"));
+        host.Contents["assets/logo.png"] = WorkspaceFiles.CreateContent("assets/logo.png", png);
+        host.ImageHandler = (path, ct) => Task.FromResult(new WorkspaceImageResult(true, path, png, "image/png", string.Empty));
+        host.CopyImageHandler = (_, _) => WorkspaceClipboardResult.Failure(WorkspaceClipboardStatus.Unsupported, "no clipboard");
+        host.CopyFileHandler = (_, _) => WorkspaceClipboardResult.Failure(WorkspaceClipboardStatus.Denied, "denied");
+        var (root, store, _) = Mount(host, ["--tool", "files"]);
+
+        OpenFile(root, store, "assets/logo.png");
+        WaitUntil(() => store.PreviewImageDataUrl.Value.Length > 0 && store.PreviewImageBytes.Value.Length > 0 && !store.ImagePreviewLoading.Value);
+        Frames(root, 3);
+
+        Assert.True(Click(root, Assert.Single(ByClass(root, "files-copy-image-btn"))));
+        WaitUntil(() => host.CopyImageCalls == 1);
+        Frames(root, 2);
+        Assert.Contains("当前环境不支持系统剪贴板", store.Toast.Value);
+        Assert.Equal("warn", store.ToastKind.Value);
+        Assert.NotEmpty(store.PreviewImageDataUrl.Value);
+
+        Assert.True(Click(root, Assert.Single(ByClass(root, "files-copy-file-btn"))));
+        WaitUntil(() => host.CopyFileCalls == 1);
+        Frames(root, 2);
+        Assert.Contains("没有权限访问该文件", store.Toast.Value);
+        Assert.Equal("warn", store.ToastKind.Value);
+
+        host.CopyImageHandler = (_, _) => WorkspaceClipboardResult.Failure(WorkspaceClipboardStatus.DecodeFailed, "bad image");
+        Assert.True(Click(root, Assert.Single(ByClass(root, "files-copy-image-btn"))));
+        WaitUntil(() => host.CopyImageCalls == 2);
+        Frames(root, 2);
+        Assert.Contains("图片解码失败", store.Toast.Value);
+
+        host.CopyFileHandler = (_, _) => WorkspaceClipboardResult.Failure(WorkspaceClipboardStatus.NoFile, "missing");
+        Assert.True(Click(root, Assert.Single(ByClass(root, "files-copy-file-btn"))));
+        WaitUntil(() => host.CopyFileCalls == 2);
+        Frames(root, 2);
+        Assert.Contains("不存在", store.Toast.Value);
+
+        // 宿主未实现剪贴板能力（Headless / 浏览器）：安全降级为不支持提示。
+        var plainInner = MakeHost();
+        plainInner.Entries.Add(new WorkspaceFileEntry("assets/logo.png", "logo.png", false, png.Length, "Image"));
+        plainInner.Contents["assets/logo.png"] = WorkspaceFiles.CreateContent("assets/logo.png", png);
+        plainInner.ImageHandler = (path, ct) => Task.FromResult(new WorkspaceImageResult(true, path, png, "image/png", string.Empty));
+        var (plainRoot, plainStore, _) = Mount(new NoClipboardHost(plainInner), ["--tool", "files"]);
+        OpenFile(plainRoot, plainStore, "assets/logo.png");
+        WaitUntil(() => plainStore.PreviewImageDataUrl.Value.Length > 0 && !plainStore.ImagePreviewLoading.Value);
+        Frames(plainRoot, 3);
+        Assert.True(Click(plainRoot, Assert.Single(ByClass(plainRoot, "files-copy-image-btn"))));
+        WaitUntil(() => plainStore.Toast.Value.Contains("当前环境不支持系统剪贴板", StringComparison.Ordinal));
+        Frames(plainRoot, 2);
+        Assert.Equal("warn", plainStore.ToastKind.Value);
+        Assert.True(Click(plainRoot, Assert.Single(ByClass(plainRoot, "files-copy-file-btn"))));
+        WaitUntil(() => plainStore.Toast.Value.Contains("当前环境不支持系统剪贴板", StringComparison.Ordinal));
     }
 
     [Fact]

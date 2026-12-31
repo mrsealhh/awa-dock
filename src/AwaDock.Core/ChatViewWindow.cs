@@ -14,6 +14,16 @@ public static class ChatViewWindow
     public const int CollapsedLineThreshold = 16;
     public const int PreviewChars = 800;
     public const int PreviewLines = 12;
+    /// <summary>v3.1：工具卡片正文（Diff / 命令 / 输出）默认折叠，仅用户显式展开后显示。</summary>
+    public const bool DefaultToolBodyExpanded = false;
+    /// <summary>v3.1：思考过程默认折叠，仅显示标题行与摘要。</summary>
+    public const bool DefaultThinkingExpanded = false;
+
+    /// <summary>工具卡片正文是否可见：默认折叠，用户显式展开后可见。</summary>
+    public static bool IsToolBodyVisible(bool userExpanded) => DefaultToolBodyExpanded || userExpanded;
+
+    /// <summary>思考过程正文是否可见：默认折叠，用户显式展开后可见。</summary>
+    public static bool IsThinkingVisible(bool userExpanded) => DefaultThinkingExpanded || userExpanded;
 
     public static ChatWindowSlice Slice(int total, int visibleLimit)
     {

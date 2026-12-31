@@ -92,6 +92,8 @@ public sealed partial class AppStore
 
     // 图片预览状态
     public State<string> PreviewImageDataUrl { get; } = new(string.Empty);
+    /// <summary>v3.1：当前预览图片的原始字节（用于复制图片到剪贴板，避免 base64 往返解码）。</summary>
+    public State<byte[]> PreviewImageBytes { get; } = new(Array.Empty<byte>());
     public State<bool> ImagePreviewLoading { get; } = new(false);
     public State<string> ImagePreviewError { get; } = new(string.Empty);
 
@@ -1985,6 +1987,7 @@ public sealed partial class AppStore
     {
         _imagePreviewSeq++;
         PreviewImageDataUrl.Value = string.Empty;
+        PreviewImageBytes.Value = Array.Empty<byte>();
         ImagePreviewLoading.Value = false;
         ImagePreviewError.Value = string.Empty;
         return _imagePreviewSeq;
@@ -2002,6 +2005,7 @@ public sealed partial class AppStore
         ImagePreviewLoading.Value = true;
         ImagePreviewError.Value = string.Empty;
         PreviewImageDataUrl.Value = string.Empty;
+        PreviewImageBytes.Value = Array.Empty<byte>();
         try
         {
             string ws = Workspace.Value ?? string.Empty;
@@ -2011,12 +2015,14 @@ public sealed partial class AppStore
             {
                 ImagePreviewError.Value = result is null || string.IsNullOrWhiteSpace(result.Error) ? T("files.err.imageRead") : result.Error;
                 PreviewImageDataUrl.Value = string.Empty;
+                PreviewImageBytes.Value = Array.Empty<byte>();
                 return;
             }
             if (result.Bytes.Length > CoreWorkspace.MaxImageBytes)
             {
                 ImagePreviewError.Value = FormatT("files.err.imageTooLarge", CoreWorkspace.FormatSize(CoreWorkspace.MaxImageBytes));
                 PreviewImageDataUrl.Value = string.Empty;
+                PreviewImageBytes.Value = Array.Empty<byte>();
                 return;
             }
             string dataUrl = CoreWorkspace.BuildImageDataUrl(relativePath, result.Bytes);
@@ -2024,9 +2030,11 @@ public sealed partial class AppStore
             {
                 ImagePreviewError.Value = T("files.err.imagePreview");
                 PreviewImageDataUrl.Value = string.Empty;
+                PreviewImageBytes.Value = Array.Empty<byte>();
                 return;
             }
             PreviewImageDataUrl.Value = dataUrl;
+            PreviewImageBytes.Value = result.Bytes;
             ImagePreviewError.Value = string.Empty;
         }
         catch (Exception ex)
@@ -2034,11 +2042,107 @@ public sealed partial class AppStore
             if (_disposed || seq != _imagePreviewSeq) return;
             ImagePreviewError.Value = string.IsNullOrWhiteSpace(ex.Message) ? T("files.err.imageRead") : ex.Message;
             PreviewImageDataUrl.Value = string.Empty;
+            PreviewImageBytes.Value = Array.Empty<byte>();
         }
         finally
         {
             if (!_disposed && seq == _imagePreviewSeq) ImagePreviewLoading.Value = false;
         }
+    }
+
+    // ---------------------------------------------------------------- 图片复制到剪贴板（v3.1）
+
+    string CurrentPreviewImagePath()
+    {
+        string rel = SelectedFileContent.Value?.RelativePath ?? SelectedFilePath.Value ?? string.Empty;
+        return CoreWorkspace.ToDisplayPath(rel);
+    }
+
+    /// <summary>把当前预览图片作为位图写入系统剪贴板；失败时以 Toast 给出本地化原因。</summary>
+    public async Task<bool> CopyPreviewImageToClipboardAsync()
+    {
+        if (_disposed) return false;
+        string relative = CurrentPreviewImagePath();
+        byte[] bytes = PreviewImageBytes.Value ?? Array.Empty<byte>();
+        if (relative.Length == 0 || !CoreWorkspace.IsRasterImagePath(relative) || bytes.Length == 0)
+        {
+            ShowToast(T("files.copy.err.decode"), "warn");
+            return false;
+        }
+        if (_host is not IWorkspaceClipboardHost clipboard)
+        {
+            ShowToast(T("files.copy.err.unsupported"), "warn");
+            return false;
+        }
+        WorkspaceClipboardResult result;
+        try
+        {
+            result = await clipboard.CopyWorkspaceImageAsync(
+                Workspace.Value ?? string.Empty,
+                relative,
+                bytes,
+                CoreWorkspace.ImageContentTypeFor(relative),
+                CancellationToken.None);
+        }
+        catch (Exception ex)
+        {
+            result = WorkspaceClipboardResult.Failure(WorkspaceClipboardStatus.Failed, ex.Message ?? string.Empty);
+        }
+        if (_disposed) return false;
+        if (result is not null && result.Ok)
+        {
+            ShowToast(T("files.copy.ok.image"), "ok");
+            return true;
+        }
+        ShowToast(ClipboardErrorText(result), "warn");
+        return false;
+    }
+
+    /// <summary>把当前预览图片文件作为文件列表写入系统剪贴板；失败时以 Toast 给出本地化原因。</summary>
+    public async Task<bool> CopyPreviewImageFileToClipboardAsync()
+    {
+        if (_disposed) return false;
+        string relative = CurrentPreviewImagePath();
+        if (relative.Length == 0 || !CoreWorkspace.IsRasterImagePath(relative))
+        {
+            ShowToast(T("files.copy.err.nofile"), "warn");
+            return false;
+        }
+        if (_host is not IWorkspaceClipboardHost clipboard)
+        {
+            ShowToast(T("files.copy.err.unsupported"), "warn");
+            return false;
+        }
+        WorkspaceClipboardResult result;
+        try
+        {
+            result = await clipboard.CopyWorkspaceFileAsync(Workspace.Value ?? string.Empty, relative, CancellationToken.None);
+        }
+        catch (Exception ex)
+        {
+            result = WorkspaceClipboardResult.Failure(WorkspaceClipboardStatus.Failed, ex.Message ?? string.Empty);
+        }
+        if (_disposed) return false;
+        if (result is not null && result.Ok)
+        {
+            ShowToast(FormatT("files.copy.ok.file", relative), "ok");
+            return true;
+        }
+        ShowToast(ClipboardErrorText(result), "warn");
+        return false;
+    }
+
+    string ClipboardErrorText(WorkspaceClipboardResult? result)
+    {
+        var status = result?.Status ?? WorkspaceClipboardStatus.Failed;
+        return status switch
+        {
+            WorkspaceClipboardStatus.Unsupported => T("files.copy.err.unsupported"),
+            WorkspaceClipboardStatus.DecodeFailed => T("files.copy.err.decode"),
+            WorkspaceClipboardStatus.NoFile => T("files.copy.err.nofile"),
+            WorkspaceClipboardStatus.Denied => T("files.copy.err.denied"),
+            _ => FormatT("files.copy.err.failed", string.IsNullOrWhiteSpace(result?.Error) ? T("files.err.unknown") : result!.Error),
+        };
     }
 
     // ---------------------------------------------------------------- 文档 / 媒体预览

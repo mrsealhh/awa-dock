@@ -151,6 +151,7 @@ public sealed partial class AppStore
         long total = 0;
         string image = PreviewImageDataUrl.Value ?? string.Empty;
         total += image.Length;
+        total += PreviewImageBytes.Value?.Length ?? 0;
         var doc = PreviewDocument.Value;
         if (doc is not null)
         {
@@ -380,12 +381,13 @@ public sealed partial class AppStore
         int cleared = 0;
         bytesReleased = 0;
         string image = PreviewImageDataUrl.Value ?? string.Empty;
+        int imageBytes = PreviewImageBytes.Value?.Length ?? 0;
         bool imageLoading = ImagePreviewLoading.Value;
-        if (image.Length > 0 || imageLoading)
+        if (image.Length > 0 || imageBytes > 0 || imageLoading)
         {
-            if (image.Length > 0)
+            if (image.Length > 0 || imageBytes > 0)
             {
-                bytesReleased += image.Length;
+                bytesReleased += image.Length + imageBytes;
                 cleared++;
             }
             ResetImagePreview();

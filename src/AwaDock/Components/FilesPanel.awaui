@@ -444,6 +444,16 @@
                             <img class="files-image" src="@ImageSource.FromUri(Store.PreviewImageDataUrl.Value)" alt="@content.RelativePath" />
                         </div>
                         <text class="files-image-caption">@ImageCaption(content)</text>
+                        <div class="files-image-tools" role="group" aria-label="@Store.T("files.copy.tools.aria")">
+                            <div class="files-copy-btn files-copy-image-btn" role="button" tabindex="0" title="@Store.T("files.copy.image.title")" aria-label="@Store.T("files.copy.image.aria")" @onclick="CopyImage">
+                                <AppIcon Name="layers" Class="ic-xs" />
+                                <text>@Store.T("files.copy.image")</text>
+                            </div>
+                            <div class="files-copy-btn files-copy-file-btn" role="button" tabindex="0" title="@Store.T("files.copy.file.title")" aria-label="@Store.T("files.copy.file.aria")" @onclick="CopyImageFile">
+                                <AppIcon Name="files" Class="ic-xs" />
+                                <text>@Store.T("files.copy.file")</text>
+                            </div>
+                        </div>
                     }
                     else
                     {
@@ -904,6 +914,10 @@
 
     string ImageCaption(WorkspaceFileContent c) =>
         Store.FormatT("files.image.caption", WorkspaceFiles.ImageContentTypeFor(c.RelativePath), WorkspaceFiles.FormatSize(c.SizeBytes));
+
+    void CopyImage() => _ = Store.CopyPreviewImageToClipboardAsync();
+
+    void CopyImageFile() => _ = Store.CopyPreviewImageFileToClipboardAsync();
 
     string FileTreeRowClass(WorkspaceFileTreeRow row)
     {
