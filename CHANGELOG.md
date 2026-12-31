@@ -1,5 +1,26 @@
 ﻿# Changelog
 
+## v3.0.4 — 2026-12-30
+
+### 运行中消息队列
+- `ChatSession` 新增 `QueuedMessages`（`QueuedMessage(Id, Text)`）与队列锁；`AppStore.Send` 在会话 `Running` 时不再丢弃消息，而是入队并 Toast 提示；当前回合结束清理 CTS/权限、记录结果并保存后自动按 FIFO 取队首启动下一轮（仅在未释放、未取消、会话仍存在且未归档时推进）；用户气泡在真正开始该轮时追加。
+- 新增 `EnqueueMessage` / `RemoveQueuedMessage` / `ClearQueuedMessages`；`Stop`、删除会话、归档与 `Dispose` 同步清空队列；新增 `StartUserTurn` 统一回合启动逻辑。
+- ChatPane 输入框上方新增 `.chat-queue` 排队区（计数、消息预览、移除 / 清空）；运行中同时显示 Stop 与 Send，发送自动排队；占位符与提示补充「发送将加入队列」。
+
+### 跨会话 @ 沟通
+- 新增 `SessionMentionCandidates`（排除当前/归档会话，按标题、项目/workspace、backend、id 过滤，Running 优先）与 `SendToSession`：目标运行中则加入其队列，空闲则启动目标回合；当前会话不追加/不切换；目标缺失或归档安全失败并 Toast。
+- Composer 新增 `@` 按钮与 `@query` 候选浮层（`.mention-suggest` / `.mention-row`）：显示状态点、标题、项目、backend、状态与排队数，支持上下选择、Enter、Esc，与 `/` 斜杠互斥；选择后移除 `@query` 并显示目标 chip（`.composer-mention-chip`），可取消或改选，发送路由到目标会话并给出「已发送 / 已加入队列」本地化 Toast。
+- 独立会话窗口与主窗口共享 Store，跨会话消息与队列状态实时可见。
+
+### 链接 / 地址右键复制与选中复制
+- 新增 Core `ChatLinkExtractor`：提取 http/https URL、mailto、Windows 盘符路径、UNC 路径与可识别的绝对 `/path`，自动去重、清理尾部标点并避免 `/stop` 等误报；提供 Web 链接安全校验。
+- `MarkdownLite` `MdSpan` 保留 `[label](url)` 的链接并识别裸 http(s)/mailto；`MarkdownBlockView` 渲染 `.md-link` / `role=link`，支持可选 `OpenLink` 回调（仅 http/https）。
+- ChatPane 消息/思考/工具/子 Agent/错误/提示支持右键 `.chat-context-menu`：复制选中内容、复制/打开链接、复制代码块、复制整条消息、提取地址列表（截断显示、点击复制、http 可打开）；右键 Markdown 链接优先显示该地址；Esc/点击外部关闭并限制在聊天区内。
+- 消息正文、Markdown、代码块、思考/工具/错误/队列文本启用 `user-select: text`；新增可选 `ITextClipboardHost` 与桌面实现，复制统一经 `AppStore.CopyTextAsync` 并 Toast「已复制 / 失败」；无剪贴板环境安全失败。
+
+### 校验
+- 合计 **1174 core + 618 headless UI = 1792 条全部通过**；Localization 词条 **1779** 条中英对齐；NativeAOT 构建约 27.03 MB；版本号升级至 v3.0.4。
+
 ## v3.0.3 — 2026-12-30
 
 ### 对话流默认折叠：工具调用 / 命令执行 / 思考过程

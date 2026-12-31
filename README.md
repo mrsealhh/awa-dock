@@ -18,7 +18,7 @@
   <img alt=".NET" src="https://img.shields.io/badge/.NET-10%20%2F%20C%23-512bd4?style=flat-square" />
   <img alt="AwAUI" src="https://img.shields.io/badge/AwAUI-0.3.8-1b6fc9?style=flat-square" />
   <img alt="platform" src="https://img.shields.io/badge/platform-Desktop%20%7C%20WebAssembly-0f766e?style=flat-square" />
-  <img alt="tests" src="https://img.shields.io/badge/tests-1154%20core%20%2B%20605%20headless%20UI-22a06b?style=flat-square" />
+  <img alt="tests" src="https://img.shields.io/badge/tests-1174%20core%20%2B%20618%20headless%20UI-22a06b?style=flat-square" />
   <img alt="ACP" src="https://img.shields.io/badge/ACP-v1%20stdio%20JSON--RPC-1f6b52?style=flat-square" />
   <img alt="NativeAOT" src="https://img.shields.io/badge/NativeAOT-~22%20MB-d97706?style=flat-square" />
   <img alt="license" src="https://img.shields.io/badge/license-MIT-f0a24a?style=flat-square" />
@@ -28,7 +28,7 @@
 > **产品首页（Windows 便携版、特性与截图）**：<https://mrsealhh.github.io/awa-dock/><br/>
 > **在线演示（浏览器 WebAssembly 离线演示，免安装）**：<https://mrsealhh.github.io/awa-dock/app/><br/>
 > **Agent Hub 深色演示直达**：<https://mrsealhh.github.io/awa-dock/app/?dark=1&tool=agents&fresh=1><br/>
-> 当前版本：**v3.0.3** · [更新记录](CHANGELOG.md)
+> 当前版本：**v3.0.4** · [更新记录](CHANGELOG.md)
 
 ![AwaDock 桌面端 · 浅色主界面](docs/assets/screenshot-light-main.png)
 
@@ -186,6 +186,10 @@ AwaDock 面向同时使用多个 AI 编程 Agent 的开发者。它不替代 Age
 - 每会话子 Agent 侧边入口：ChatPane 右侧子 Agent tab（数量 + 运行中状态点）打开会话级抽屉，展示当前会话全部子 Agent 状态、提示词、输出、耗时与 Token；Esc / 关闭按钮 / 切换会话清理；主窗口、内部浮窗与独立会话窗口共享。
 - 图片文件复制：文件预览的「复制图片」将原图解码为 Bitmap 写入系统剪贴板，「复制文件」将校验后的图片文件作为文件列表写入剪贴板；成功/失败本地化 Toast，无剪贴板环境安全降级，原图 bytes 计入预览缓存并可随立即释放缓存清理。
 
+- 运行中队列：会话分析中仍可发送新消息，进入 FIFO 队列（输入框上方排队区可移除/清空）；当前回合结束自动推进下一轮，Stop / 删除 / 归档 / 退出清理。
+- 跨会话 @：composer 的 `@` 按钮或输入 `@` 弹出其它会话候选（Running 优先，可按标题/项目过滤），选中为发送目标 chip 后消息路由到目标会话；目标运行中则排队，空闲则直接启动，支持取消与改选。
+- 链接/地址复制与选中复制：消息正文可选中复制；Markdown 链接可点击打开；右键消息弹出上下文菜单，支持复制选中内容、复制/打开链接、复制代码块、复制整条消息与提取地址列表（URL / mailto / Windows / UNC / 绝对路径）。
+
 ### 无边框窗口、托盘快捷面板与角落停靠
 
 - 自定义窗口外观：桌面端使用 `WindowDecorations.None` 单层自绘标题栏，系统原生标题栏不再叠加；支持标题栏拖拽、双击最大化/还原、最小化 / 最大化还原 / 关闭与四边四角缩放。设置 → 外观新增「窗口外观」三张样式卡片（云母玻璃 / 亚克力 / 经典纯色），跟随深浅主题并持久化到 `awadock.window.style.v1`；材质不支持时自动回退纯色，圆角与轻量玻璃层次保持可读。
@@ -217,7 +221,7 @@ AwaDock 面向同时使用多个 AI 编程 Agent 的开发者。它不替代 Age
 - 「浅色晴空 / 深色午夜」双主题：清透白面与低眩光石墨，系统蓝强调；统一 radius / spacing / motion Token、明暗对比度修正、窗口 acc-* 激活态、细滚动条、hover / active / focus-visible 反馈与 `prefers-reduced-motion` / `prefers-contrast` 降级。
 - 设置中心搜索：跨外观 / 工作区 / 模型账户 / 更新 / 快捷键 / 关于全目录的多 token（AND、大小写不敏感）搜索，覆盖 zh-CN / en-US 标题、说明与关键词；设置弹窗提供结果列表、Tab 命中徽章、空态与清除，点击/Enter 跳转对应 Tab，Esc 优先清空搜索。
 - 安全重置：设置「关于」页提供两步确认的「重置界面偏好」——重置主题/语言、面板与布局、侧栏筛选/置顶/折叠、命令面板最近使用与当前项目布局并持久化，同时保留会话、项目、文件标签/草稿、模型档案、账户/凭据、首次引导与自动更新偏好。
-- 简体中文 / English 双语切换：AOT 安全词条表共 1747 条，中英全量对齐并通过占位符一致性测试；默认 zh-CN，设置页切换即时生效并持久化到 `awadock.lang.v1`。
+- 简体中文 / English 双语切换：AOT 安全词条表共 1779 条，中英全量对齐并通过占位符一致性测试；默认 zh-CN，设置页切换即时生效并持久化到 `awadock.lang.v1`。
 - 外壳、设置、命令面板、会话对话框与主要业务面板均已接入本地化；部分 Core 生成文案仍以中文为主（见「已知限制」）。
 - 可点击区域提供 `role="button"`、`tabindex`、`aria-label` / `title`；补齐 `:focus-visible` 与 `prefers-reduced-motion` 降级。
 
@@ -253,7 +257,7 @@ cd awa-dock
 # 2. 运行桌面端（Debug，默认带 F12 DevTools）
 dotnet run --project src\AwaDock.Desktop\AwaDock.Desktop.csproj
 
-# 3. 运行全部测试（1154 条核心 + 605 条无头 UI 集成 = 1759 条）
+# 3. 运行全部测试（1174 条核心 + 618 条无头 UI 集成 = 1792 条）
 dotnet test AwaDock.slnx
 
 # 4. 发布 NativeAOT 单文件（Windows x64，输出 artifacts\AwaDock.exe 与 SHA256SUMS.txt）
@@ -381,7 +385,7 @@ AwaDock 使用 **纯 C# + AwAUI 0.3.8** 从零实现，不套 WebView，不使�
 ```
 ┌──────────────────────────── AwaDock.Core（纯 C#，无 UI / 无第三方依赖）────────────────────────────┐
 │ DockEngine / DockState / DockJson     MarkdownLite     DiffUtil     GitCatalog / GitCommands / GitPatch │
-│ AgentEventParser（OpenCode / Claude / Codex）   ToolPresenter   DemoCatalog   Localization（1747 条） │
+│ AgentEventParser（OpenCode / Claude / Codex）   ToolPresenter   DemoCatalog   Localization（1779 条） │
 │ SessionExport / SessionSearch   TimeTravel   WorkspaceFiles / Operations   ModelProfiles              │
 │ ExtensionsCatalog / McpProtocol / CapabilityLibrary   ToolHub   DiagnosticsLog   UpdateLogic          │
 └───────────────────────────────────────────────────────────────────────────────────────────────────────┘
@@ -414,9 +418,9 @@ awa-dock/
 │  ├─ AwaDock.Desktop/    桌面宿主：NativeAOT、本机 CLI / ACP 客户端、文件与 Git、通知与更新 partial
 │  └─ AwaDock.Browser/    WebAssembly 宿主：Program + wwwroot（index.html / main.js / 字体 / 图标）
 ├─ tests/
-│  ├─ AwaDock.CoreTests/  1154 条核心测试：布局 / 解析 / Markdown / Diff / Git / 文件 / Time Travel /
+│  ├─ AwaDock.CoreTests/  1174 条核心测试：布局 / 解析 / Markdown / Diff / Git / 文件 / Time Travel /
 │  │                      模型档案 / 扩展 / MCP / 能力库 / Tool Hub / 诊断 / 本地化 / 安全回归
-│  └─ AwaDock.Tests/      605 条 AwAUI.Headless 集成测试（真实挂载 MainView，模拟点击与输入）
+│  └─ AwaDock.Tests/      618 条 AwAUI.Headless 集成测试（真实挂载 MainView，模拟点击与输入）
 ├─ scripts/               release-desktop.ps1（NativeAOT）· deploy-browser.ps1
 ├─ tools/                 make_icon.py · screenshot-desktop.ps1 · ui-drag-test.ps1
 ├─ docs/assets/           界面截图与图标
@@ -430,7 +434,7 @@ awa-dock/
 - **设计令牌**：`AwAUI.Shadcn` / `AwAUI.Tailwind` 注册主题，`Styles/app.css` 定义全量组件样式与设计令牌，不依赖外部 CSS 运行时。
 - **细粒度响应式**：`State<T>` / `State<T>.Update` 承载布局、会话条目流、用量、Git、终端输出与偏好；`Reactive.Effect` 驱动自动滚动；`Ref<Element>` + `GetBoundingClientRect` 完成指针坐标到归一化布局的换算。
 - **原生交互**：`@onpointerdown/@onpointermove/@onpointerup/@onpointercancel`、指针捕获、`KeyEvent`、`InputEvent`；平台差异仅在宿主层通过 `Platform.Preferences`、`Platform.Files.PickFolderAsync`、`Platform.Launcher.LaunchUriAsync` 等注入。
-- **无头测试**：`UIRoot.Mount(MainView)` + `Input.DispatchClick` 覆盖 605 个真实交互场景；`AwAUI.DevTools` 仅在 Debug 引用，AOT Release 自动裁剪。
+- **无头测试**：`UIRoot.Mount(MainView)` + `Input.DispatchClick` 覆盖 618 个真实交互场景；`AwAUI.DevTools` 仅在 Debug 引用，AOT Release 自动裁剪。
 
 ---
 
@@ -453,8 +457,8 @@ awa-dock/
 dotnet test AwaDock.slnx --nologo
 ```
 
-- **AwaDock.CoreTests**：1154 条通过，覆盖布局 / 吸附 / 浮窗 / JSON 持久化；OpenCode / Claude / Codex 事件解析与 `ToolPresenter`；`DiffUtil` / `MarkdownLite` / `GitCatalog` / `DemoCatalog`；Git 分支 / Worktree / 提交图 / hunk 补丁 / 提交详情；会话导出与搜索 / 分支切片与标题；聊天窗口切片与工具折叠常量；文件读写 / 目录树 / 缓存 / 移动校验 / 操作校验 / 图片检测；编辑器查找替换与 60 步 / 2 MB 有界历史；侧栏筛选 / 快捷键目录 / 设置目录搜索；本地斜杠命令解析与配置匹配；Agent 失败分类与恢复建议；ACP 连接键/LRU/过期策略（3 条 / 90 秒）；更新 Feed 解析 / tag URL 构造 / 版本比较；窗口枚举旧布局兼容；Time Travel；模型与账户档案 / 凭据引用；扩展配置 / 技能解析 / MCP 协议 / SSE / 资源读取 / Prompt 获取；能力库；Tool Hub / 本地 MCP 网关可执行代理；诊断日志 / 脱敏 / 导出；渲染缓存预算 / 生命周期释放策略；文件树窗口计算与边界；窗口角落停靠几何与多屏/DPI 夹紧；托盘面板定位与后台消息解码；本地化一致性与面板键；安全回归。
-- **AwaDock.Tests**：605 条通过，真实挂载 `MainView` 的 AwAUI.Headless 交互测试，覆盖工作台布局、侧栏会话拖拽停靠与菜单分屏、侧栏筛选 / 置顶 / 折叠、ACP 配置、权限审批、持久化、Git 操作、会话管理 / 搜索 / 命令面板最近使用与快捷键帮助、会话分支（消息按钮 / 会话菜单 / `session.fork`）、本地斜杠命令 `/model`/`/mode`/`/thinking`/`/session`/`/retry`/`/reconnect` 与参数建议、会话中断恢复横幅 / 重试 / 重连 / 旧宿主降级、聊天消息窗口化 / 滚动锚点 / 工具输入输出折叠、文件编辑 / 目录树缓存 / 文件扫描 / 文件夹操作 / 拖拽移动 / 移动到选择器 / 多标签 / 查找替换 / 撤销重做 / 冲突处理 / 草稿跨重启恢复 / 全部保存、设置搜索 / 重置界面偏好、布局缩放 / 专注模式 / 紧凑密度 / 全工具弹出 / 右侧 dock 拖出 / 侧栏折叠、内存与缓存诊断清理 / 休眠会话裁剪 / 渲染缓存释放、文件树大目录虚拟化与滚动窗口、更新横幅 / 自动重试 / 周期轮询 / 跳过版本、Time Travel、模型与账户安全凭据、扩展与 MCP 探测 / 资源读取 / Prompt 获取、能力库、工具索引、诊断日志与通知、中英文切换与面板本地化、自定义窗口 chrome / 样式卡片 / 角落停靠与置顶、托盘右键卡片面板 / 最近会话 / Dispatcher 接线、无边框缩放命中、独立会话 / 全部工具独立 OS 窗口 / detach / reattach / 关闭清理、工具与思考默认折叠、会话侧子 Agent 抽屉、图片/文件剪贴板复制、安全回归。
+- **AwaDock.CoreTests**：1174 条通过，覆盖布局 / 吸附 / 浮窗 / JSON 持久化；OpenCode / Claude / Codex 事件解析与 `ToolPresenter`；`DiffUtil` / `MarkdownLite` / `GitCatalog` / `DemoCatalog`；Git 分支 / Worktree / 提交图 / hunk 补丁 / 提交详情；会话导出与搜索 / 分支切片与标题；聊天窗口切片与工具折叠常量；文件读写 / 目录树 / 缓存 / 移动校验 / 操作校验 / 图片检测；编辑器查找替换与 60 步 / 2 MB 有界历史；侧栏筛选 / 快捷键目录 / 设置目录搜索；本地斜杠命令解析与配置匹配；Agent 失败分类与恢复建议；ACP 连接键/LRU/过期策略（3 条 / 90 秒）；更新 Feed 解析 / tag URL 构造 / 版本比较；窗口枚举旧布局兼容；Time Travel；模型与账户档案 / 凭据引用；扩展配置 / 技能解析 / MCP 协议 / SSE / 资源读取 / Prompt 获取；能力库；Tool Hub / 本地 MCP 网关可执行代理；诊断日志 / 脱敏 / 导出；渲染缓存预算 / 生命周期释放策略；文件树窗口计算与边界；窗口角落停靠几何与多屏/DPI 夹紧；托盘面板定位与后台消息解码；本地化一致性与面板键；安全回归。
+- **AwaDock.Tests**：618 条通过，真实挂载 `MainView` 的 AwAUI.Headless 交互测试，覆盖工作台布局、侧栏会话拖拽停靠与菜单分屏、侧栏筛选 / 置顶 / 折叠、ACP 配置、权限审批、持久化、Git 操作、会话管理 / 搜索 / 命令面板最近使用与快捷键帮助、会话分支（消息按钮 / 会话菜单 / `session.fork`）、本地斜杠命令 `/model`/`/mode`/`/thinking`/`/session`/`/retry`/`/reconnect` 与参数建议、会话中断恢复横幅 / 重试 / 重连 / 旧宿主降级、聊天消息窗口化 / 滚动锚点 / 工具输入输出折叠、文件编辑 / 目录树缓存 / 文件扫描 / 文件夹操作 / 拖拽移动 / 移动到选择器 / 多标签 / 查找替换 / 撤销重做 / 冲突处理 / 草稿跨重启恢复 / 全部保存、设置搜索 / 重置界面偏好、布局缩放 / 专注模式 / 紧凑密度 / 全工具弹出 / 右侧 dock 拖出 / 侧栏折叠、内存与缓存诊断清理 / 休眠会话裁剪 / 渲染缓存释放、文件树大目录虚拟化与滚动窗口、更新横幅 / 自动重试 / 周期轮询 / 跳过版本、Time Travel、模型与账户安全凭据、扩展与 MCP 探测 / 资源读取 / Prompt 获取、能力库、工具索引、诊断日志与通知、中英文切换与面板本地化、自定义窗口 chrome / 样式卡片 / 角落停靠与置顶、托盘右键卡片面板 / 最近会话 / Dispatcher 接线、无边框缩放命中、独立会话 / 全部工具独立 OS 窗口 / detach / reattach / 关闭清理、工具与思考默认折叠、会话侧子 Agent 抽屉、图片/文件剪贴板复制、运行中队列 / 跨会话 @ / 链接地址提取与右键复制 / 选中复制、安全回归。
 - 浏览器端与桌面端共用 UI 与状态，核心逻辑不依赖宿主平台，便于 AOT / WASM 双端验证。
 
 ---
