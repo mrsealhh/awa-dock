@@ -554,6 +554,22 @@ public sealed class MemoryPressureTests
     }
 
     [Fact]
+    public void PreviewImageBytes_AreCountedAndClearedByTrim()
+    {
+        using var store = PlainStore();
+        string dataUrl = "data:image/png;base64,AAAA";
+        store.PreviewImageDataUrl.Value = dataUrl;
+        store.PreviewImageBytes.Value = new byte[256];
+        Assert.Equal(dataUrl.Length + 256, store.BuildMemoryStats().PreviewBytes);
+
+        var summary = store.TrimMemoryCaches();
+        Assert.True(summary.PreviewBytesReleased >= dataUrl.Length + 256);
+        Assert.Equal(string.Empty, store.PreviewImageDataUrl.Value);
+        Assert.Empty(store.PreviewImageBytes.Value);
+        Assert.Equal(0, store.BuildMemoryStats().PreviewBytes);
+    }
+
+    [Fact]
     public async Task EditorTabs_CloseReleasesHistoryAndPreviews_AndUndoRedoStillWorks()
     {
         using var store = PlainStore();

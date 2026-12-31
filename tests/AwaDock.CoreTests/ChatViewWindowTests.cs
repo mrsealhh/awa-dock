@@ -86,4 +86,15 @@ public sealed class ChatViewWindowTests
         Assert.Equal(shortText, ChatViewWindow.PreviewText(shortText));
         Assert.Equal(0, ChatViewWindow.OmittedChars(shortText));
     }
+
+    [Fact]
+    public void V31_DefaultCollapseRules_ToolBodyAndThinkingCollapsedUntilUserExpands()
+    {
+        Assert.False(ChatViewWindow.DefaultToolBodyExpanded);
+        Assert.False(ChatViewWindow.DefaultThinkingExpanded);
+        Assert.False(ChatViewWindow.IsToolBodyVisible(false));
+        Assert.True(ChatViewWindow.IsToolBodyVisible(true));
+        Assert.False(ChatViewWindow.IsThinkingVisible(false));
+        Assert.True(ChatViewWindow.IsThinkingVisible(true));
+    }
 }

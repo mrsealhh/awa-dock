@@ -300,6 +300,24 @@ public sealed class ChatPerformanceTests
             var otherCard = cards.First(c => TreeText(c).Contains("run-long-output-2", StringComparison.Ordinal));
             var shortCard = cards.First(c => TreeText(c).Contains("run-short-output", StringComparison.Ordinal));
 
+            // v3.1: 整张工具卡片默认折叠，正文（Diff / 命令 / 输出）不渲染。
+            Assert.Contains("is-collapsed", longCard.Classes);
+            Assert.Empty(ByClass(longCard, "tool-out-text"));
+            Assert.Empty(ByClass(longCard, "tool-expand-btn"));
+            var toggle = Assert.Single(ByClass(longCard, "tool-card-toggle"));
+            Assert.Equal("false", toggle.GetAttribute("aria-expanded"));
+            Assert.Empty(ByClass(otherCard, "tool-out-text"));
+            Assert.Empty(ByClass(shortCard, "tool-out-text"));
+            Assert.Empty(ByClass(shortCard, "tool-expand-btn"));
+
+            Assert.True(Click(root, toggle));
+            pane = Pane(root, "run-long-output");
+            longCard = ByClass(pane, "tool-card").First(c => TreeText(c).Contains("run-long-output", StringComparison.Ordinal));
+            otherCard = ByClass(pane, "tool-card").First(c => TreeText(c).Contains("run-long-output-2", StringComparison.Ordinal));
+            shortCard = ByClass(pane, "tool-card").First(c => TreeText(c).Contains("run-short-output", StringComparison.Ordinal));
+            Assert.Contains("is-expanded", longCard.Classes);
+            toggle = Assert.Single(ByClass(longCard, "tool-card-toggle"));
+            Assert.Equal("true", toggle.GetAttribute("aria-expanded"));
             var text = Assert.Single(ByClass(longCard, "tool-out-text"));
             Assert.Equal(ChatViewWindow.PreviewChars, text.TextContent.Length);
             Assert.DoesNotContain(new string('B', 64), TreeText(longCard));
@@ -307,10 +325,8 @@ public sealed class ChatPerformanceTests
             var expand = Assert.Single(ByClass(longCard, "tool-expand-btn"));
             Assert.Contains("展开", expand.TextContent);
             Assert.Equal("false", expand.GetAttribute("aria-expanded"));
-
-            Assert.Equal(ChatViewWindow.PreviewChars, Assert.Single(ByClass(otherCard, "tool-out-text")).TextContent.Length);
-            Assert.Equal("short output", Assert.Single(ByClass(shortCard, "tool-out-text")).TextContent.Trim());
-            Assert.Empty(ByClass(shortCard, "tool-expand-btn"));
+            Assert.Empty(ByClass(otherCard, "tool-out-text"));
+            Assert.Empty(ByClass(shortCard, "tool-out-text"));
 
             Assert.True(Click(root, expand));
             pane = Pane(root, "run-long-output");
@@ -322,7 +338,7 @@ public sealed class ChatPerformanceTests
             expand = Assert.Single(ByClass(longCard, "tool-expand-btn"));
             Assert.Contains("收起", expand.TextContent);
             Assert.Equal("true", expand.GetAttribute("aria-expanded"));
-            Assert.Equal(ChatViewWindow.PreviewChars, Assert.Single(ByClass(otherCard, "tool-out-text")).TextContent.Length);
+            Assert.Empty(ByClass(otherCard, "tool-out-text"));
 
             Assert.True(Click(root, expand));
             pane = Pane(root, "run-long-output");
@@ -332,6 +348,19 @@ public sealed class ChatPerformanceTests
             expand = Assert.Single(ByClass(longCard, "tool-expand-btn"));
             Assert.Contains("展开", expand.TextContent);
             Assert.Equal("false", expand.GetAttribute("aria-expanded"));
+
+            // 点击 header 收起整张卡片后正文不再渲染；再次点击可重新展开。
+            toggle = Assert.Single(ByClass(longCard, "tool-card-toggle"));
+            Assert.True(Click(root, toggle));
+            pane = Pane(root, "run-long-output");
+            longCard = ByClass(pane, "tool-card").First(c => TreeText(c).Contains("run-long-output", StringComparison.Ordinal));
+            Assert.Contains("is-collapsed", longCard.Classes);
+            Assert.Empty(ByClass(longCard, "tool-out-text"));
+            Assert.True(Click(root, Assert.Single(ByClass(longCard, "tool-card-toggle"))));
+            pane = Pane(root, "run-long-output");
+            longCard = ByClass(pane, "tool-card").First(c => TreeText(c).Contains("run-long-output", StringComparison.Ordinal));
+            Assert.Contains("is-expanded", longCard.Classes);
+            Assert.Equal(ChatViewWindow.PreviewChars, Assert.Single(ByClass(longCard, "tool-out-text")).TextContent.Length);
         }
         finally
         {
@@ -355,6 +384,11 @@ public sealed class ChatPerformanceTests
 
             var pane = Pane(root, "todo-long");
             var card = Assert.Single(ByClass(pane, "tool-card"));
+            Assert.Empty(ByClass(card, "tool-input-text"));
+            Assert.Empty(ByClass(card, "tool-out-text"));
+            Assert.True(Click(root, Assert.Single(ByClass(card, "tool-card-toggle"))));
+            pane = Pane(root, "todo-long");
+            card = Assert.Single(ByClass(pane, "tool-card"));
             var inputText = Assert.Single(ByClass(card, "tool-input-text"));
             Assert.Equal(ChatViewWindow.PreviewChars, inputText.TextContent.Length);
             Assert.Equal("done", Assert.Single(ByClass(card, "tool-out-text")).TextContent.Trim());
@@ -386,6 +420,11 @@ public sealed class ChatPerformanceTests
 
             var pane = Pane(root, "run-stream");
             var card = Assert.Single(ByClass(pane, "tool-card"));
+            Assert.Contains("is-collapsed", card.Classes);
+            Assert.Empty(ByClass(card, "tool-out-text"));
+            Assert.True(Click(root, Assert.Single(ByClass(card, "tool-card-toggle"))));
+            pane = Pane(root, "run-stream");
+            card = Assert.Single(ByClass(pane, "tool-card"));
             Assert.Equal(ChatViewWindow.PreviewChars, Assert.Single(ByClass(card, "tool-out-text")).TextContent.Length);
             Assert.True(Click(root, Assert.Single(ByClass(card, "tool-expand-btn"))));
 
@@ -394,6 +433,7 @@ public sealed class ChatPerformanceTests
             Frames(root, 4);
             pane = Pane(root, "run-stream");
             card = Assert.Single(ByClass(pane, "tool-card"));
+            Assert.Contains("is-expanded", card.Classes);
             Assert.Contains("TAIL-MARKER", Assert.Single(ByClass(card, "tool-out-text")).TextContent);
             Assert.Contains("收起", Assert.Single(ByClass(card, "tool-expand-btn")).TextContent);
 
@@ -401,6 +441,11 @@ public sealed class ChatPerformanceTests
             Frames(root, 4);
             session.Items.Value = [first];
             Frames(root, 4);
+            pane = Pane(root, "run-stream");
+            card = Assert.Single(ByClass(pane, "tool-card"));
+            Assert.Contains("is-collapsed", card.Classes);
+            Assert.Empty(ByClass(card, "tool-out-text"));
+            Assert.True(Click(root, Assert.Single(ByClass(card, "tool-card-toggle"))));
             pane = Pane(root, "run-stream");
             card = Assert.Single(ByClass(pane, "tool-card"));
             Assert.Equal(ChatViewWindow.PreviewChars, Assert.Single(ByClass(card, "tool-out-text")).TextContent.Length);

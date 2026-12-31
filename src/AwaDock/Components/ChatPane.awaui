@@ -1,7 +1,7 @@
 @namespace AwaDock.Components
 @using AwaDock.Core
 
-<div class="@PaneClass()">
+<div class="@PaneClass()" tabindex="-1" @onkeydown="OnPaneKeyDown">
     <div class="chat-meta">
         <span class="chat-meta-item"><AppIcon Name="folder" Class="ic-xs" /><text>@ShortWs()</text></span>
         <span class="chat-meta-sep"></span>
@@ -61,6 +61,7 @@
         </div>
     }
 
+    <div class="chat-stage">
     <div class="chat-transcript" @ref="_scrollRef">
         @if (Session.Items.Value.Count == 0)
         {
@@ -120,18 +121,26 @@
                 }
                 else if (item.Kind == ItemKind.Thinking)
                 {
-                    <div @key="item.Id" class="msg-thinking">
-                        <div class="msg-thinking-head">
+                    bool thinkingExpanded = IsThinkingExpanded(item.Id);
+                    <div @key="item.Id" class="@ThinkingClass(item)">
+                        <div class="@("msg-thinking-head msg-thinking-toggle" + (thinkingExpanded ? " is-expanded" : " is-collapsed"))" role="button" tabindex="0" title="@ThinkingToggleTitle(item)" aria-label="@ThinkingToggleTitle(item)" aria-expanded="@(thinkingExpanded ? "true" : "false")" @onclick="() => ToggleThinking(item.Id)">
                             <AppIcon Name="bulb" Class="ic-xs" />
                             <text>@Store.T("chat.thinking")</text>
+                            <span class="msg-thinking-meta"><text>@ThinkingSummary(item)</text></span>
+                            <span class="msg-thinking-grow"></span>
+                            <AppIcon Name="@(thinkingExpanded ? "chevron-down" : "chevron-right")" Class="ic-xs msg-thinking-chevron" />
                         </div>
-                        <text class="msg-thinking-text">@item.Text</text>
+                        @if (thinkingExpanded)
+                        {
+                            <text class="msg-thinking-text">@item.Text</text>
+                        }
                     </div>
                 }
                 else if (item.Kind == ItemKind.Tool)
                 {
+                    bool toolExpanded = IsToolCardExpanded(item.Id);
                     <div @key="item.Id" class="@ToolCardClass(item)">
-                        <div class="tool-head">
+                        <div class="@("tool-head tool-card-toggle" + (toolExpanded ? " is-expanded" : " is-collapsed"))" role="button" tabindex="0" title="@ToolCardToggleTitle(item)" aria-label="@ToolCardToggleTitle(item)" aria-expanded="@(toolExpanded ? "true" : "false")" @onclick="() => ToggleToolCard(item.Id)">
                             <span class="@("tool-ico " + ToolTone(item.Tool))"><AppIcon Name="@ToolIcon(item.Tool)" Class="ic-sm" /></span>
                             <span class="tool-label">@ToolLabel(item.Tool)</span>
                             <span class="tool-title">@item.ToolTitle</span>
@@ -148,79 +157,85 @@
                             <span class="@("tool-state " + StateClass(item.Status))" title="@StateText(item.Status)">
                                 <AppIcon Name="@StateIcon(item.Status)" Class="ic-xs" />
                             </span>
+                            <span class="@("tool-card-chevron" + (toolExpanded ? " is-open" : ""))" aria-hidden="true">
+                                <AppIcon Name="@(toolExpanded ? "chevron-down" : "chevron-right")" Class="ic-xs" />
+                            </span>
                         </div>
-                        @if (!string.IsNullOrEmpty(item.Diff))
+                        @if (toolExpanded)
                         {
-                            <div class="tool-diff">
-                                <DiffView Diff="@item.Diff" />
-                            </div>
-                        }
-                        else if (item.Tool == "shell")
-                        {
-                            <div class="tool-cmd-row">
-                                <span class="tool-prompt">$</span>
-                                <text class="tool-cmd-text">@item.ToolTitle</text>
-                            </div>
-                            @if (!string.IsNullOrEmpty(item.Output))
+                            @if (!string.IsNullOrEmpty(item.Diff))
                             {
-                                <div class="@ToolTextContainerClass(item.Id, false, item.Output)">
-                                    <text class="tool-out-text">@ToolTextDisplay(item.Id, false, item.Output)</text>
+                                <div class="tool-diff">
+                                    <DiffView Diff="@item.Diff" />
                                 </div>
-                                @if (IsLongToolText(item.Output))
+                            }
+                            else if (item.Tool == "shell")
+                            {
+                                <div class="tool-cmd-row">
+                                    <span class="tool-prompt">$</span>
+                                    <text class="tool-cmd-text">@item.ToolTitle</text>
+                                </div>
+                                @if (!string.IsNullOrEmpty(item.Output))
                                 {
-                                    <div class="tool-more-row">
-                                        @if (IsToolTextCollapsed(item.Id, false, item.Output))
-                                        {
-                                            <text class="tool-omitted">@ToolOmittedLabel(item.Output)</text>
-                                        }
-                                        <div class="tool-expand-btn" role="button" tabindex="0" aria-expanded="@ToolExpandedAria(item.Id, false, item.Output)" @onclick="e => ToggleToolExpand(e, item.Id, false)">
-                                            <text>@ToolExpandLabel(item.Id, false, item.Output)</text>
-                                        </div>
+                                    <div class="@ToolTextContainerClass(item.Id, false, item.Output)">
+                                        <text class="tool-out-text">@ToolTextDisplay(item.Id, false, item.Output)</text>
                                     </div>
+                                    @if (IsLongToolText(item.Output))
+                                    {
+                                        <div class="tool-more-row">
+                                            @if (IsToolTextCollapsed(item.Id, false, item.Output))
+                                            {
+                                                <text class="tool-omitted">@ToolOmittedLabel(item.Output)</text>
+                                            }
+                                            <div class="tool-expand-btn" role="button" tabindex="0" aria-expanded="@ToolExpandedAria(item.Id, false, item.Output)" @onclick="e => ToggleToolExpand(e, item.Id, false)">
+                                                <text>@ToolExpandLabel(item.Id, false, item.Output)</text>
+                                            </div>
+                                        </div>
+                                    }
                                 }
                             }
-                        }
-                        else
-                        {
-                            @if ((item.Tool is "todo" or "other") && !string.IsNullOrEmpty(item.Input))
+                            else
                             {
-                                <div class="@ToolTextContainerClass(item.Id, true, item.Input)">
-                                    <text class="tool-input-text">@ToolTextDisplay(item.Id, true, item.Input)</text>
-                                </div>
-                                @if (IsLongToolText(item.Input))
+                                @if ((item.Tool is "todo" or "other") && !string.IsNullOrEmpty(item.Input))
                                 {
-                                    <div class="tool-more-row">
-                                        @if (IsToolTextCollapsed(item.Id, true, item.Input))
-                                        {
-                                            <text class="tool-omitted">@ToolOmittedLabel(item.Input)</text>
-                                        }
-                                        <div class="tool-expand-btn" role="button" tabindex="0" aria-expanded="@ToolExpandedAria(item.Id, true, item.Input)" @onclick="e => ToggleToolExpand(e, item.Id, true)">
-                                            <text>@ToolExpandLabel(item.Id, true, item.Input)</text>
-                                        </div>
+                                    <div class="@ToolTextContainerClass(item.Id, true, item.Input)">
+                                        <text class="tool-input-text">@ToolTextDisplay(item.Id, true, item.Input)</text>
                                     </div>
+                                    @if (IsLongToolText(item.Input))
+                                    {
+                                        <div class="tool-more-row">
+                                            @if (IsToolTextCollapsed(item.Id, true, item.Input))
+                                            {
+                                                <text class="tool-omitted">@ToolOmittedLabel(item.Input)</text>
+                                            }
+                                            <div class="tool-expand-btn" role="button" tabindex="0" aria-expanded="@ToolExpandedAria(item.Id, true, item.Input)" @onclick="e => ToggleToolExpand(e, item.Id, true)">
+                                                <text>@ToolExpandLabel(item.Id, true, item.Input)</text>
+                                            </div>
+                                        </div>
+                                    }
                                 }
-                            }
-                            @if (!string.IsNullOrEmpty(item.Output))
-                            {
-                                <div class="@ToolTextContainerClass(item.Id, false, item.Output)">
-                                    <text class="tool-out-text">@ToolTextDisplay(item.Id, false, item.Output)</text>
-                                </div>
-                                @if (IsLongToolText(item.Output))
+                                @if (!string.IsNullOrEmpty(item.Output))
                                 {
-                                    <div class="tool-more-row">
-                                        @if (IsToolTextCollapsed(item.Id, false, item.Output))
-                                        {
-                                            <text class="tool-omitted">@ToolOmittedLabel(item.Output)</text>
-                                        }
-                                        <div class="tool-expand-btn" role="button" tabindex="0" aria-expanded="@ToolExpandedAria(item.Id, false, item.Output)" @onclick="e => ToggleToolExpand(e, item.Id, false)">
-                                            <text>@ToolExpandLabel(item.Id, false, item.Output)</text>
-                                        </div>
+                                    <div class="@ToolTextContainerClass(item.Id, false, item.Output)">
+                                        <text class="tool-out-text">@ToolTextDisplay(item.Id, false, item.Output)</text>
                                     </div>
+                                    @if (IsLongToolText(item.Output))
+                                    {
+                                        <div class="tool-more-row">
+                                            @if (IsToolTextCollapsed(item.Id, false, item.Output))
+                                            {
+                                                <text class="tool-omitted">@ToolOmittedLabel(item.Output)</text>
+                                            }
+                                            <div class="tool-expand-btn" role="button" tabindex="0" aria-expanded="@ToolExpandedAria(item.Id, false, item.Output)" @onclick="e => ToggleToolExpand(e, item.Id, false)">
+                                                <text>@ToolExpandLabel(item.Id, false, item.Output)</text>
+                                            </div>
+                                        </div>
+                                    }
                                 }
-                            }
-                            else if (item.Status == ToolState.Running)
-                            {
-                                <div class="tool-pending"><text>@Store.T("chat.tool.pending")</text></div>
+                                else if (item.Status == ToolState.Running)
+                                {
+                                    <div class="tool-pending"><text>@Store.T("chat.tool.pending")</text></div>
+                                }
                             }
                         }
                     </div>
@@ -284,6 +299,87 @@
                 </div>
             }
         }
+    </div>
+    <div class="@SubagentTabClass()" role="button" tabindex="0" title="@SubagentTabTitle()" aria-label="@SubagentTabAria()" aria-expanded="@SubagentDrawerAria()" aria-controls="chat-subagent-drawer" @onclick="ToggleSubagentDrawer">
+        <AppIcon Name="bot" Class="ic-sm" />
+        <span class="chat-subagent-tab-count"><text>@SubagentCount()</text></span>
+        @if (RunningSubagentCount() > 0)
+        {
+            <span class="chat-subagent-tab-dot" aria-hidden="true"></span>
+        }
+    </div>
+    @if (IsSubagentDrawerOpen())
+    {
+        <div id="chat-subagent-drawer" class="@SubagentDrawerClass()" role="dialog" aria-label="@Store.T("chat.subagent.sidebar.title")">
+            <div class="chat-subagent-drawer-head">
+                <span class="chat-subagent-drawer-head-ico"><AppIcon Name="bot" Class="ic-sm" /></span>
+                <div class="chat-subagent-drawer-head-copy">
+                    <text class="chat-subagent-drawer-title">@Store.T("chat.subagent.sidebar.title")</text>
+                    <text class="chat-subagent-drawer-sub">@Store.FormatT("chat.subagent.sidebar.count", SubagentCount())</text>
+                </div>
+                <span class="chat-subagent-drawer-grow"></span>
+                <div class="chat-subagent-drawer-close" role="button" tabindex="0" title="@Store.T("chat.subagent.sidebar.close")" aria-label="@Store.T("chat.subagent.sidebar.close")" @onclick="CloseSubagentDrawer">
+                    <AppIcon Name="x" Class="ic-xs" />
+                </div>
+            </div>
+            <div class="chat-subagent-drawer-list">
+                @if (SubagentCount() == 0)
+                {
+                    <div class="chat-subagent-drawer-empty" role="status">
+                        <AppIcon Name="bot" Class="ic-lg" />
+                        <text>@Store.T("chat.subagent.sidebar.empty")</text>
+                    </div>
+                }
+                else
+                {
+                    @foreach (var sub in SubagentItems())
+                    {
+                        <div @key="sub.Id" class="@SubagentDrawerItemClass(sub)">
+                            <div class="chat-subagent-drawer-item-head">
+                                <span class="chat-subagent-drawer-item-ico"><AppIcon Name="bot" Class="ic-xs" /></span>
+                                <text class="chat-subagent-drawer-item-title" title="@SubagentTitle(sub)">@SubagentTitle(sub)</text>
+                                <span class="@("subagent-state " + StateClass(sub.Status))" title="@StateText(sub.Status)">
+                                    <AppIcon Name="@StateIcon(sub.Status)" Class="ic-xs" />
+                                    <text>@StateText(sub.Status)</text>
+                                </span>
+                            </div>
+                            @if (!string.IsNullOrEmpty(sub.Input))
+                            {
+                                <div class="chat-subagent-drawer-section">
+                                    <text class="chat-subagent-drawer-label">@Store.T("chat.subagent.sidebar.prompt")</text>
+                                    <text class="chat-subagent-drawer-prompt" title="@sub.Input">@sub.Input</text>
+                                </div>
+                            }
+                            @if (!string.IsNullOrEmpty(sub.Output))
+                            {
+                                <div class="chat-subagent-drawer-section">
+                                    <text class="chat-subagent-drawer-label">@Store.T("chat.subagent.sidebar.output")</text>
+                                    <div class="chat-subagent-drawer-output"><text>@sub.Output</text></div>
+                                </div>
+                            }
+                            @if (sub.Meta.Length > 0 || sub.TokensIn > 0 || sub.TokensOut > 0 || sub.DurationMs > 0)
+                            {
+                                <div class="subagent-foot">
+                                    @if (sub.Meta.Length > 0)
+                                    {
+                                        <span class="subagent-chip"><AppIcon Name="zap" Class="ic-xs" /><text>@sub.Meta</text></span>
+                                    }
+                                    @if (sub.TokensIn > 0 || sub.TokensOut > 0)
+                                    {
+                                        <span class="subagent-chip"><text>@Store.FormatT("chat.subagent.tokens", Tok(sub.TokensIn + sub.TokensOut))</text></span>
+                                    }
+                                    @if (sub.DurationMs > 0)
+                                    {
+                                        <span class="subagent-chip"><AppIcon Name="clock" Class="ic-xs" /><text>@Dur(sub.DurationMs)</text></span>
+                                    }
+                                </div>
+                            }
+                        </div>
+                    }
+                }
+            </div>
+        </div>
+    }
     </div>
 
     @if (Session.PendingPermissions.Value.Count > 0)
@@ -455,10 +551,14 @@
     readonly State<bool> _recoveryBusy = new(false);
     readonly Ref<Element> _scrollRef = new();
     readonly HashSet<string> _expandedTools = new(StringComparer.Ordinal);
+    readonly HashSet<string> _expandedToolCards = new(StringComparer.Ordinal);
+    readonly HashSet<string> _expandedThinking = new(StringComparer.Ordinal);
+    readonly State<bool> _subagentDrawerOpen = new(false);
     IDisposable? _itemsSub;
     int _seenCount = -1;
     int _visibleLimit = ChatViewWindow.DefaultVisibleItems;
     string _windowSessionId = string.Empty;
+    string _subagentDrawerSessionId = string.Empty;
     bool _windowAttached;
     bool _justSent;
 
@@ -476,6 +576,10 @@
         _itemsSub?.Dispose();
         _itemsSub = null;
         _expandedTools.Clear();
+        _expandedToolCards.Clear();
+        _expandedThinking.Clear();
+        _subagentDrawerOpen.Value = false;
+        _subagentDrawerSessionId = string.Empty;
         base.OnUnmount();
     }
 
@@ -485,7 +589,15 @@
         _itemsSub = Reactive.Effect(() =>
         {
             var items = Session.Items.Value;
-            PruneExpandedTools(items);
+            string activeChat = Store.ActiveChatId.Value;
+            if (IsSubagentDrawerOpen()
+                && !string.Equals(activeChat, Session.Id, StringComparison.Ordinal)
+                && !Store.IsSessionDetached(Session.Id))
+            {
+                _subagentDrawerOpen.Value = false;
+                _subagentDrawerSessionId = string.Empty;
+            }
+            PruneExpandedState(items);
             int count = items.Count;
             if (count == _seenCount) return;
             _seenCount = count;
@@ -503,6 +615,9 @@
         _windowSessionId = sid;
         _visibleLimit = ChatViewWindow.DefaultVisibleItems;
         _expandedTools.Clear();
+        _expandedToolCards.Clear();
+        _expandedThinking.Clear();
+        _subagentDrawerSessionId = string.Empty;
         _seenCount = -1;
         if (changed && IsMounted)
         {
@@ -561,22 +676,161 @@
         });
     }
 
-    void PruneExpandedTools(IReadOnlyList<ChatItem> items)
+    void PruneExpandedState(IReadOnlyList<ChatItem> items)
     {
-        if (_expandedTools.Count == 0) return;
-        HashSet<string>? ids = null;
+        if (_expandedTools.Count == 0 && _expandedToolCards.Count == 0 && _expandedThinking.Count == 0) return;
+        HashSet<string>? toolIds = null;
+        HashSet<string>? cardIds = null;
         foreach (var item in items)
         {
-            if (item.Kind != ItemKind.Tool) continue;
-            ids ??= new HashSet<string>(StringComparer.Ordinal);
-            ids.Add(item.Id);
+            if (item.Kind == ItemKind.Tool)
+            {
+                toolIds ??= new HashSet<string>(StringComparer.Ordinal);
+                toolIds.Add(item.Id);
+            }
+            if (item.Kind is ItemKind.Tool or ItemKind.Thinking)
+            {
+                cardIds ??= new HashSet<string>(StringComparer.Ordinal);
+                cardIds.Add(item.Id);
+            }
         }
         _expandedTools.RemoveWhere(key =>
         {
             int sep = key.LastIndexOf('|');
             if (sep <= 0) return true;
-            return ids is null || !ids.Contains(key[..sep]);
+            return toolIds is null || !toolIds.Contains(key[..sep]);
         });
+        if (_expandedToolCards.Count > 0)
+            _expandedToolCards.RemoveWhere(id => cardIds is null || !cardIds.Contains(id));
+        if (_expandedThinking.Count > 0)
+            _expandedThinking.RemoveWhere(id => cardIds is null || !cardIds.Contains(id));
+    }
+
+    bool IsToolCardExpanded(string itemId) =>
+        ChatViewWindow.IsToolBodyVisible(_expandedToolCards.Contains(itemId));
+
+    void ToggleToolCard(string itemId)
+    {
+        EnsureWindowState();
+        if (!_expandedToolCards.Remove(itemId)) _expandedToolCards.Add(itemId);
+        Invalidate();
+    }
+
+    string ToolCardToggleTitle(ChatItem item) =>
+        IsToolCardExpanded(item.Id) ? Store.T("chat.tool.collapseCard") : Store.T("chat.tool.expandCard");
+
+    bool IsThinkingExpanded(string itemId) =>
+        ChatViewWindow.IsThinkingVisible(_expandedThinking.Contains(itemId));
+
+    void ToggleThinking(string itemId)
+    {
+        EnsureWindowState();
+        if (!_expandedThinking.Remove(itemId)) _expandedThinking.Add(itemId);
+        Invalidate();
+    }
+
+    string ThinkingClass(ChatItem item) =>
+        "msg-thinking " + (IsThinkingExpanded(item.Id) ? "is-expanded" : "is-collapsed");
+
+    string ThinkingSummary(ChatItem item) =>
+        Store.FormatT("chat.thinking.summary", (item.Text ?? string.Empty).Length);
+
+    string ThinkingToggleTitle(ChatItem item)
+    {
+        int chars = (item.Text ?? string.Empty).Length;
+        return IsThinkingExpanded(item.Id)
+            ? Store.T("chat.thinking.collapse")
+            : Store.FormatT("chat.thinking.expand", chars);
+    }
+
+    // ---------------------------------------------------------------- 会话侧边子 Agent 抽屉（v3.1）
+
+    int SubagentCount()
+    {
+        var items = Session.Items.Value;
+        int count = 0;
+        for (int i = 0; i < items.Count; i++)
+            if (items[i].Kind == ItemKind.Subagent) count++;
+        return count;
+    }
+
+    int RunningSubagentCount()
+    {
+        var items = Session.Items.Value;
+        int count = 0;
+        for (int i = 0; i < items.Count; i++)
+        {
+            if (items[i].Kind == ItemKind.Subagent && items[i].Status == ToolState.Running) count++;
+        }
+        return count;
+    }
+
+    IReadOnlyList<ChatItem> SubagentItems()
+    {
+        var items = Session.Items.Value;
+        var list = new List<ChatItem>();
+        for (int i = 0; i < items.Count; i++)
+        {
+            if (items[i].Kind == ItemKind.Subagent) list.Add(items[i]);
+        }
+        return list;
+    }
+
+    bool IsSubagentDrawerOpen() =>
+        _subagentDrawerOpen.Value
+        && Session is not null
+        && string.Equals(_subagentDrawerSessionId, Session.Id ?? string.Empty, StringComparison.Ordinal);
+
+    void ToggleSubagentDrawer()
+    {
+        EnsureWindowState();
+        if (IsSubagentDrawerOpen()) CloseSubagentDrawer();
+        else
+        {
+            _subagentDrawerSessionId = Session.Id ?? string.Empty;
+            _subagentDrawerOpen.Value = true;
+            Invalidate();
+        }
+    }
+
+    void CloseSubagentDrawer()
+    {
+        _subagentDrawerOpen.Value = false;
+        _subagentDrawerSessionId = string.Empty;
+    }
+
+    string SubagentTabClass()
+    {
+        string cls = "chat-subagent-tab";
+        if (SubagentCount() > 0) cls += " has-subagents";
+        if (RunningSubagentCount() > 0) cls += " has-running";
+        if (IsSubagentDrawerOpen()) cls += " is-open";
+        return cls;
+    }
+
+    string SubagentDrawerClass() => "chat-subagent-drawer is-open";
+
+    string SubagentTabTitle() => Store.T("chat.subagent.sidebar.open");
+
+    string SubagentTabAria() => Store.FormatT("chat.subagent.sidebar.openAria", SubagentCount());
+
+    string SubagentDrawerAria() => IsSubagentDrawerOpen() ? "true" : "false";
+
+    string SubagentTitle(ChatItem item) =>
+        string.IsNullOrWhiteSpace(item.ToolTitle) ? Store.T("chat.subagent.sidebar.untitled") : item.ToolTitle;
+
+    static string SubagentDrawerItemClass(ChatItem item) =>
+        "chat-subagent-drawer-item " + StateClass(item.Status);
+
+    void OnPaneKeyDown(KeyEvent e)
+    {
+        if (e.IsComposing) return;
+        if (e.PhysicalKey == PhysicalKey.Escape || e.Key is "Escape" or "Esc")
+        {
+            if (!IsSubagentDrawerOpen()) return;
+            CloseSubagentDrawer();
+            e.PreventDefault();
+        }
     }
 
     static string ToolExpandedKey(string itemId, bool input) => itemId + (input ? "|in" : "|out");
@@ -1118,6 +1372,12 @@
         if (e.IsComposing) return;
         if (e.Key is "Escape" or "Esc")
         {
+            if (IsSubagentDrawerOpen())
+            {
+                CloseSubagentDrawer();
+                e.PreventDefault();
+                return;
+            }
             if (!_suggestClosed.Value && SlashSuggestionRows().Count > 0)
             {
                 _suggestClosed.Value = true;
@@ -1250,7 +1510,13 @@
         _ => Store.T("chat.state.done"),
     };
 
-    static string ToolCardClass(ChatItem item) => item.Status == ToolState.Failed ? "tool-card tool-card-failed" : "tool-card";
+    string ToolCardClass(ChatItem item)
+    {
+        string cls = item.Status == ToolState.Failed ? "tool-card tool-card-failed" : "tool-card";
+        cls += IsToolCardExpanded(item.Id) ? " is-expanded" : " is-collapsed";
+        if (item.Status == ToolState.Running) cls += " is-running";
+        return cls;
+    }
 
     void OnForkAt(PointerEvent e, string itemId)
     {
