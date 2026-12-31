@@ -1,5 +1,26 @@
 ﻿# Changelog
 
+## v3.0.3 — 2026-12-30
+
+### 对话流默认折叠：工具调用 / 命令执行 / 思考过程
+- 新增 `ChatViewWindow` 默认折叠规则（`DefaultToolBodyExpanded=false`、`DefaultThinkingExpanded=false`、`IsToolBodyVisible`、`IsThinkingVisible`）：所有工具卡片（Diff、shell 命令执行、普通工具、todo/other）默认只显示 header 摘要（状态、标题、+/- 行数、耗时、展开指示），点击 header 展开/收起正文；折叠时不渲染 Diff/命令/输入输出 DOM，降低长会话内存与渲染压力。
+- 思考过程默认折叠为标题行（思考过程 + 字数/摘要），点击展开/收起全文；流式增长保持用户当前展开状态；切换/重开会话或条目移除时清理状态；原有 1200 字符 / 16 行长文本预览与展开逻辑保留在展开后的工具卡片内。
+- 工具 header 与思考 header 补齐 `role=button`、`tabindex`、`aria-expanded` 与 `focus-visible` 样式，兼容深浅主题与紧凑密度。
+
+### 每会话侧边子 Agent 查看入口
+- `ChatPane` 右侧新增 slim 子 Agent tab（bot 图标 + 当前会话子 Agent 数量 badge，运行中状态点），主窗口 tile、内部浮窗、独立会话 OS 窗口自动共享。
+- 点击打开会话级侧边抽屉（约 320px 宽，窄窗口/紧凑密度自适应，可滚动，关闭 X / `Esc` 关闭）：按出现顺序展示当前会话 `ItemKind.Subagent` 的状态、标题、提示词、输出、meta、tokens、duration，流式状态实时更新；无子 Agent 时显示空态「暂无子 Agent」。
+- 抽屉状态为组件本地，切换会话/卸载自动关闭清理；全局右侧 AgentsPanel 保持原样。
+
+### 图片文件复制
+- 新增可选宿主接口 `IWorkspaceClipboardHost` 与桌面实现 `DesktopHostServices.Clipboard.cs`：
+  - 「复制图片」：用 `ImageDecoder` 解码原图 bytes 为 AwAUI Bitmap，写入系统剪贴板 `SetImageAsync`，用后释放 Bitmap；
+  - 「复制文件」：校验工作区路径与重解析点后通过 `Files.TryGetFileFromPathAsync` + `SetFilesAsync` 将图片文件写入剪贴板文件列表。
+- `FilesPanel` 图片预览新增「复制图片 / 复制文件」按钮，中英文 Toast 成功/失败提示；Headless / Browser / 无剪贴板环境安全降级；`PreviewImageBytes` 计入预览内存估算，并接入 `TrimMemoryCaches` 清理。
+
+### 校验
+- 合计 **1154 core + 605 headless UI = 1759 条全部通过**；Localization 词条 **1747** 条中英对齐；NativeAOT 构建约 26.92 MB；版本号升级至 v3.0.3。
+
 ## v3.0.2 — 2026-12-30
 
 ### 新增：全部工具窗口支持独立 OS 窗口
